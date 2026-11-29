@@ -186,6 +186,12 @@
       const sec = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
       $('qTime').textContent = sec;
       $('qTime').classList.toggle('urgent', sec <= 5);
+      // Điểm còn nhận được nếu bấm ngay lúc này: càng chậm càng ít (cùng công thức speedPoints trên server)
+      const C = D.settings.arena;
+      const f = Math.min(1, Math.max(0, 1 - (deadline - performance.now()) / 1000 / C.secondsPerQuestion));
+      const pts = Math.round(C.maxPoints - (C.maxPoints - C.minPoints) * f);
+      $('qPts').textContent = pts.toLocaleString('vi-VN') + ' điểm';
+      $('qPtsBar').style.width = (100 * pts) / C.maxPoints + '%';
     }
     requestAnimationFrame(loop);
   }
