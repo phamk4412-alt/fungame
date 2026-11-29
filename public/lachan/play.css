@@ -68,3 +68,9 @@ body[data-round] .q-quote { border-left-color: var(--rc); }
 body[data-round="1"] { --rc: #38d9ff; background: repeating-linear-gradient(0deg, rgba(56,217,255,0.04) 0 2px, transparent 2px 6px), radial-gradient(700px 500px at 20% 0%, #0b2a3a 0%, transparent 60%), #02070c; }
 body[data-round="2"] { --rc: #ffcf4a; background: repeating-linear-gradient(105deg, rgba(200,210,255,0.06) 0 2px, transparent 2px 30px), radial-gradient(700px 500px at 20% 0%, #2a1060 0%, transparent 60%), #07041a; }
 body[data-round="3"] { --rc: #ff8fb1; background: radial-gradient(600px 400px at 50% 105%, rgba(255,179,71,0.3), transparent 70%), radial-gradient(700px 500px at 20% 0%, #5a2440 0%, transparent 60%), #1c0c16; }
+
+/* Điểm còn nhận được, tụt dần theo thời gian */
+.q-pts { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.2rem 0.6rem; margin: 0.5rem 0 0.2rem; font-size: 0.85rem; color: var(--muted); }
+.q-pts b { text-align: right; color: #ffcf4a; font-size: 1.05rem; }
+.q-pts i { grid-column: 1 / 3; height: 0.35rem; border-radius: 1rem; background: rgba(255,255,255,0.08); overflow: hidden; }
+.q-pts em { display: block; height: 100%; width: 100%; border-radius: 1rem; background: linear-gradient(90deg, #ff4b5c, #ffcf4a, #3ee39b); }
