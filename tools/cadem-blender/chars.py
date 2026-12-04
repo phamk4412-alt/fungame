@@ -19,7 +19,7 @@ CHARS = {
                  shirt=(0.15, 0.40, 0.29), pantsCol=(0.11, 0.12, 0.14), shoe=(0.2, 0.2, 0.2), pale=True, iris=(0.2, 0.2, 0.2), stubble=0.3,
                  tired=1.3, dirt=0.6, face=dict(brow=1.0, jaw=1.0, nose=1.0, cheek=1.0, bags=1.2)),
     # cô gái tóc dài — váy trắng ố, tóc đen chấm hông phủ kín mặt, tay chân dài, ngón tay dài
-    'wom': dict(h=1.72, female=True, thin=0.8, limb=1.1, sleeve=0.12, outfit='gown', hair='curtain', shoes=False, pants=0,
+    'wom': dict(h=1.72, female=True, hairGap=(0.012, 0.072), thin=0.8, limb=1.1, sleeve=0.12, outfit='gown', hair='curtain', shoes=False, pants=0,
                 skin=(0.62, 0.65, 0.60), hairCol=(0.012, 0.012, 0.014), shirt=(0.80, 0.78, 0.71), iris=(0.3, 0.3, 0.28),
                 ghost=True, hollow=True, finger=1.7, fingerW=0.8, head=0.93, bust=0.5, neck=1.5, dirt=1.0, blood=1.0,
                 face=dict(brow=0.4, jaw=1.3, nose=0.85, cheek=1.1, lips=0.8, bags=1.5)),
@@ -34,6 +34,6 @@ CHARS = {
                   ghost=True, glow=(1.0, 0.16, 0.08), finger=1.4, tex=1024, decimate=0.35, neck=1.3, face=dict(brow=1.5, nose=0.3, lips=0.2, cheek=1.2)),
     # người áo mưa — cao lêu nghêu, mũ trùm, mặt tối, mắt trắng
     'man': dict(h=1.92, thin=0.86, limb=1.25, sleeve=1.0, outfit='raincoat', hair='hood', shoes=True,
-                skin=(0.16, 0.16, 0.16), hairCol=(0.02, 0.02, 0.02), shirt=(0.55, 0.49, 0.18), pantsCol=(0.22, 0.2, 0.09), shoe=(0.05, 0.05, 0.05),
+                skin=(0.16, 0.16, 0.16), hairCol=(0.02, 0.02, 0.02), shirt=(0.30, 0.29, 0.17), pantsCol=(0.22, 0.2, 0.09), shoe=(0.05, 0.05, 0.05),
                 iris=(1, 1, 1), ghost=True, glow=(0.95, 0.97, 1.0), tex=1536, finger=1.3, face=dict(brow=1.3, nose=0.8, lips=0.6)),
 }

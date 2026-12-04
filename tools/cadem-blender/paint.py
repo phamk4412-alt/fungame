@@ -120,6 +120,15 @@ def bake_and_paint(cid, C, J, body, tex):
     rgb = np.zeros((len(P), 3), np.float32)
     m = pid > 0
     rgb[m] = texture(C, J, P[m], N[m], pid[m], A[m])
+    import detail
+    M = detail.masks(C, J, P[m], pid[m])
+    rgb[m], wet = detail.gore(C, J, P[m], N[m], pid[m], rgb[m], M)
+    hgt = np.full(len(P), 0.5, np.float32)
+    hgt[m] = detail.height(C, J, P[m], N[m], pid[m], M)
+    rgh = np.full(len(P), 0.7, np.float32)
+    rgh[m] = detail.rough(C, J, P[m], N[m], pid[m], M, wet)
+    global MAPS
+    MAPS = {'normal': _bake_normal(body, hgt, tex, cid, C), 'rough': _save(cid + '_rm', np.stack([np.zeros_like(rgh), rgh, np.zeros_like(rgh)], 1), tex, True)}
     img = bpy.data.images.new(cid + '_tex', tex, tex, alpha=False)
     # sRGB
     px = np.concatenate([np.clip(rgb, 0, 1), np.ones((len(P), 1), np.float32)], 1)  # màu tô thẳng theo sRGB
@@ -129,6 +138,54 @@ def bake_and_paint(cid, C, J, body, tex):
     img.file_format = 'PNG'
     img.save()
     return img
+
+
+MAPS = {}
+
+
+def _save(name, rgb, tex, linear=False):
+    img = bpy.data.images.new(name, tex, tex, alpha=False)
+    if linear:
+        img.colorspace_settings.name = 'Non-Color'
+    px = np.concatenate([np.clip(rgb, 0, 1), np.ones((len(rgb), 1), np.float32)], 1).astype(np.float32)
+    img.pixels.foreach_set(px.ravel())
+    img.filepath_raw = os.path.join('/tmp', name + '.png')
+    img.file_format = 'PNG'
+    img.save()
+    return img
+
+
+def _bake_normal(body, hgt, tex, cid, C):
+    """Bản đồ pháp tuyến (không gian tiếp tuyến) nướng từ độ cao qua nút Bump."""
+    himg = bpy.data.images.new('height', tex, tex, float_buffer=True, alpha=False)
+    himg.colorspace_settings.name = 'Non-Color'
+    himg.pixels.foreach_set(np.concatenate([hgt[:, None]] * 3 + [np.ones((len(hgt), 1))], 1).astype(np.float32).ravel())
+    nimg = bpy.data.images.new(cid + '_nrm', tex, tex, alpha=False)
+    nimg.colorspace_settings.name = 'Non-Color'
+    mat = bpy.data.materials.new('bakeN')
+    mat.use_nodes = True
+    nt = mat.node_tree
+    b = nt.nodes['Principled BSDF']
+    ht = nt.nodes.new('ShaderNodeTexImage'); ht.image = himg; ht.interpolation = 'Cubic'
+    bump = nt.nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = 1.0
+    bump.inputs['Distance'].default_value = C.get('bump', 0.0025)
+    nt.links.new(ht.outputs['Color'], bump.inputs['Height'])
+    nt.links.new(bump.outputs['Normal'], b.inputs['Normal'])
+    tgt = nt.nodes.new('ShaderNodeTexImage'); tgt.image = nimg
+    nt.nodes.active = tgt
+    body.data.materials.clear(); body.data.materials.append(mat)
+    sc = bpy.context.scene
+    sc.cycles.samples = 4
+    sc.render.bake.normal_space = 'TANGENT'
+    bpy.context.view_layer.objects.active = body
+    body.select_set(True)
+    bpy.ops.object.bake(type='NORMAL')
+    nimg.filepath_raw = os.path.join('/tmp', cid + '_nrm.png')
+    nimg.file_format = 'PNG'
+    nimg.save()
+    bpy.data.images.remove(himg)
+    return nimg
 
 
 # ---------------- tô màu ----------------
@@ -179,7 +236,7 @@ def texture(C, J, P, N, pid, A):
         hc = np.array(C['hairCol'], np.float32)
         streak = noise3(P * np.array([1, 1, 0.12]), 900, 11) * 0.6 + noise3(P, 250, 12) * 0.4
         hcol = hc * (0.55 + 0.9 * streak)[:, None]
-        hcol += (0.08 + 0.4 * hc.mean()) * smooth(0.4, 0.95, N[:, 2])[:, None] * (0.5 + streak)[:, None] * 0.5
+        hcol += (0.08 + 0.4 * hc.mean()) * smooth(0.4, 0.95, N[:, 2])[:, None] * (0.5 + streak)[:, None] * (0.08 if C.get('ghost') else 0.5)
         if hc.mean() > 0.5:   # tóc bạc lẫn sợi đen
             hcol = mix(hcol, hc * 0.35, smooth(0.6, 0.8, noise3(P, 600, 13)) * 0.5)
         col[hair] = hcol[hair]
@@ -345,6 +402,7 @@ def clothes(C, J, P, N, pid, col, big, mid, fine):
     if C.get('blood'):
         b = smooth(0.66, 0.74, fbm(P, 14, 4, 71)) * (smooth(hipH + 0.45 * k, hipH + 0.2 * k, z) + smooth(0.35, 0.0, z))
         drip = np.exp(-((np.sin(x * 140 + 1.3) - 0.97) / 0.02) ** 2) * smooth(0.65, 0.4, z) * (z > 0.05)
+        drip *= smooth(0.62, 0.72, noise3(P * np.array([1, 1, 0]), 5, 72))  # chỉ vài vệt chảy
         gc = mix(gc, np.array([0.22, 0.01, 0.01]), np.clip(b + drip * 0.6, 0, 1))
     if of == 'gown':
         # vải mỏng: hằn thớ dọc
@@ -410,12 +468,86 @@ def body_material(cid, C, img):
     tx.image = img
     nt.links.new(tx.outputs['Color'], bsdf.inputs['Base Color'])
     bsdf.inputs['Roughness'].default_value = 0.35 if C.get('outfit') == 'raincoat' else 0.62
+    if C.get('outfit') == 'shade':
+        bsdf.inputs['Specular IOR Level'].default_value = 0.05   # bóng đen hút sáng
     bsdf.inputs['Metallic'].default_value = 0.0
+    if MAPS:
+        rm = nt.nodes.new('ShaderNodeTexImage'); rm.image = MAPS['rough']
+        sep = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(rm.outputs['Color'], sep.inputs['Color'])
+        nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
+        nt.links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
+        nm = nt.nodes.new('ShaderNodeTexImage'); nm.image = MAPS['normal']
+        nmap = nt.nodes.new('ShaderNodeNormalMap')
+        nt.links.new(nm.outputs['Color'], nmap.inputs['Color'])
+        nt.links.new(nmap.outputs['Normal'], bsdf.inputs['Normal'])
+    m.use_backface_culling = False
+    return m
+
+
+def hair_image(C, W=256, H=1024, seed=21):
+    """Texture lọn tóc: 4 cột, mỗi cột ~16 sợi mảnh, gốc dày, ngọn so le, kênh alpha = sợi."""
+    rng = np.random.default_rng(seed)
+    v = (np.arange(H) + 0.5) / H
+    col = np.zeros((H, W, 3), np.float32)
+    al = np.zeros((H, W), np.float32)
+    base = np.array(C.get('hairCol', (0.02, 0.02, 0.02)), np.float32)
+    x = np.arange(W)
+    for c in range(4):
+        for k in range(18):
+            cx = c * W / 4 + rng.uniform(4, W / 4 - 4)
+            wob = rng.uniform(0.6, 2.4) * np.sin(v * rng.uniform(4, 11) + rng.uniform(0, 6)) + rng.uniform(-3, 3) * v ** 2
+            wid = rng.uniform(0.7, 1.9) * (1 - 0.55 * v)
+            end = rng.uniform(0.62, 1.0)
+            fade = np.clip((end - v) / 0.08, 0, 1)
+            d = np.abs(x[None, :] - (cx + wob)[:, None])
+            a = np.clip(wid[:, None] + 0.5 - d, 0, 1) * fade[:, None]
+            # lọn có thể tách/bết
+            a *= (0.75 + 0.25 * rng.random())
+            sh = rng.uniform(0.4, 1.1)
+            c3 = base * sh + 0.012 * np.exp(-((v - rng.uniform(0.1, 0.5)) / 0.06) ** 2)[:, None]
+            m = a > al
+            col[m] = np.broadcast_to(c3[:, None, :], (H, W, 3))[m]
+            al = np.maximum(al, a)
+    # gốc dày đặc hơn
+    al = np.maximum(al, np.clip(1 - v / 0.12, 0, 1)[:, None] * 0.9 * (np.mod(x, W // 4) > 2)[None, :])
+    col[al > 0] = np.maximum(col[al > 0], base * 0.8)
+    img = bpy.data.images.new('hairtex', W, H, alpha=True)
+    px = np.concatenate([col, al[..., None]], 2)
+    img.pixels.foreach_set(px.astype(np.float32).ravel())
+    img.filepath_raw = '/tmp/hairtex.png'
+    img.file_format = 'PNG'
+    img.save()
+    return img
+
+
+def hair_material(C):
+    m = bpy.data.materials.new('hair_mat')
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    t = nt.nodes.new('ShaderNodeTexImage')
+    t.image = hair_image(C)
+    rnd = nt.nodes.new('ShaderNodeMath'); rnd.operation = 'ROUND'
+    nt.links.new(t.outputs['Color'], b.inputs['Base Color'])
+    nt.links.new(t.outputs['Alpha'], rnd.inputs[0])
+    nt.links.new(rnd.outputs[0], b.inputs['Alpha'])
+    b.inputs['Roughness'].default_value = 0.55
+    try:
+        b.inputs['Specular IOR Level'].default_value = 0.3
+    except Exception:
+        pass
+    try:
+        m.surface_render_method = 'DITHERED'
+    except Exception:
+        m.blend_method = 'CLIP'
     m.use_backface_culling = False
     return m
 
 
 def extra_material(C, name):
+    if name.startswith('strands'):
+        return hair_material(C)
     m = bpy.data.materials.new(name + '_mat')
     m.use_nodes = True
     b = m.node_tree.nodes['Principled BSDF']
@@ -501,6 +633,27 @@ def preview(cid, rig, out_dir, keys=None):
     shots = [('full', Vector((0.9, -3.2, h * 0.55)), Vector((0, 0, h * 0.5)), 40),
              ('face', Vector((0.22, -0.75, h - 0.1)), Vector((0, 0, h - 0.12)), 55)]
     for name, cpos, tgt, lens in shots:
+        cam.location = cpos
+        cam.rotation_euler = (tgt - cpos).to_track_quat('-Z', 'Y').to_euler()
+        cam.data.lens = lens
+        sc.render.filepath = os.path.join(out_dir, f'{cid}-{name}.png')
+        bpy.ops.render.render(write_still=True)
+    # ảnh 'không khí': tối, đèn lạnh hắt từ dưới, viền đỏ mờ (gần cách nhìn trong game)
+    for o in [o for o in sc.objects if o.type == 'LIGHT']:
+        bpy.data.objects.remove(o)
+    w.node_tree.nodes['Background'].inputs[0].default_value = (0.004, 0.005, 0.006, 1)
+    for nm, loc, en, colr, sz in (('under', (0.25, -0.9, h - 0.75), 55, (0.75, 0.88, 1.0), 0.25),
+                                  ('red', (-0.9, 0.9, h + 0.1), 30, (1.0, 0.12, 0.08), 0.6)):
+        ld = bpy.data.lights.new(nm, 'AREA')
+        ld.energy = en
+        ld.size = sz
+        ld.color = colr
+        lo = bpy.data.objects.new(nm, ld)
+        sc.collection.objects.link(lo)
+        lo.location = loc
+        lo.rotation_euler = (Vector((0, 0, h - 0.12)) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+    for name, cpos, tgt, lens in (('mood', Vector((0.12, -0.62, h - 0.14)), Vector((0, 0, h - 0.16)), 50),
+                                  ('moodfull', Vector((0.5, -2.4, h * 0.6)), Vector((0, 0, h * 0.55)), 35)):
         cam.location = cpos
         cam.rotation_euler = (tgt - cpos).to_track_quat('-Z', 'Y').to_euler()
         cam.data.lens = lens

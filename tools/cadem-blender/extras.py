@@ -55,19 +55,22 @@ def ribbon(path, width, normal_ref):
     return V, F
 
 
-def strands(J, C, count, length, seed, front_cover=False, wmin=0.012, wmax=0.022, region=None):
+def strands(J, C, count, length, seed, front_cover=False, wmin=0.012, wmax=0.022, region=None, gap=None):
+    """Lọn tóc dạng thẻ (card) có UV: u ngang lọn 0..1, v dọc theo lọn. gap(root) = True để chừa khe (lộ mắt)."""
     rng = np.random.default_rng(seed)
     s, hC, nb = J['s'], J['hC'], J['neckBase']
-    allV, allF = [], []
+    allV, allF, allUV = [], [], []
     center = np.array([0, 0.005, hC])
     for i in range(count):
         # gốc tóc trên đỉnh/sau/hai bên đầu
         th = rng.uniform(0, 2 * np.pi)
-        el = rng.uniform(0.15, 1.2)
+        el = rng.uniform(0.15, 1.3)
         d = np.array([np.cos(th) * np.cos(el), np.sin(th) * np.cos(el), np.sin(el)])
         if region is not None and not region(d):
             continue
         root = center + d * np.array([0.08, 0.103, 0.12]) * s
+        if gap is not None and gap((root - center) / s):
+            continue
         outw = np.array([d[0], d[1], 0.0])
         if np.linalg.norm(outw) < 1e-3:
             outw = np.array([0, 0.3, 0])
@@ -102,11 +105,17 @@ def strands(J, C, count, length, seed, front_cover=False, wmin=0.012, wmax=0.022
         V, F = ribbon(pts, w, lambda P: (P - center * np.array([1, 1, 0]) - np.array([0, 0, 0])) * np.array([1, 1, 0.15]))
         base = sum(len(v) for v in allV)
         allV.append(V)
+        m = len(pts)
+        u0 = rng.integers(0, 4) * 0.25   # mỗi lọn lấy 1 trong 4 cột của texture tóc
+        lv = np.linspace(0, 1, m)
+        allUV.append(np.stack([np.r_[np.full(m, u0 + 0.01), np.full(m, u0 + 0.24)], np.r_[lv, lv]], 1))
         allF += [tuple(i + base for i in f) for f in F]
     V = np.concatenate(allV)
     z = V[:, 2]
     sp = smooth(nb + 0.02, nb - 0.15, z) * 0.85
-    return Part('strands', V, allF, PART['hair'], norm_w({'head': 1 - sp, 'spine': sp}), subdiv=0)
+    pt = Part('strands', V, allF, PART['hair'], norm_w({'head': 1 - sp, 'spine': sp}), subdiv=0, mat='hair')
+    pt.uv = np.concatenate(allUV)
+    return pt
 
 
 def fringe(J, C, count, seed):
@@ -268,11 +277,15 @@ def add(C, J):
         out.append(cap_shell(J, C, 0.005, ring, clump=0.003))
     elif hs == 'curtain':
         out.append(cap_shell(J, C, 0.006, lambda x, y, z, s: smooth(-0.01 * s, 0.01 * s, z - hairline(x, y, s) + 0.02 * s)))
-        out.append(strands(J, C, 170, 0.78 * J['k'], 5, wmin=0.016, wmax=0.026))
-        # tóc trước mặt: rủ thẳng xuống che kín mặt
-        out.append(strands(J, C, 60, 0.6 * J['k'], 9, front_cover=True, wmin=0.014, wmax=0.022, region=lambda d: d[1] < -0.35 and d[2] > 0.25))
+        eg = C.get('hairGap')
+        gap = (lambda r: eg[0] < r[0] < eg[1] and r[1] < 0) if eg else None
+        out.append(strands(J, C, 300, 0.78 * J['k'], 5, wmin=0.03, wmax=0.05, gap=lambda r: gap and gap(r) and r[1] < -0.04))
+        # tóc trước mặt: rủ thẳng xuống, rẽ một khe để lộ con mắt trái đang nhìn
+        # lớp tóc đỉnh đầu che da đầu
+        out.append(strands(J, C, 90, 0.74 * J['k'], 13, wmin=0.03, wmax=0.045, region=lambda d: d[2] > 0.95))
+        out.append(strands(J, C, 110, 0.6 * J['k'], 9, front_cover=True, wmin=0.022, wmax=0.036, region=lambda d: d[1] < -0.35 and d[2] > 0.25, gap=gap))
     elif hs == 'strands':
-        out.append(strands(J, C, 22, 0.42, 3, wmin=0.004, wmax=0.008, region=lambda d: d[2] > 0.4))
+        out.append(strands(J, C, 40, 0.42, 3, wmin=0.012, wmax=0.022, region=lambda d: d[2] > 0.4))
     elif hs == 'hood':
         out.append(hood(J, C))
     of = C.get('outfit')

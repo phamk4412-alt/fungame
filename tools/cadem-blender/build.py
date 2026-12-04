@@ -68,6 +68,11 @@ def add_part(p):
         c.color = (pid, 0, 0, 1)
     for poly in me.polygons:
         poly.use_smooth = True
+    if p.uv is not None:
+        uvl = me.uv_layers.new(name='UVMap')
+        vi = np.zeros(len(me.loops), np.int64)
+        me.loops.foreach_get('vertex_index', vi)
+        uvl.data.foreach_set('uv', p.uv[vi].astype(np.float32).ravel())
     if p.keys:
         ob.shape_key_add(name='Basis', from_mix=False)
         for n, kv in p.keys.items():
@@ -76,7 +81,7 @@ def add_part(p):
             sk.value = 0.0
         ob.active_shape_key_index = 0
     apply_subdiv(ob, p.subdiv)
-    if not p.keys and len(ob.data.polygons) > 400 and DECIMATE < 1:
+    if not p.keys and p.mat != 'hair' and len(ob.data.polygons) > 400 and DECIMATE < 1:
         m = ob.modifiers.new('dec', 'DECIMATE')
         m.ratio = DECIMATE
         activate(ob)

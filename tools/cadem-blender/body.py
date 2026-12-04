@@ -12,6 +12,7 @@ class Part:
     def __init__(self, name, v, f, part, weights, subdiv=1, mat='body'):
         self.name, self.v, self.f, self.part, self.w, self.subdiv, self.mat = name, np.asarray(v, float), f, part, weights, subdiv, mat
         self.keys = {}
+        self.uv = None
 
 
 def build(C):
