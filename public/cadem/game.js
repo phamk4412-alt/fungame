@@ -3,6 +3,7 @@ import { createWorld, SPOT } from './world.js';
 import { createCine } from './cine.js';
 import { makeSfx, makeAmbience } from './audio.js';
 import { drawPortrait } from './portrait.js';
+import { portrait } from './rig.js';
 import { Voice } from './voice.js';
 import { makeScare, drawScare } from './scare.js';
 
@@ -31,7 +32,44 @@ const scare = makeScare($('scare'), (n, ...a) => play(n, ...a));
 scare.enabled = store.get('scare', true);
 // cô gái tóc dài có mô hình 3D thật: lao thẳng vào ống kính thay cho hình vẽ 2D
 const scare2D = scare.play;
-scare.play = (kind, ms) => (kind === 'wom' && W.bustMesh && scare.enabled && !scare.busy ? bustLunge() : scare2D(kind, ms));
+scare.play = (kind, ms) => {
+  if (!scare.enabled || scare.busy) return scare2D(kind, ms);
+  if (kind === 'wom' && W.bustMesh) return bustLunge();
+  if (LUNGE[kind] && W.actorAs('lunge_' + kind, LUNGE[kind]).rig) return modelLunge(kind);
+  return scare2D(kind, ms);
+};
+// ma dựng bằng Blender lao thẳng vào mặt: Vy giả mắt đen cười toác, thứ bò trần, người áo mưa, Khoa
+const LUNGE = { vy: 'vy', crawler: 'crawler', man: 'man', khoa: 'khoa' };
+const lungeLight = new W.THREE.PointLight('#ff3a2a', 0, 2.5, 1.5); W.scene.add(lungeLight);
+for (const k in LUNGE) W.actorAs('lunge_' + k, LUNGE[k]);   // tải trước mô hình để cú hù không bị trễ
+async function modelLunge(kind) {
+  scare.busy = true;
+  play('scream', kind);
+  const a = W.actorAs('lunge_' + kind, LUNGE[kind]);
+  const T = W.THREE, cam = W.camera, fwd = new T.Vector3();
+  let t = 0, last = performance.now();
+  a.group.visible = true; a.setOpacity(1); a.setShadow(false); a.pose = 'stand'; a.wave = 0; a.reach = 1; a.headTurn = 0; a.headTilt = kind === 'crawler' ? 0.5 : 0.15;
+  a.rig.face('scream');
+  const headY = a.st.h - 0.13;
+  await new Promise((res) => {
+    const f = () => {
+      const nowT = performance.now(); t += Math.min(0.05, (nowT - last) / 1000); last = nowT;   // máy chậm vẫn thấy đủ cú lao
+      cam.getWorldDirection(fwd);
+      const d = t < 0.42 ? 2.4 - 1.95 * (t / 0.42) ** 2 : 0.45 + Math.sin(t * 60) * 0.012;
+      const p = cam.position.clone().addScaledVector(fwd, d);
+      a.group.position.set(p.x, p.y - headY, p.z);
+      a.group.rotation.set(0, Math.atan2(cam.position.x - p.x, cam.position.z - p.z), 0);
+      a.animate(0.016, false, t * 3);
+      lungeLight.position.copy(cam.position).addScaledVector(fwd, d * 0.4); lungeLight.position.y -= 0.25;
+      lungeLight.intensity = 3 + Math.sin(t * 50) * 2;
+      W.flick = 0.2; G.dreadPulse = 1;
+      if (t < 1.05) requestAnimationFrame(f); else res();
+    };
+    f();
+  });
+  a.group.visible = false; lungeLight.intensity = 0; a.reach = 0;
+  scare.busy = false;
+}
 async function bustLunge() {
   scare.busy = true;
   play('scream', 'wom');
@@ -144,6 +182,8 @@ function face(who, mood) {
   const g = $('face').getContext('2d');
   g.clearRect(0, 0, 200, 200);
   if (who === 'wom' && bustPortrait) return g.drawImage(bustPortrait, 0, 0, 200, 200);
+  const shot = portrait(who, mood || (W.actors[who] && W.actors[who].face0) || 'normal', W.renderer);
+  if (shot) return g.drawImage(shot, 0, 0, 200, 200);
   if (who === 'wom' || who === 'crawler') return drawScare(g, 200, 200, who, 0.12);
   drawPortrait(g, who, 0, 0, 200, mood);
 }

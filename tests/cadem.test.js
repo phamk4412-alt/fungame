@@ -142,4 +142,23 @@ test('ma mới: cô gái tóc dài, Vy giả, thứ bò trên trần đều có 
   }
 });
 
+test('mỗi nhân vật dựng bằng Blender có file GLB hợp lệ, đủ xương khớp với Actor và 4 nét mặt', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '../public/cadem/rig.js'), 'utf8');
+  const ids = JSON.parse(src.match(/export const MODELS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+  assert(ids.length >= 8);
+  for (const id of ids) {
+    const b = fs.readFileSync(path.join(__dirname, `../public/cadem/models/${id}.glb`));
+    assert.strictEqual(b.toString('ascii', 0, 4), 'glTF', id);
+    assert(b.length < 1.2e6, `${id}.glb quá nặng: ${b.length}`);
+    const j = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12)));
+    const names = new Set(j.nodes.map((x) => x.name));
+    for (const bn of ['hips', 'spine', 'neck', 'head', 'thigh_L', 'shin_L', 'thigh_R', 'shin_R', 'upperarm_L', 'forearm_L', 'upperarm_R', 'forearm_R']) assert(names.has(bn), `${id}: thiếu xương ${bn}`);
+    const keys = j.meshes.flatMap((m) => (m.extras && m.extras.targetNames) || []);
+    for (const k of ['smile', 'sad', 'grin', 'open']) assert(keys.includes(k), `${id}: thiếu nét mặt ${k}`);
+    assert(j.skins && j.skins.length === 1, id + ': phải có đúng một bộ xương');
+  }
+});
+
 console.log(`  ${n} test đạt`);
