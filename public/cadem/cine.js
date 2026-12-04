@@ -18,7 +18,7 @@ const nr = () => { nseed = (nseed * 16807) % 2147483647; return nseed / 21474836
 // ---------- cảnh 3D ----------
 function resetEnv(W) {
   W.dawn = 0; W.setDawn(0); W.setRain(1); W.lampOn = true; W.dark = 0; W.flick = 0; W.neon = 1; W.hum = 1;
-  W.doorOpen = 0; W.storageOpen = 0; W.phoneRing = false; W.redLight.intensity = 0; W.hands = 0;
+  W.doorOpen = 0; W.storageOpen = 0; W.phoneRing = false; W.redLight.intensity = 0; W.hands = 0; W.bust.visible = false; W.bustLight.intensity = 0;
   W.film.dread.value = 0; W.film.red.value = 0; W.film.fade.value = 0;
   W.rainCenter.set(0, 0, 0);
   W.camera.fov = 45; W.camera.updateProjectionMatrix();
@@ -154,7 +154,12 @@ const SETS = {
     const wk = ease((lt - 10.4) / 0.35);
     const wm = pose(W, 'wom', V(lerp(1.6, 3.3, wk), 0, 0.3), PI / 2, false, lt, 'hollow');
     if (lt > 10.4) W.dark = lt < 10.75 ? 0.2 : 0.55;
-    wm.group.visible = lt > 10.4; wm.headTilt = 0.5;
+    wm.group.visible = lt > 10.4 && !W.bustMesh; wm.headTilt = 0.5;
+    if (W.bustMesh && lt > 10.4) {   // mô hình 3D: khuôn mặt há miệng lao tới sát ống kính
+      W.bust.visible = true;
+      W.placeBust(V(lerp(1.4, 3.62, wk) + Math.sin(lt * 70) * 0.006, 1.6, 0.3), V(4.3, 1.62, 0.3));
+      W.bustLight.intensity = 3 + Math.sin(lt * 40) * 1.5;
+    }
     const up = ease((lt - 6.5) / 2.5) * (1 - ease((lt - 10.2) / 0.2));
     const shake = lt > 10.4 ? (Math.sin(lt * 90) * 0.02) : 0;
     cam(W, V(4.3, 1.62, 0.3 + shake), V(lerp(lerp(0, 3.2, ease((lt - 3) / 5)), 2.3, up), (lt > 10.4 ? 1.5 : lerp(lerp(1.3, 1.8, ease((lt - 3) / 5)), 3.1, up)), 0.3 + shake), lt > 10.4 ? 44 : 62);

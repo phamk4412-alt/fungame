@@ -730,5 +730,28 @@ export function createWorld(canvas, opt = {}) {
     W.film.time.value = t;
     composer.render(dt);
   };
+  // ---- tượng bán thân cô gái tóc dài (mô hình Hyper3D Rodin, rút gọn còn 30k tam giác, tô màu theo đỉnh) ----
+  const bust = new THREE.Group(); bust.visible = false; scene.add(bust);
+  const bustLight = new THREE.PointLight('#ff3a2a', 0, 2.2, 1.6); bustLight.position.set(0, -0.25, 0.35); bust.add(bustLight);
+  W.bust = bust; W.bustLight = bustLight;
+  /** Đặt mặt tượng ở p (Vector3), quay mặt về phía `look`. */
+  W.placeBust = (p, look, scale = 1) => { bust.position.set(p.x, p.y, p.z); bust.scale.setScalar(scale); if (look) bust.lookAt(look.x, look.y, look.z); };
+  W.bustReady = fetch(new URL('./models/co-gai-toc-dai.bin', import.meta.url)).then((r) => r.arrayBuffer()).then((buf) => {
+    const [n, nf] = new Uint32Array(buf, 0, 2);
+    let o = 8;
+    const pos = new Float32Array(buf, o, n * 3); o += n * 12;
+    const col = new Uint8Array(buf, o, n * 3); o += n * 3;
+    const idx = new Uint16Array(buf, o, nf * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3, true));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeVertexNormals();
+    const S = 0.36;   // mô hình cao 1,9 → mặt người thật ~22 cm
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.02, emissive: '#1a2420', emissiveIntensity: 0.25, side: THREE.DoubleSide }));
+    m.scale.setScalar(S); m.position.set(0, -1.38 * S, 0);   // gốc nhóm = giữa mặt
+    bust.add(m); W.bustMesh = m;
+    return true;
+  }).catch((e) => { console.warn('Không tải được mô hình cô gái tóc dài', e); return false; });
   return W;
 }
