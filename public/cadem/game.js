@@ -4,6 +4,7 @@ import { createCine } from './cine.js';
 import { makeSfx, makeAmbience } from './audio.js';
 import { drawPortrait } from './portrait.js';
 import { Voice } from './voice.js';
+import { makeScare, drawScare } from './scare.js';
 
 const D = window.CADEM_DATA, L = window.CADEM_LOGIC, S = D.settings;
 const $ = (id) => document.getElementById(id);
@@ -26,6 +27,10 @@ function audio() {
 const now = () => (actx ? actx.currentTime + 0.01 : 0);
 const play = (name, ...a) => { if (sfx) sfx[name](now(), ...a); };
 Voice.enabled = store.get('voice', true);
+const scare = makeScare($('scare'), (n, ...a) => play(n, ...a));
+scare.enabled = store.get('scare', true);
+/** Ma nào hiện ra khi phạm quy định số n. */
+const ruleGhost = (n) => ({ 1: 'vy', 2: G.run.night === 2 ? 'wom' : 'man', 3: 'ba', 4: 'crawler', 5: 'man', 6: 'child', 7: 'khoa', 9: 'man' }[n] || 'crawler');
 
 function resize() { W.resize(innerWidth, innerHeight); }
 addEventListener('resize', resize); resize();
@@ -96,6 +101,7 @@ const txtSpeed = () => Number(store.get('txt', 45));
 function face(who, mood) {
   const g = $('face').getContext('2d');
   g.clearRect(0, 0, 200, 200);
+  if (who === 'wom' || who === 'crawler') return drawScare(g, 200, 200, who, 0.12);
   drawPortrait(g, who, 0, 0, 200, mood);
 }
 const MOODS = { man: 'blank', voice: 'normal', khoa: 'pale' };
@@ -158,6 +164,9 @@ async function dialog(id) {
     if (vis.length) {
       const c = await choose(vis);
       G.run.history.push(nodeId + '>' + D.dialogues[nodeId].choices.indexOf(c));
+      if (c.look && G.onLook) await G.onLook(c.look);
+      if (c.face && G.faceTarget) { G.faceTarget.setFace(c.face); G.mood = Object.assign(G.mood || {}, { [G.faceWho]: c.face }); }
+      if (c.scare) { hideDlg(); G.justScared = true; await scare.play(c.scare); }
       if (c.fx) { const r = await consequence(c.fx, node.rule); if (r.act) acts.push(r.act); if (r.dead) { hideDlg(); if (c.next) { for (const [who, s] of D.dialogues[c.next].lines || []) await line(who, s); hideDlg(); } return { acts, dead: r.dead }; } }
       next = c.next;
     }
@@ -179,6 +188,8 @@ async function consequence(fx, rule) {
   return r;
 }
 function punish(n, rule) {
+  if (!G.justScared) scare.play(ruleGhost(rule));
+  G.justScared = false;
   play('sting', 0.25 + n * 0.1);
   W.flick = 1.2 + n * 0.6;
   G.dreadPulse = 1;
@@ -235,9 +246,9 @@ function scanItem(i) {
 const walk = (a, pts, speed) => new Promise((res) => a.walk(pts.map((p) => new W.THREE.Vector3(p.x, 0, p.z)), res, speed));
 const V3 = (x, z) => new W.THREE.Vector3(x, 0, z);
 async function enter(id, opt = {}) {
-  const a = W.actor(id);
+  const a = W.actors[id] || W.actor(id);
   a.group.visible = true; a.setOpacity(1); a.setShadow(opt.shadow !== false); a.pose = 'stand'; a.wave = 0; a.reach = 0;
-  a.setFace(opt.face || (id === 'man' ? 'blank' : id === 'khoa' ? 'pale' : 'normal'));
+  a.setFace(opt.face || a.defaultFace || 'normal');
   const from = opt.from || SPOT.street;
   a.place(from, 0);
   await walk(a, [V3(4.5, -8.6), SPOT.doorOut], 1.3);
@@ -370,6 +381,56 @@ const EVENTS = {
     k.group.visible = false; W.hum = 1;
     return r;
   },
+  async woman(ev) {
+    W.flick = 2.4; play('flicker'); await sleep(700); W.lampOn = false; await sleep(250); W.lampOn = true; play('flicker');
+    const a = await enter('wom', { shadow: false, face: 'hollow' });
+    play('breath');
+    const r = await dialog(ev.d);
+    if (r.dead) return r;
+    a.headTurn = 0;
+    const out = leave('wom');
+    setTimeout(() => { a.headTurn = PI; }, 300);   // thân đi ra, đầu vẫn ngoái nhìn
+    out.then(() => { a.headTurn = 0; });
+    return r;
+  },
+  async fakevy(ev) {
+    // Vy thật đang trong kho; "Vy" bước vào từ ngoài mưa, không có bóng
+    if (W.actors.vy) W.actors.vy.group.visible = false;
+    const f = W.actorAs('vyFake', 'vy');
+    await enter('vyFake', { shadow: false, face: 'normal' });
+    const knock = setInterval(() => play('knock', 3, 0.3, 0.35), 4200); play('knock', 3, 0.3, 0.35);
+    G.faceTarget = f; G.faceWho = 'vy';
+    const r = await dialog(ev.d);
+    clearInterval(knock); G.faceTarget = null; G.mood = null;
+    if (r.dead) return r;
+    if (r.acts.includes('fake_leave') && G.run.history[G.run.history.length - 1] === ev.d + '>2') {
+      await walk(f, [V3(1.9, -1.2), V3(1.5, 2.2), V3(-0.5, 5.5)], 1.6); W.storageOpen = 1; f.group.visible = false; await sleep(600); W.storageOpen = 0;
+    } else await leave('vyFake');
+    f.setFace('normal');
+    vyAt('work');
+    return r;
+  },
+  async crawler(ev) {
+    if (W.actors.vy) W.actors.vy.group.visible = false;   // Vy đang trong kho
+    for (let i = 0; i < 4; i++) setTimeout(() => play('drip'), i * 700);
+    play('scratch', 2);
+    const c = W.actor('crawler'); c.group.visible = true; c.setShadow(false); c.setFace('grin');
+    c.place(V3(2.7, 0.95), PI / 2); c.group.position.y = 2.97; c.group.rotation.z = PI; c.pose = 'ceiling';
+    W.hum = 0.4; W.flick = 1.5; play('flicker');
+    const drip = setInterval(() => play('drip'), 1400);
+    G.onLook = async (where) => {
+      if (where === 'up') { G.tyaw = G.yaw; G.tpitch = 0.75; G.tfov = 70; await sleep(900); }
+      if (where === 'mirror') { focus('mirror'); await sleep(1600); }
+    };
+    const r = await dialog(ev.d);
+    clearInterval(drip); G.onLook = null; W.hum = 1;
+    if (r.dead) { unfocus(); return r; }
+    await new Promise((res) => walk(c, [V3(1.5, 2.2), V3(-0.5, 6)], 1.6).then(res));
+    unfocus();
+    c.group.visible = false; c.group.rotation.z = 0; c.group.position.y = 0; c.pose = 'stand';
+    setTimeout(() => vyAt('work'), 1500);
+    return r;
+  },
   async khoa(ev) {
     play('thud'); W.storageOpen = 1;
     const k = W.actor('khoa'); k.group.visible = true; k.setFace('pale'); k.place(V3(-1, 7.6), PI);
@@ -426,9 +487,13 @@ async function closeAction(what) {
       if (G.busy) return;
       G.busy = true;
       W.lampOn = false; play('click');
+      const crowd = [];
+      for (let i = 0; i < 9; i++) { const a = W.actorAs('crowd' + i, 'shade'); a.group.visible = true; a.setShadow(false); a.place(V3(-5.2 + i * 1.15 + (i % 2) * 0.3, -6.35 - (i % 3) * 0.25), PI); a.headTilt = (i % 3 - 1) * 0.3; a.reach = 0.9; crowd.push(a); }
+      play('glassKnock', 9);
       const r = await consequence({ am: 1 }, 2);
       if (!r.dead) await dialog('lamp_off_early');
-      W.lampOn = true; G.busy = false;
+      W.lampOn = true; G.busy = false; W.hands = 1;
+      crowd.forEach((a) => { a.group.visible = false; a.reach = 0; });
       if (r.dead) die(r.dead);
     } else toast('Quy định 1: không rời khỏi tiệm trước 05:00.', true);
     return;
@@ -496,13 +561,17 @@ function hideSummary() { $('summary').classList.add('hide'); }
 
 // ---------- vòng đời một đêm ----------
 function cleanupNight() {
+  clearHaunt();
   for (const a of Object.values(W.actors)) { a.group.visible = false; a.path = null; }
   W.clearItems(); W.putGhostMoney(false);
   W.phoneRing = false; W.lampOn = true; W.setLock(true); W.dark = 0; W.flick = 0; W.hum = 1; W.storageOpen = 0; W.doorOpen = 0;
+  W.hands = 0; W.alarm = 0; G.haunt = { t: 25, last: null, timers: [] }; G.heartT = 0; G.onLook = null; G.faceTarget = null;
+  for (const a of Object.values(W.actors)) { a.group.rotation.z = 0; a.group.position.y = 0; a.headTurn = 0; }
   W.film.dread.value = 0; W.film.red.value = 0; W.film.fade.value = 0;
   G.pendingLog = null; G.closing = null; G.mirror = null; G.scanning = null; G.phoneRinging = false;
   hideDlg(); $('change').classList.add('hide'); $('count').classList.add('hide');
 }
+function clearHaunt() { if (G.haunt) G.haunt.timers.forEach(clearTimeout); }
 function startNight() {
   cleanupNight();
   G.start = L.snapshot(G.run);
@@ -649,6 +718,7 @@ $('films').querySelector('.close').onclick = () => $('films').classList.add('hid
 $('mSet').onclick = () => $('settings').classList.remove('hide');
 $('settings').querySelector('.close').onclick = () => $('settings').classList.add('hide');
 $('sVoice').checked = Voice.enabled; $('sVoice').onchange = (e) => { Voice.enabled = e.target.checked; store.set('voice', Voice.enabled); };
+$('sScare').checked = scare.enabled; $('sScare').onchange = (e) => { scare.enabled = e.target.checked; store.set('scare', scare.enabled); };
 $('sVol').value = store.get('vol', 0.8); $('sVol').oninput = (e) => { store.set('vol', Number(e.target.value)); if (master) master.gain.value = Number(e.target.value); };
 $('sQ').value = String(quality); $('sQ').onchange = (e) => { store.set('q', Number(e.target.value)); W.renderer.setPixelRatio(Math.min(devicePixelRatio, Number(e.target.value))); resize(); };
 $('sTxt').value = String(store.get('txt', 45)); $('sTxt').onchange = (e) => store.set('txt', Number(e.target.value));
@@ -731,6 +801,8 @@ function updateNight(dt) {
     }
     return;
   }
+  if (!busy) haunt(dt);
+  heartbeat(dt);
   // hết ca
   if (!busy && G.min >= S.shiftEnd && !G.queue.length) {
     G.closing = []; G.pendingLog = null;
@@ -738,10 +810,59 @@ function updateNight(dt) {
     focusClose();
   }
 }
+// ---------- ám: những điều nhỏ xảy ra giữa các sự kiện, dày dần theo đêm và số lần phạm quy ----------
+const WHISPERS = ['Hải…', 'Đằng sau anh…', 'Mở cửa cho em…', 'Anh có nghe không?', 'Tủ số ba lạnh lắm…', 'Đừng nhìn gương…', 'Na đang đợi bố ngoài kia…'];
+const HAUNTS = {
+  street() {   // bóng đen đứng bên kia đường, dưới cột đèn
+    const a = W.actorAs('watcher', 'shade'); a.group.visible = true; a.setShadow(false); a.place(V3(-2.5 + Math.random() * 6, -11.2), 0); a.faceTo(V3(SPOT.eye.x, SPOT.eye.z));
+    later(9000, () => { W.flick = 0.6; play('flicker'); later(250, () => { a.group.visible = false; }); });
+  },
+  hands() { play('glassKnock', 5); W.hands = 1; toast('Có tiếng gì vừa áp vào kính.', true); later(16000, () => { W.hands = 0; }); },
+  knock() { play('knock', 3, 0.4, 0.5); later(1800, () => play('knock', 3, 0.4, 0.5)); toast('Ba tiếng gõ trong kho. Rồi ba tiếng nữa.'); },
+  whisper() { whisper(WHISPERS[Math.floor(Math.random() * WHISPERS.length)]); },
+  blink() {    // đèn chớp, trong một khoảnh khắc có ai đứng ngay trước quầy
+    W.flick = 1.4; play('flicker');
+    const a = W.actorAs('blinker', G.run.night === 1 ? 'shade' : G.run.night === 2 ? 'wom' : 'crawler');
+    if (a.st.ghost === 'crawler') a.pose = 'stand';
+    later(420, () => { a.group.visible = true; a.setShadow(false); a.setFace(a.defaultFace); a.place(SPOT.customer, 0); a.faceTo(V3(SPOT.eye.x, SPOT.eye.z)); play('hit', 0.25); G.dreadPulse = 1; });
+    later(780, () => { a.group.visible = false; });
+  },
+  cctv() {     // chỉ hiện trên màn hình camera an ninh
+    const a = W.actorAs('cctvGhost', G.run.night === 3 ? 'khoa' : 'wom');
+    a.group.traverse((o) => o.layers.set(3));
+    a.group.visible = true; a.setShadow(false); a.setFace(G.run.night === 3 ? 'hollow' : 'hollow'); a.place(V3(2.1, -5.3), 0); a.faceTo(V3(4.6, -4.6));
+    play('flicker');
+    later(22000, () => { a.group.visible = false; });
+  },
+  busstop() {  // thằng bé vẫn đứng ở trạm xe buýt
+    if (G.run.night < 2) return HAUNTS.whisper();
+    const a = W.actor('child'); if (a.group.visible) return;
+    a.group.visible = true; a.setFace('black'); a.place(SPOT.busStop, 0); a.faceTo(V3(SPOT.eye.x, SPOT.eye.z));
+    later(14000, () => { a.group.visible = false; a.setFace('sad'); });
+  },
+};
+function later(ms, f) { const id = setTimeout(f, ms); G.haunt.timers.push(id); }
+function haunt(dt) {
+  const h = G.haunt; if (!h) return;
+  h.t -= dt * Math.min(G.speed || 1, 3);
+  if (h.t > 0) return;
+  const k = 1 + 0.6 * (G.run.night - 1) + 0.35 * G.run.am;
+  h.t = (35 + Math.random() * 45) / k;
+  const pool = Object.keys(HAUNTS).filter((n) => n !== h.last && (G.run.night > 1 || n !== 'cctv'));
+  const n = pool[Math.floor(Math.random() * pool.length)];
+  h.last = n; HAUNTS[n]();
+}
+function heartbeat(dt) {
+  const am = G.run.am;
+  W.alarm = am >= 2 ? (am - 1) / (S.amMax - 2) : 0;
+  if (am < 2) return;
+  G.heartT -= dt;
+  if (G.heartT <= 0) { const bpm = 64 + am * 14; play('heart', 2, bpm); G.heartT = 120 / bpm + 1.2; }
+}
 function focusClose() { G.tyaw = -1.571; G.tpitch = -0.14; G.tfov = 40; }
 
 // gỡ lỗi / test tự động
-window.__cadem.api = { startNight, newGame, playFilm, dialog, doLog, closeAction, click, pickAt, focus, unfocus, toMenu, scan: scanItem, cine, skipFilm: () => cine.skip() };
+window.__cadem.api = { scare, haunts: HAUNTS, startNight, newGame, playFilm, dialog, doLog, closeAction, click, pickAt, focus, unfocus, toMenu, scan: scanItem, cine, skipFilm: () => cine.skip() };
 if (params.has('night')) { G.run.night = Number(params.get('night')); }
 
 $('loading').classList.add('hide');

@@ -18,7 +18,7 @@ const nr = () => { nseed = (nseed * 16807) % 2147483647; return nseed / 21474836
 // ---------- cảnh 3D ----------
 function resetEnv(W) {
   W.dawn = 0; W.setDawn(0); W.setRain(1); W.lampOn = true; W.dark = 0; W.flick = 0; W.neon = 1; W.hum = 1;
-  W.doorOpen = 0; W.storageOpen = 0; W.phoneRing = false; W.redLight.intensity = 0;
+  W.doorOpen = 0; W.storageOpen = 0; W.phoneRing = false; W.redLight.intensity = 0; W.hands = 0;
   W.film.dread.value = 0; W.film.red.value = 0; W.film.fade.value = 0;
   W.rainCenter.set(0, 0, 0);
   W.camera.fov = 45; W.camera.updateProjectionMatrix();
@@ -63,6 +63,9 @@ const SETS = {
     W.alleyAd.material.map = W.alleyAd.userData.old || W.alleyAd.material.map;
     const k = clamp(lt / 7, 0, 1);
     const hai = pose(W, 'hai', V(A.x + 0.4, 0, A.z - 12 + k * 9), 0, k < 1, lt);
+    // cuối hẻm: một bóng trắng tóc dài đứng dưới mưa, chớp mắt đã không còn
+    const wm = pose(W, 'wom', V(A.x - 1.3, 0, A.z + 3.5), PI, false, lt, 'hollow');
+    wm.group.visible = lt > 1.5 && lt < 5.2 && !(lt > 4.6 && lt < 4.8);
     if (k >= 1) { hai.headTurn = -0.9 * ease((lt - 7) / 1.5); hai.animate(0, false, lt); }
     const c = ease((lt - 5) / 5);
     cam(W, V(A.x + lerp(-0.8, 0.2, c), lerp(1.9, 1.62, c), A.z + lerp(-15.5, -2.1, c)), V(A.x + lerp(0.4, 1.48, c), lerp(1.5, 1.6, c), A.z + lerp(-6, -2, c)), lerp(50, 32, c));
@@ -142,9 +145,19 @@ const SETS = {
     W.dark = lt < 1.2 ? 0 : 1; W.flick = lt < 1.2 ? 1 : 0; W.lampOn = lt < 3;
     W.film.dread.value = 0.6; W.film.red.value = clamp((lt - 5) / 3, 0, 0.75);
     W.redLight.intensity = lt > 2.5 ? 4 + 2 * Math.sin(lt * 9) : 0;
-    const m = pose(W, 'man', V(lerp(2.0, 3.65, ease((lt - 3) / 4)), 0, 0.3), PI / 2, false, lt, 'blank');
-    m.setShadow(false); m.group.visible = lt > 2.5;
-    cam(W, V(4.3, 1.62, 0.3), V(lerp(0, 3.2, ease((lt - 3) / 5)), lerp(1.3, 1.8, ease((lt - 3) / 5)), 0.3), 62);
+    const m = pose(W, 'man', V(lerp(2.0, 3.0, ease((lt - 3) / 4)), 0, 0.3), PI / 2, false, lt, 'blank');
+    m.setShadow(false); m.group.visible = lt > 2.5 && lt < 10.4;
+    // thứ bò trên trần, ngay trên đầu
+    const cr = pose(W, 'crawler', V(2.45, 2.97, 0.45), PI / 2 + 0.3, false, lt, 'grin');
+    cr.pose = 'ceiling'; cr.group.rotation.z = PI; cr.animate(0, false, lt); cr.group.visible = lt > 5 && lt < 10.4;
+    // cô gái tóc dài lao sát vào mặt
+    const wk = ease((lt - 10.4) / 0.35);
+    const wm = pose(W, 'wom', V(lerp(1.6, 3.3, wk), 0, 0.3), PI / 2, false, lt, 'hollow');
+    if (lt > 10.4) W.dark = lt < 10.75 ? 0.2 : 0.55;
+    wm.group.visible = lt > 10.4; wm.headTilt = 0.5;
+    const up = ease((lt - 6.5) / 2.5) * (1 - ease((lt - 10.2) / 0.2));
+    const shake = lt > 10.4 ? (Math.sin(lt * 90) * 0.02) : 0;
+    cam(W, V(4.3, 1.62, 0.3 + shake), V(lerp(lerp(0, 3.2, ease((lt - 3) / 5)), 2.3, up), (lt > 10.4 ? 1.5 : lerp(lerp(1.3, 1.8, ease((lt - 3) / 5)), 3.1, up)), 0.3 + shake), lt > 10.4 ? 44 : 62);
   },
 };
 

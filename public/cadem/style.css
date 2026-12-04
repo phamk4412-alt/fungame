@@ -113,3 +113,7 @@ body.rec #skip, body.rec #hud { display: none !important; }
   .clock b { font-size: 30px; }
   #task { top: 70px; font-size: 13px; }
 }
+
+/* hù doạ toàn màn hình */
+#scare { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; image-rendering: pixelated; }
+#scare.soft { mix-blend-mode: multiply; }
