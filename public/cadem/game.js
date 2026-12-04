@@ -3,6 +3,7 @@ import { createWorld, SPOT } from './world.js';
 import { createCine } from './cine.js';
 import { makeSfx, makeAmbience } from './audio.js';
 import { drawPortrait } from './portrait.js';
+import { portrait } from './rig.js';
 import { Voice } from './voice.js';
 import { makeScare, drawScare } from './scare.js';
 
@@ -29,6 +30,67 @@ const play = (name, ...a) => { if (sfx) sfx[name](now(), ...a); };
 Voice.enabled = store.get('voice', true);
 const scare = makeScare($('scare'), (n, ...a) => play(n, ...a));
 scare.enabled = store.get('scare', true);
+// cô gái tóc dài có mô hình 3D thật: lao thẳng vào ống kính thay cho hình vẽ 2D
+const scare2D = scare.play;
+scare.play = (kind, ms) => {
+  if (!scare.enabled || scare.busy) return scare2D(kind, ms);
+  if (kind === 'wom' && W.bustMesh) return bustLunge();
+  if (LUNGE[kind] && W.actorAs('lunge_' + kind, LUNGE[kind]).rig) return modelLunge(kind);
+  return scare2D(kind, ms);
+};
+// ma dựng bằng Blender lao thẳng vào mặt: Vy giả mắt đen cười toác, thứ bò trần, người áo mưa, Khoa
+const LUNGE = { vy: 'vy', crawler: 'crawler', man: 'man', khoa: 'khoa' };
+const lungeLight = new W.THREE.PointLight('#ff3a2a', 0, 2.5, 1.5); W.scene.add(lungeLight);
+for (const k in LUNGE) W.actorAs('lunge_' + k, LUNGE[k]);   // tải trước mô hình để cú hù không bị trễ
+async function modelLunge(kind) {
+  scare.busy = true;
+  play('scream', kind);
+  const a = W.actorAs('lunge_' + kind, LUNGE[kind]);
+  const T = W.THREE, cam = W.camera, fwd = new T.Vector3();
+  let t = 0, last = performance.now();
+  a.group.visible = true; a.setOpacity(1); a.setShadow(false); a.pose = 'stand'; a.wave = 0; a.reach = 1; a.headTurn = 0; a.headTilt = kind === 'crawler' ? 0.5 : 0.15;
+  a.rig.face('scream');
+  const headY = a.st.h - 0.13;
+  await new Promise((res) => {
+    const f = () => {
+      const nowT = performance.now(); t += Math.min(0.05, (nowT - last) / 1000); last = nowT;   // máy chậm vẫn thấy đủ cú lao
+      cam.getWorldDirection(fwd);
+      const d = t < 0.42 ? 2.4 - 1.95 * (t / 0.42) ** 2 : 0.45 + Math.sin(t * 60) * 0.012;
+      const p = cam.position.clone().addScaledVector(fwd, d);
+      a.group.position.set(p.x, p.y - headY, p.z);
+      a.group.rotation.set(0, Math.atan2(cam.position.x - p.x, cam.position.z - p.z), 0);
+      a.animate(0.016, false, t * 3);
+      lungeLight.position.copy(cam.position).addScaledVector(fwd, d * 0.4); lungeLight.position.y -= 0.25;
+      lungeLight.intensity = 3 + Math.sin(t * 50) * 2;
+      W.flick = 0.2; G.dreadPulse = 1;
+      if (t < 1.05) requestAnimationFrame(f); else res();
+    };
+    f();
+  });
+  a.group.visible = false; lungeLight.intensity = 0; a.reach = 0;
+  scare.busy = false;
+}
+async function bustLunge() {
+  scare.busy = true;
+  play('scream', 'wom');
+  const cam = W.camera, fwd = new W.THREE.Vector3(), t0 = performance.now();
+  W.bust.visible = true;
+  await new Promise((res) => {
+    const f = () => {
+      const t = (performance.now() - t0) / 1000;
+      cam.getWorldDirection(fwd);
+      const d = t < 0.45 ? 1.6 - 1.32 * (t / 0.45) ** 2 : 0.28 + Math.sin(t * 60) * 0.01;
+      const p = cam.position.clone().addScaledVector(fwd, d); p.y -= 0.02;
+      W.placeBust(p, cam.position);
+      W.bustLight.intensity = 4 + Math.sin(t * 50) * 2;
+      W.flick = 0.2; G.dreadPulse = 1;
+      if (t < 1.05) requestAnimationFrame(f); else res();
+    };
+    f();
+  });
+  W.bust.visible = false; W.bustLight.intensity = 0;
+  scare.busy = false;
+}
 /** Ma nào hiện ra khi phạm quy định số n. */
 const ruleGhost = (n) => ({ 1: 'vy', 2: G.run.night === 2 ? 'wom' : 'man', 3: 'ba', 4: 'crawler', 5: 'man', 6: 'child', 7: 'khoa', 9: 'man' }[n] || 'crawler');
 
@@ -77,6 +139,24 @@ function hud() {
   if (G.run.flags.thread) tasks.push(['🧵 Sợi chỉ đỏ trên cổ tay (đỡ được một lần phạm quy)', false]);
   $('task').innerHTML = tasks.map(([s, w]) => `<div class="${w ? 'warn' : ''}">${s}</div>`).join('');
 }
+/** Chân dung cô gái tóc dài chụp từ mô hình 3D (một lần, sau khi tải xong). */
+let bustPortrait = null;
+W.bustReady.then((ok) => {
+  if (!ok) return;
+  const T = W.THREE, sc = new T.Scene(), rt = new T.WebGLRenderTarget(256, 256); rt.texture.colorSpace = T.SRGBColorSpace;
+  sc.background = new T.Color('#0b0c0e');
+  sc.add(new T.HemisphereLight('#9aa6a0', '#100808', 0.6));
+  const key = new T.PointLight('#ffffff', 2.5, 3, 1.2); key.position.set(0.2, -0.25, 0.6); sc.add(key);
+  const parent = W.bust.parent; sc.add(W.bust); W.bust.visible = true; W.placeBust(new T.Vector3(0, 0, 0), new T.Vector3(0, 0, 1));
+  const cam = new T.PerspectiveCamera(30, 1, 0.05, 10); cam.position.set(0, 0.01, 0.62); cam.lookAt(0, -0.01, 0);
+  const r = W.renderer, prev = r.getRenderTarget();
+  r.setRenderTarget(rt); r.render(sc, cam); r.setRenderTarget(prev);
+  const px = new Uint8Array(256 * 256 * 4); r.readRenderTargetPixels(rt, 0, 0, 256, 256, px);
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); const im = g.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) im.data.set(px.subarray((255 - y) * 1024, (256 - y) * 1024), y * 1024);
+  g.putImageData(im, 0, 0);
+  bustPortrait = c; W.bust.visible = false; parent.add(W.bust); rt.dispose();
+});
 let toastT = 0;
 function toast(s, bad, ms = 2600) { const el = $('toast'); el.textContent = s; el.className = 'on' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => (el.className = ''), ms); }
 let whisperT = 0;
@@ -101,6 +181,9 @@ const txtSpeed = () => Number(store.get('txt', 45));
 function face(who, mood) {
   const g = $('face').getContext('2d');
   g.clearRect(0, 0, 200, 200);
+  if (who === 'wom' && bustPortrait) return g.drawImage(bustPortrait, 0, 0, 200, 200);
+  const shot = portrait(who, mood || (W.actors[who] && W.actors[who].face0) || 'normal', W.renderer);
+  if (shot) return g.drawImage(shot, 0, 0, 200, 200);
   if (who === 'wom' || who === 'crawler') return drawScare(g, 200, 200, who, 0.12);
   drawPortrait(g, who, 0, 0, 200, mood);
 }
@@ -565,7 +648,7 @@ function cleanupNight() {
   for (const a of Object.values(W.actors)) { a.group.visible = false; a.path = null; }
   W.clearItems(); W.putGhostMoney(false);
   W.phoneRing = false; W.lampOn = true; W.setLock(true); W.dark = 0; W.flick = 0; W.hum = 1; W.storageOpen = 0; W.doorOpen = 0;
-  W.hands = 0; W.alarm = 0; G.haunt = { t: 25, last: null, timers: [] }; G.heartT = 0; G.onLook = null; G.faceTarget = null;
+  W.hands = 0; W.alarm = 0; W.bust.visible = false; W.bustLight.intensity = 0; G.haunt = { t: 25, last: null, timers: [] }; G.heartT = 0; G.onLook = null; G.faceTarget = null;
   for (const a of Object.values(W.actors)) { a.group.rotation.z = 0; a.group.position.y = 0; a.headTurn = 0; }
   W.film.dread.value = 0; W.film.red.value = 0; W.film.fade.value = 0;
   G.pendingLog = null; G.closing = null; G.mirror = null; G.scanning = null; G.phoneRinging = false;
@@ -833,6 +916,18 @@ const HAUNTS = {
     a.group.visible = true; a.setShadow(false); a.setFace(G.run.night === 3 ? 'hollow' : 'hollow'); a.place(V3(2.1, -5.3), 0); a.faceTo(V3(4.6, -4.6));
     play('flicker');
     later(22000, () => { a.group.visible = false; });
+  },
+  fridge() {   // khuôn mặt áp vào kính tủ số 3 từ bên trong
+    if (!W.bustMesh || G.run.night < 2) return HAUNTS.knock();
+    W.placeBust(new W.THREE.Vector3(-5.12, 1.4, -0.8), new W.THREE.Vector3(SPOT.eye.x, 1.4, SPOT.eye.z), 0.9);
+    W.bust.visible = true; W.bustLight.intensity = 0.35; play('knock', 3, 0.3, 0.3);
+    later(7000, () => { W.flick = 0.5; play('flicker'); later(200, () => { W.bust.visible = false; W.bustLight.intensity = 0; }); });
+  },
+  window() {   // khuôn mặt ngoài cửa kính, nhìn vào
+    if (!W.bustMesh || G.run.night < 2) return HAUNTS.hands();
+    W.placeBust(new W.THREE.Vector3(-0.1 + Math.random() * 0.8, 1.72, -6.3), new W.THREE.Vector3(SPOT.eye.x, 1.5, SPOT.eye.z));
+    W.bust.visible = true; W.bustLight.intensity = 1.3; W.hands = 0.5; play('glassKnock', 2);
+    later(8000, () => { W.flick = 0.6; play('flicker'); later(220, () => { W.bust.visible = false; W.bustLight.intensity = 0; }); });
   },
   busstop() {  // thằng bé vẫn đứng ở trạm xe buýt
     if (G.run.night < 2) return HAUNTS.whisper();

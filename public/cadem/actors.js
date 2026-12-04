@@ -2,6 +2,7 @@
 // mặt vẽ chi tiết (mắt có tròng, mí, mi; môi; nếp nhăn). Ma có dáng riêng: tay dài, cử động giật cục,
 // tóc che mặt, bò trên trần.
 import * as THREE from '../lachan/vendor/three.module.min.js';
+import { Rig, loadModel } from './rig.js';
 
 const D = window.CADEM_DATA;
 const PI = Math.PI;
@@ -344,6 +345,11 @@ export class Actor {
     this.headTilt = ghost === 'woman' ? 0.35 : ghost === 'child' ? 0.15 : 0;
     this.shadow = true;
     this.jerk = ghost === 'woman' || ghost === 'crawler' || ghost === 'tall';
+    // tư thế nghỉ của các khớp (để chép sang xương mô hình Blender)
+    for (const j of [this.hip, this.torso, this.neck, this.head, ...this.legs, ...this.knees, ...this.arms, ...this.elbows]) j.userData.q0 = j.quaternion.clone();
+    this.face0 = this.defaultFace;
+    const m = loadModel(id);
+    if (m) m.then((sc) => { if (sc) { this.rig = new Rig(this, sc); this.rig.face(this.face0); } });
   }
 
   addHair(head, hr, st, hairM, top, mat) {
@@ -399,7 +405,12 @@ export class Actor {
     if (!this.faceKinds[kind]) this.faceKinds[kind] = faceTex(this.id, kind);
     return this.faceKinds[kind];
   }
-  setFace(kind) { if (kind === 'normal' && this.defaultFace !== 'normal' && this.st.ghost) kind = this.defaultFace; this.headMat.map = this.face(kind); this.headMat.needsUpdate = true; }
+  setFace(kind) {
+    if (kind === 'normal' && this.defaultFace !== 'normal' && this.st.ghost) kind = this.defaultFace;
+    this.face0 = kind;
+    if (this.rig) return this.rig.face(kind);
+    this.headMat.map = this.face(kind); this.headMat.needsUpdate = true;
+  }
   setShadow(on) { this.shadow = on; this.group.traverse((o) => { if (o.isMesh) o.castShadow = on; }); }
   setOpacity(a) {
     this.group.traverse((o) => { if (o.isMesh) { o.material.transparent = a < 1; o.material.opacity = a; o.material.depthWrite = a > 0.5; } });
@@ -461,6 +472,7 @@ export class Actor {
       this.elbows.forEach((e) => (e.rotation.x = 1.4));
       this.neck.rotation.x = -1.6; this.neck.rotation.z = PI * 0.5 + Math.sin(t * 1.3) * 0.2;
     } else { this.hip.rotation.x = 0; this.neck.rotation.x = 0; }
+    if (this.rig) this.rig.sync();
   }
   update(dt, t) {
     let moving = false;

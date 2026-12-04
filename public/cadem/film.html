@@ -22,6 +22,7 @@
     // Trang chiếu riêng một phim: film.html?f=intro (dùng để xem và để xuất MP4 bằng tools/cadem-video.js)
     import { createWorld } from './world.js';
     import { createCine } from './cine.js';
+    import { MODELS, loadModel } from './rig.js';
     const q = new URLSearchParams(location.search);
     const id = q.get('f') || 'intro';
     const rec = q.has('rec');
@@ -32,10 +33,14 @@
     document.getElementById('name').textContent = film.title;
     cine.seek(film.shots[film.shots.length - 1].from + 2);
     document.getElementById('go').onclick = () => { document.getElementById('ui').classList.add('hide'); cine.play(id, () => document.getElementById('ui').classList.remove('hide')); };
+    await W.bustReady;
+    await Promise.all(MODELS.map(loadModel));   // nhân vật dựng bằng Blender
+    await new Promise((r) => setTimeout(r, 50));
     window.__film = {
       duration: film.duration,
       seek(s) { document.getElementById('ui').classList.add('hide'); cine.seek(s); },
       renderAudio: () => cine.renderAudio(),
+      W,
     };
   </script>
 </body>
