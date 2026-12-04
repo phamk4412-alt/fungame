@@ -9,7 +9,7 @@ Hiện có 2 game, chọn khi tạo phòng mới:
 
 Vào phòng bằng link mời thì tự vào đúng game của phòng đó.
 
-Ngoài ra có **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) và **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`).
+Ngoài ra có **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) và **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`).
 
 ## Tính năng Poker
 
@@ -65,6 +65,17 @@ Bản dựng trên Unity 6 với đồ hoạ chân thực hơn và **phải bay 
 - **Hệ thống:** điện 28 V, ắc quy hao khi không sạc, nhiên liệu trong ống, bơm mồi và ngập xăng, băng chế hoà khí, bơm chân không cho con quay, con quay trôi, áp kế theo QNH, VOR, ATIS 127.55, đài 118.30.
 - **Quy trình:** 12 giai đoạn danh sách kiểm tra tự đánh dấu (phím K), chấm điểm lỗi quy trình, sổ tay bay trong game (phím M, nội dung ở `Assets/SaiCanh/Resources/SoTayBay.txt`).
 - **Mã:** `Assets/SaiCanh/Scripts/` — `FlightModel.cs` (bản C# của `physics.js`), `AircraftSystems.cs`, `Cockpit.cs`, `Gauges.cs`, `TerrainBuilder.cs`, `AirportBuilder.cs`, `Environment.cs`, `Procedures.cs`, `EngineAudio.cs`, `FlightGame.cs`, `Hud.cs`. Shader ở `Assets/SaiCanh/Resources/`.
+
+## Đèn Khuya (kinh dị ca đêm)
+
+Mở ở `/cadem/`. Bạn là Hải, người cha đơn thân nợ 182 triệu, nhận ca đêm 23:00 – 05:00 ở tiệm tạp hoá 24h **Đèn Khuya** cuối hẻm 41 với lương 1 triệu/đêm. Trên quầy có tờ **9 quy định**: đèn cửa phải sáng, khách không có bóng thì nói "Hết hàng rồi ạ", tủ mát số 3 luôn ghi 4°C, điện thoại bàn reo thì đừng nghe, trẻ em sau 3 giờ không phải khách, thấy người sau lưng trong gương thì đừng quay lại… Phạm quy là mất một ngọn nến; tắt hết 4 ngọn là "tắt đèn".
+
+- **3 đêm**, đồng hồ chạy theo giờ trong game (1 giờ = 48 giây, đứng yên khi đang nói chuyện).
+- **NPC nói chuyện có lựa chọn**: chú Bảy (chủ tiệm), Vy (làm cùng ca, đang tìm anh trai Khoa), bà cụ áo tím, người áo mưa, thằng bé gõ cửa kính… Giọng đọc tiếng Việt bằng giọng có sẵn của máy (Chrome/Edge/Android/iPhone thường có), luôn kèm phụ đề.
+- **Việc ca đêm**: quét hàng, thối tiền, ghi sổ nhiệt độ mỗi giờ, nhìn camera an ninh và gương cầu, tắt đèn rồi mới mở khoá lúc 05:00.
+- **Phim cắt cảnh**: mở đầu, hai buổi sáng, 4 kết thúc (Bình minh, Hết ca, Nhân viên lâu năm, Tắt đèn). Giữ Space để bỏ qua; xem lại ở menu "Xem lại phim".
+- Xuất phim ra MP4: chạy `npx http-server public -p 8791` rồi `node tools/cadem-video.js intro ra.mp4` (cần Playwright và ffmpeg). Xem riêng một phim: `/cadem/film.html?f=intro`.
+- Mã: `public/cadem/` — `data.js` (truyện, quy định, hội thoại, kịch bản phim), `logic.js` (luật thuần, có test `tests/cadem.test.js`), `world.js` (tiệm 3D), `cine.js` (phim), `game.js` (vòng chơi).
 
 ## Patrol
 

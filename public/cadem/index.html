@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Đèn Khuya — Ca Đêm</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏪</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;700;800;900&family=Patrick+Hand&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <canvas id="overlay"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hide">
+    <div class="clock"><span id="night">Đêm thứ nhất</span><b id="time">23:00</b></div>
+    <div class="right">
+      <div id="candles" title="Số lần còn được phạm quy"></div>
+      <div id="money">0đ</div>
+    </div>
+    <div id="task"></div>
+    <div id="hover"></div>
+    <div id="cross"></div>
+    <div id="toast"></div>
+    <div id="count" class="hide"></div>
+    <div id="whisper"></div>
+    <button id="btnRules" class="hudbtn" title="Quy định (Tab)">📜</button>
+    <button id="btnMenu" class="hudbtn" title="Tạm dừng (Esc)">⏸</button>
+  </div>
+
+  <!-- Khung thoại -->
+  <div id="dlg" class="hide">
+    <canvas id="face" width="200" height="200"></canvas>
+    <div class="body">
+      <div id="who"></div>
+      <div id="say"></div>
+      <div id="choices"></div>
+      <div id="next">▶ Bấm để tiếp</div>
+    </div>
+  </div>
+
+  <!-- Tính tiền: thối tiền -->
+  <div id="change" class="hide"><div class="t">Khách đưa <b id="paid"></b> · Tổng <b id="sum"></b><br>Thối lại bao nhiêu?</div><div id="changeOpts"></div></div>
+
+  <!-- Tờ quy định -->
+  <div id="rules" class="hide">
+    <div class="sheet">
+      <h2>QUY ĐỊNH CA ĐÊM</h2>
+      <div class="sub">Tiệm 24h Đèn Khuya — nhân viên trực 23:00 – 05:00</div>
+      <ol id="ruleList"></ol>
+      <button class="close">Đã hiểu (Tab)</button>
+    </div>
+  </div>
+
+  <!-- Menu chính -->
+  <div id="menu">
+    <div class="logo">ĐÈN KHUYA</div>
+    <div class="tag">Ca đêm · 23:00 – 05:00 · 9 quy định · 3 đêm</div>
+    <div class="btns">
+      <button id="mNew">Bắt đầu ca đêm</button>
+      <button id="mCont" class="hide">Chơi tiếp</button>
+      <button id="mFilms">Xem lại phim</button>
+      <button id="mSet">Cài đặt</button>
+      <a href="/" class="back">← Về trang chính</a>
+    </div>
+    <div class="note">🎧 Nên đeo tai nghe. Kéo chuột / vuốt để nhìn quanh, bấm vào đồ vật để tương tác.<br><span id="voiceNote"></span></div>
+  </div>
+
+  <div id="films" class="panel hide"><h3>Phim</h3><div id="filmList"></div><button class="close">Đóng</button></div>
+  <div id="settings" class="panel hide">
+    <h3>Cài đặt</h3>
+    <label><input type="checkbox" id="sVoice" checked /> Giọng đọc nhân vật (cần giọng tiếng Việt của máy)</label>
+    <label>Âm lượng <input type="range" id="sVol" min="0" max="1" step="0.05" value="0.8" /></label>
+    <label>Chất lượng
+      <select id="sQ"><option value="1">Thấp</option><option value="1.5" selected>Vừa</option><option value="2">Cao</option></select>
+    </label>
+    <label>Tốc độ chữ <select id="sTxt"><option value="25">Chậm</option><option value="45" selected>Vừa</option><option value="999">Hiện ngay</option></select></label>
+    <button class="close">Đóng</button>
+  </div>
+  <div id="pause" class="panel hide">
+    <h3>Tạm dừng</h3>
+    <button id="pResume">Chơi tiếp</button>
+    <button id="pSet">Cài đặt</button>
+    <button id="pRestart">Chơi lại đêm này</button>
+    <button id="pQuit">Về menu</button>
+  </div>
+
+  <!-- Hết ca / chết -->
+  <div id="summary" class="panel hide"><div id="sumBody"></div><div class="row" id="sumBtns"></div></div>
+
+  <div id="skip" class="hide">Giữ <b>Space</b> hoặc bấm giữ để bỏ qua phim <i></i></div>
+  <div id="loading">Đang thắp đèn…</div>
+
+  <script src="data.js"></script>
+  <script src="logic.js"></script>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
