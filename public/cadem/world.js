@@ -448,12 +448,12 @@ export function createWorld(canvas, opt = {}) {
   W.handset = handset; W.phoneLed = phoneLed;
   phoneG.traverse((o) => { if (o.isMesh) pickable(o, 'phone'); });
   // bảng công tắc: đèn cửa + khoá
-  const panel = box(0.04, 0.3, 0.5, M.dark, 4.4, 1.3, -1.75);
-  panel.rotation.y = 0;
-  const panelLbl = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.08), new THREE.MeshBasicMaterial({ map: labelTex('ĐÈN CỬA      KHOÁ', { w: 512, h: 90, size: 44, bg: '#1d1f24', color: '#ddd' }) }));
-  panelLbl.position.set(4.37, 1.48, -1.75); panelLbl.rotation.y = -PI / 2; scene.add(panelLbl);
-  const lampSw = box(0.06, 0.1, 0.05, new THREE.MeshStandardMaterial({ color: '#eee', emissive: '#ffd27a', emissiveIntensity: 0.6 }), 4.36, 1.3, -1.87);
-  const lockSw = box(0.06, 0.1, 0.05, new THREE.MeshStandardMaterial({ color: '#eee', emissive: '#ff3030', emissiveIntensity: 0.6 }), 4.36, 1.3, -1.63);
+  box(0.08, 1.15, 0.08, M.frame, 4.3, 0.58, -1.98);
+  box(0.6, 0.34, 0.05, M.dark, 4.3, 1.3, -1.98);
+  const panelLbl = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.09), new THREE.MeshBasicMaterial({ map: labelTex('ĐÈN CỬA     KHOÁ', { w: 512, h: 90, size: 44, bg: '#1d1f24', color: '#ddd' }) }));
+  panelLbl.position.set(4.3, 1.42, -1.95); scene.add(panelLbl);
+  const lampSw = box(0.1, 0.12, 0.05, new THREE.MeshStandardMaterial({ color: '#eee', emissive: '#ffd27a', emissiveIntensity: 0.6 }), 4.16, 1.27, -1.94);
+  const lockSw = box(0.1, 0.12, 0.05, new THREE.MeshStandardMaterial({ color: '#eee', emissive: '#ff3030', emissiveIntensity: 0.6 }), 4.44, 1.27, -1.94);
   pickable(lampSw, 'lamp'); pickable(lockSw, 'lock');
   W.lampSw = lampSw; W.lockSw = lockSw;
   // màn hình camera an ninh
@@ -523,7 +523,7 @@ export function createWorld(canvas, opt = {}) {
   W.fridge3Light = null;
   [2.4, 0.8, -0.8, -2.4].forEach((z, i) => {
     box(0.7, 2.3, 1.55, M.dark, -5.62, 1.15, z);
-    const inner = new THREE.MeshStandardMaterial({ color: '#eaf6ff', emissive: '#bfe6ff', emissiveIntensity: 0.9 });
+    const inner = new THREE.MeshStandardMaterial({ color: '#eaf6ff', emissive: '#bfe6ff', emissiveIntensity: 2.2 });
     const back = box(0.02, 1.9, 1.4, inner, -5.9, 1.15, z);
     for (let lv = 0; lv < 5; lv++) {
       box(0.5, 0.02, 1.4, M.frame, -5.6, 0.32 + lv * 0.4, z);
@@ -542,7 +542,7 @@ export function createWorld(canvas, opt = {}) {
     const num = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.2), new THREE.MeshBasicMaterial({ map: labelTex('TỦ ' + (i + 1), { w: 256, h: 160, size: 64, bg: '#2f8a66' }) }));
     num.position.set(-5.25, 2.42, z + 0.52); num.rotation.y = PI / 2; scene.add(num);
     W.fridgeDisp.push({ tex: disp, inner, back, door, value: 4 });
-    const fl = new THREE.PointLight('#cfeaff', 2.5, 3.5, 2); fl.position.set(-5.75, 1.3, z); scene.add(fl);
+    const fl = new THREE.PointLight('#cfeaff', 2.5, 3.5, 2); fl.position.set(-5.45, 1.3, z); scene.add(fl);
     if (i === 2) W.fridge3Light = fl;
   });
   bInst.count = bi; scene.add(bInst);
@@ -555,7 +555,7 @@ export function createWorld(canvas, opt = {}) {
     g.fillText((v > 0 ? ' ' : '') + v + '°C', 128, 52); g.shadowBlur = 0;
     f.tex.needsUpdate = true;
     f.inner.emissive.set(v < 0 ? '#5aa8ff' : '#bfe6ff');
-    f.inner.emissiveIntensity = v < 0 ? 1.6 : 0.9;
+    f.inner.emissiveIntensity = v < 0 ? 3.2 : 2.2;
   };
   for (let i = 0; i < 4; i++) W.setFridge(i, 4);
 
@@ -832,7 +832,7 @@ export function createWorld(canvas, opt = {}) {
     W.tubes.forEach((tb, i) => { const lk = base * (i === 5 ? 0.6 + 0.4 * (Math.sin(t * 13) > -0.6 ? 1 : 0.2) : 1); tb.material.emissiveIntensity = 1.6 * lk; });
     W.lights.forEach((L, i) => (L.intensity = 3.4 * base * (i === 5 ? 0.85 : 1)));
     W.amb.intensity = 0.03 + 0.12 * base + W.dawn * 0.7;
-    W.fridgeDisp.forEach((f, i) => { f.inner.emissiveIntensity = (f.value < 0 ? 1.6 : 0.9) * Math.max(0.15, base); });
+    W.fridgeDisp.forEach((f) => { f.inner.emissiveIntensity = (f.value < 0 ? 3.2 : 2.2) * Math.max(0.15, base); });
     if (W.fridge3Light) W.fridge3Light.intensity = 2.5 * Math.max(0.2, base) * (W.fridgeDisp[2].value < 0 ? 1.6 : 1);
     W.doorLamp.intensity = W.lampOn ? 70 * (W.flick > 0 ? fl : 1) : 0;
     W.lampBulb.material.emissiveIntensity = W.lampOn ? 4 : 0.02;
@@ -847,13 +847,13 @@ export function createWorld(canvas, opt = {}) {
     if (W.phoneRing) { const r = Math.sin(t * 40) * (Math.sin(t * 2.2 * PI) > 0 ? 1 : 0); W.handset.position.y = 0.1 + Math.abs(r) * 0.015; W.handset.rotation.z = r * 0.06; W.phoneLed.material.emissiveIntensity = Math.sin(t * 2.2 * PI) > 0 ? 3 : 0; }
     else { W.handset.position.y = 0.1; W.handset.rotation.z = 0; W.phoneLed.material.emissiveIntensity = 0; }
     // gương cầu (mỗi vài khung)
-    if (frame % W.mirror.every === 0 || opt.record) {
+    if (frame % W.mirror.every === 0) {
       W.mirror.mesh.visible = false;
       W.mirror.cam.update(renderer, scene);
       W.mirror.mesh.visible = true;
     }
     // camera an ninh
-    if (frame % 3 === 0 || opt.record) {
+    if (frame % 3 === 0) {
       W.cctv.mat.uniforms.time.value = t;
       renderer.setRenderTarget(W.cctv.rt); renderer.render(scene, W.cctv.cam); renderer.setRenderTarget(null);
     }

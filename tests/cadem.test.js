@@ -49,10 +49,12 @@ test('lịch mỗi đêm xếp theo giờ và có 5 lần ghi sổ', () => {
     for (let i = 1; i < s.length; i++) assert(s[i].min >= s[i - 1].min);
     assert(s.every((e) => e.min >= D.settings.shiftStart && e.min < D.settings.shiftEnd));
   }
-  // sự kiện có điều kiện: Khoa chỉ quay về khi được gọi tên
-  assert(!L.schedule(3, L.createRun()).some((e) => e.type === 'khoa'));
+  // sự kiện có điều kiện vẫn nằm trong lịch (cờ được bật ngay trong đêm), điều kiện xét lúc tới giờ
+  const k = L.schedule(3, L.createRun()).find((e) => e.type === 'khoa');
+  assert(k && k.min > L.parseAt('03:33'), 'Khoa quay về sau khi gọi tên trong gương');
+  assert(!L.check(L.createRun(), k.if));
   const r = L.createRun(); r.flags.khoa_freed = true;
-  assert(L.schedule(3, r).some((e) => e.type === 'khoa'));
+  assert(L.check(r, k.if));
 });
 
 test('ghi sổ nhiệt độ theo quy định 4', () => {

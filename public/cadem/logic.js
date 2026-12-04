@@ -82,11 +82,14 @@
     return { fx: { am: 1 }, d: 'log_open', ok: false };
   }
 
-  /** Lịch đầy đủ của đêm n: sự kiện trong truyện + 5 lần ghi sổ (00:00..04:00), xếp theo giờ. */
-  function schedule(n, state) {
+  /**
+   * Lịch đầy đủ của đêm n: sự kiện trong truyện + 5 lần ghi sổ (00:00..04:00), xếp theo giờ.
+   * Sự kiện có điều kiện (e.if) vẫn nằm trong lịch; game xét điều kiện đúng lúc tới giờ,
+   * vì cờ có thể được bật ngay trong đêm (gọi tên Khoa lúc 03:33 → Khoa quay về lúc 04:20).
+   */
+  function schedule(n) {
     const night = D.nights[n - 1];
     const ev = night.events
-      .filter((e) => check(state, e.if))
       .map((e) => Object.assign({ min: parseAt(e.at) }, e));
     for (let h = 0; h < 5; h++) ev.push({ min: 24 * 60 + h * 60, type: 'log', hour: h, at: fmtClock(24 * 60 + h * 60) });
     return ev.sort((a, b) => a.min - b.min || (a.type === 'log' ? -1 : 1));

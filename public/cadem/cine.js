@@ -408,7 +408,7 @@ export function createCine(W, overlay, opt = {}) {
       W.film.grain.value = 0.09;
       W.render(dt, tt + 100);
     } else {
-      W.film.fade.value = 1; W.render(dt, tt + 100);
+      // cảnh 2D phủ kín màn hình: không cần vẽ 3D phía sau
     }
     drawOverlay(tt);
   }

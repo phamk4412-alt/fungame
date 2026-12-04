@@ -511,7 +511,7 @@ function startNight() {
   G.queue = L.schedule(G.run.night, G.run);
   G.logged = {};
   G.mode = 'night';
-  G.yaw = 0; G.pitch = -0.2;
+  G.yaw = 0; G.pitch = -0.2; G.tyaw = null; G.tpitch = null; G.tfov = 62;
   for (let i = 0; i < 4; i++) W.setFridge(i, 4);
   vyAt('work');
   W.setRegister(['ĐÈN KHUYA 24H', 'CA ĐÊM ' + G.run.night, 'SẴN SÀNG']);
@@ -738,7 +738,7 @@ function updateNight(dt) {
     focusClose();
   }
 }
-function focusClose() { G.tyaw = -1.45; G.tpitch = -0.18; }
+function focusClose() { G.tyaw = -1.571; G.tpitch = -0.14; G.tfov = 40; }
 
 // gỡ lỗi / test tự động
 window.__cadem.api = { startNight, newGame, playFilm, dialog, doLog, closeAction, click, pickAt, focus, unfocus, toMenu, scan: scanItem, cine, skipFilm: () => cine.skip() };

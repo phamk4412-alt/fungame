@@ -1,4 +1,4 @@
-// Xuất phim của Đèn Khuya thành MP4 (1920×1080, 30 khung/giây, có nhạc và hiệu ứng âm thanh).
+// Xuất phim của Đèn Khuya thành MP4 (1920×1080, 24 khung/giây, có nhạc và hiệu ứng âm thanh).
 // Cần: Playwright (chromium), ffmpeg, và server tĩnh đang phục vụ thư mục public/ (ES module không chạy qua file://).
 //   npx http-server public -p 8791 &
 //   node tools/cadem-video.js intro ra.mp4 [--fps 30] [--base http://localhost:8791] [--frames 3,20]
@@ -11,7 +11,7 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const id = args[0] || 'intro';
 const out = path.resolve(args.find((a) => a.endsWith('.mp4')) || `den-khuya-${id}.mp4`);
-const fps = Number(opt('--fps', 30));
+const fps = Number(opt('--fps', 24));
 const base = opt('--base', 'http://localhost:8791');
 const frames = opt('--frames', null);
 
@@ -33,7 +33,7 @@ const frames = opt('--frames', null);
   const wav = out.replace(/\.mp4$/, '.wav');
   fs.writeFileSync(wav, Buffer.from(await pg.evaluate(() => window.__film.renderAudio()), 'base64'));
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-i', wav,
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out],
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '28', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out],
   { stdio: ['pipe', 'inherit', 'inherit'] });
   const total = Math.round(dur * fps);
   for (let i = 0; i < total; i++) {
