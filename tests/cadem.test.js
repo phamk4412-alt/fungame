@@ -125,4 +125,21 @@ test('phim: các cảnh nối liền từ 0 đến hết, phụ đề nằm tron
   }
 });
 
+test('ma mới: cô gái tóc dài, Vy giả, thứ bò trên trần đều có trong lịch và có cách thoát', () => {
+  const types = (n) => L.schedule(n).map((e) => e.type);
+  assert(types(2).includes('woman') && types(2).includes('fakevy'));
+  assert(types(3).includes('crawler'));
+  for (const id of ['n2_woman', 'n2_fakevy', 'n3_crawler']) {
+    const vis = L.visibleChoices(L.createRun(), D.dialogues[id]);
+    assert(vis.some((c) => c.ok && !c.fx), id + ' cần lựa chọn an toàn');
+    assert(vis.some((c) => c.scare), id + ' cần có cú hù khi chọn sai');
+  }
+  // chọn sai mà không có cú hù là vô lý: mọi lựa chọn có scare đều bị phạt
+  const kinds = new Set(['wom', 'vy', 'crawler', 'man', 'child', 'khoa', 'ba']);
+  for (const [id, node] of Object.entries(D.dialogues)) for (const c of node.choices || []) if (c.scare) {
+    assert(kinds.has(c.scare), id + ': ma lạ ' + c.scare);
+    assert(c.fx && (c.fx.am || c.fx.fatal), id + ': hù mà không phạt');
+  }
+});
+
 console.log(`  ${n} test đạt`);

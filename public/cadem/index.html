@@ -12,6 +12,7 @@
 <body>
   <canvas id="gl"></canvas>
   <canvas id="overlay"></canvas>
+  <canvas id="scare" class="hide"></canvas>
 
   <!-- HUD -->
   <div id="hud" class="hide">
@@ -72,6 +73,7 @@
   <div id="settings" class="panel hide">
     <h3>Cài đặt</h3>
     <label><input type="checkbox" id="sVoice" checked /> Giọng đọc nhân vật (cần giọng tiếng Việt của máy)</label>
+    <label><input type="checkbox" id="sScare" checked /> Hù doạ toàn màn hình khi phạm quy (tắt: chỉ chớp đỏ)</label>
     <label>Âm lượng <input type="range" id="sVol" min="0" max="1" step="0.05" value="0.8" /></label>
     <label>Chất lượng
       <select id="sQ"><option value="1">Thấp</option><option value="1.5" selected>Vừa</option><option value="2">Cao</option></select>

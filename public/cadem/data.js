@@ -31,6 +31,9 @@
     taxi:  { name: 'Anh tài xế',   voice: { pitch: 0.8,  rate: 1.05 }, skin: '#c58f66', hair: '#1a1410', shirt: '#2a8a3e', role: 'Khách' },
     pin:   { name: 'Chú áo mưa xanh', voice: { pitch: 0.75, rate: 1.0 }, skin: '#cfa07a', hair: '#3a3a3a', shirt: '#2e6fb3', role: 'Khách' },
     nurse: { name: 'Chị y tá',     voice: { pitch: 1.15, rate: 1.1 },  skin: '#e6b994', hair: '#2a1d16', shirt: '#7fb7c9', role: 'Khách' },
+    wom:   { name: 'Cô gái tóc dài', voice: { pitch: 0.9, rate: 0.7 }, skin: '#a7aba4', hair: '#050505', shirt: '#dcd8cc', role: '???' },
+    crawler: { name: '???',        voice: { pitch: 0.2,  rate: 0.6 },  skin: '#a7aba4', hair: '#000', shirt: '#6f6d66', role: '' },
+    shade: { name: '???',          voice: { pitch: 0.3,  rate: 0.7 },  skin: '#060606', hair: '#000', shirt: '#050505', role: '' },
     voice: { name: '???',          voice: { pitch: 0.4,  rate: 0.75 }, skin: '#777', hair: '#000', shirt: '#000', role: '' },
     sys:   { name: '',             voice: null },
   };
@@ -254,6 +257,42 @@
     n2_carving_yes: { lines: [['vy', '(cười, lần đầu tiên) Cảm ơn anh.']], fx: { act: 'vy_back' } },
     n2_carving_no: { lines: [['vy', 'Em hiểu. Ai cũng cần tiền.'], ['vy', 'Anh trai em cũng vậy.']], fx: { act: 'vy_back' } },
 
+    n2_woman: {
+      lines: [
+        ['sys', 'Đèn cửa chớp tắt ba lần. Một cô gái mặc váy trắng đứng trước quầy từ lúc nào. Tóc đen dài phủ kín mặt, ướt sũng.'],
+        ['sys', 'Dưới chân cô ta, sàn gạch sáng trắng dưới đèn cửa. Không có bóng.'],
+        ['wom', 'Anh ơi… có bán lược không?'],
+        ['wom', 'Tóc em rối quá. Anh chải giúp em được không?'],
+      ],
+      rule: 2,
+      choices: [
+        { text: 'Dạ, lược ở kệ số hai, để anh lấy cho.', next: 'n2_woman_sell', fx: { am: 1 }, scare: 'wom' },
+        { text: '"Hết hàng rồi ạ." (nhìn xuống quầy)', next: 'n2_woman_out', ok: true },
+        { text: '(Vén tóc cô ta lên xem mặt)', next: 'n2_woman_look', fx: { am: 2 }, scare: 'wom' },
+      ],
+    },
+    n2_woman_sell: { lines: [['sys', 'Cô ta không lấy lược. Cô ta đặt lên quầy một nắm tóc đen, còn dính một mảng da đầu.'], ['wom', 'Trả anh trước đó. Mai em quay lại chải.']], fx: { act: 'wom_leave' } },
+    n2_woman_out: { lines: [['wom', '…Hết rồi à.'], ['sys', 'Cô ta quay đi. Thân người hướng ra cửa, nhưng cái đầu thì không. Nó xoay hẳn ra sau, vẫn nhìn anh, cho đến khi cửa đóng lại.']], fx: { act: 'wom_leave' } },
+    n2_woman_look: { lines: [['sys', 'Sau làn tóc không có mắt. Chỉ có hai cái hốc đen, và một cái miệng đang há ra, há mãi, rộng hơn mức một cái miệng người có thể há.'], ['wom', 'ANH THẤY EM RỒI.']], fx: { act: 'wom_leave' } },
+
+    n2_fakevy: {
+      lines: [
+        ['sys', 'Chuông cửa reo. Vy bước vào từ ngoài mưa, tóc ướt bết.'],
+        ['vy', 'Anh Hải! Xe em chết máy ở đầu hẻm. Anh ra đẩy giúp em một đoạn được không? Một phút thôi.'],
+        ['sys', 'Cùng lúc đó, từ trong kho vọng ra ba tiếng gõ. Rồi giọng Vy, rất nhỏ:'],
+        ['vy', '(trong kho) Anh Hải? Anh đang nói chuyện với ai ngoài đó vậy?'],
+      ],
+      rule: 1,
+      choices: [
+        { text: 'Ừ, đợi anh lấy áo mưa.', next: 'n2_fakevy_go', fx: { fatal: 'leave' }, scare: 'vy' },
+        { text: 'Vy đang ở trong kho. Cô là ai?', next: 'n2_fakevy_no', ok: true, face: 'black' },
+        { text: 'Em vào đây đã, ngoài kia lạnh.', next: 'n2_fakevy_in', fx: { am: 1 }, scare: 'vy' },
+      ],
+    },
+    n2_fakevy_go: { lines: [['vy', '(cười) Ngoan lắm.'], ['sys', 'Anh bước qua ngưỡng cửa. Ngoài kia không có hẻm, không có mưa. Chỉ có bóng tối, và tiếng Vy thật gào tên anh từ rất xa.']] },
+    n2_fakevy_no: { lines: [['sys', '"Vy" đứng im. Nụ cười trên mặt nó kéo dài ra, dài mãi, tới tận mang tai. Hai con mắt đen kịt như hai giọt mực.'], ['vy', 'Lần sau anh sẽ không phân biệt được đâu.'], ['sys', 'Nó bước giật lùi ra cửa, không quay lưng, cho đến khi tan vào màn mưa.']], fx: { act: 'fake_leave', trust: 1 } },
+    n2_fakevy_in: { lines: [['sys', 'Nó bước vào. Dưới đèn, không có bóng. Nó đi thẳng qua anh, vào kho, đóng cửa lại.'], ['sys', 'Tiếng gõ trong kho tắt hẳn. Một lúc lâu sau, Vy thật mở cửa bước ra, mặt trắng bệch.'], ['vy', 'Có ai… vừa đứng sát sau lưng em trong đó.']], fx: { act: 'fake_leave' } },
+
     // ===== ĐÊM 3 =====
     n3_open: {
       lines: [
@@ -268,6 +307,24 @@
     },
     n3_open_how: { lines: [['bay', '(mỉm cười) Tiệm này biết hết những người nó cần.'], ['bay', 'Năm giờ sáng tôi lấy câu trả lời.']], fx: { act: 'bay_leave' } },
     n3_open_think: { lines: [['bay', 'Cứ nghĩ. Năm giờ sáng tôi lấy câu trả lời.']], fx: { act: 'bay_leave' } },
+
+    n3_tip: { lines: [['sys', 'Dưới tờ quy định có một dòng viết tay, nét chữ run run mà đêm qua anh không thấy:'], ['sys', '"Đêm cuối, nếu nghe giọng Vy gọi từ trên cao, ĐỪNG NGƯỚC LÊN. Nhìn vào gương cầu." — K.']] },
+    n3_crawler: {
+      lines: [
+        ['sys', 'Tách. Tách. Có gì đó nhỏ xuống mặt quầy, ngay cạnh tay anh. Không phải nước. Nó nhớt, và đỏ sậm.'],
+        ['sys', 'Trên trần có tiếng sột soạt. Như móng tay cào chậm qua tấm thạch cao.'],
+        ['vy', '(từ trên cao) Anh Hải… ngước lên đây. Em ở trên này nè.'],
+        ['vy', '(từ trên cao) Em kẹt rồi. Nhìn em đi. Nhìn em đi mà.'],
+      ],
+      choices: [
+        { text: '(Ngước lên nhìn)', next: 'n3_crawler_look', fx: { am: 1 }, scare: 'crawler', look: 'up' },
+        { text: '(Không ngước lên. Liếc vào gương cầu.)', next: 'n3_crawler_mirror', ok: true, look: 'mirror' },
+        { text: '(Cúi đầu lau quầy, giả như không nghe gì)', next: 'n3_crawler_ignore', ok: true },
+      ],
+    },
+    n3_crawler_look: { lines: [['sys', 'Nó bám ngược trên trần, ngay trên đầu anh. Tay chân dài gấp đôi người thường, gập sai chiều. Khuôn mặt nó cười, miệng đầy răng.'], ['sys', 'Rồi nó rơi xuống.'], ['sys', '…Khi anh mở mắt, trần nhà trống trơn. Trên quầy chỉ còn một vệt đỏ hình bàn tay sáu ngón.']], fx: { act: 'crawler_gone' } },
+    n3_crawler_mirror: { lines: [['sys', 'Trong gương cầu, anh thấy nó: một thân người xám bám ngược trên trần, tay chân gập sai chiều, đầu ngoặt về phía anh.'], ['sys', 'Nó không biết anh đang nhìn. Nó chờ thêm một lúc, rồi bò ngược vào bóng tối phía kho, nhanh như một con nhện.']], fx: { act: 'crawler_gone' } },
+    n3_crawler_ignore: { lines: [['sys', 'Giọng nói dừng lại. Rồi đổi giọng: khàn đặc, không còn giống Vy chút nào.'], ['crawler', 'Lần sau.'], ['sys', 'Tiếng sột soạt xa dần về phía kho.']], fx: { act: 'crawler_gone' } },
 
     n3_fridge: {
       lines: [
@@ -362,7 +419,7 @@
     log_missed: { lines: [['sys', 'Anh đã quên ghi sổ nhiệt độ. Cuối tiệm, tủ mát số 3 tự bật sáng rồi tối, như đang nháy mắt với anh.']] },
     mirror_turn: { lines: [['sys', 'Anh quay lại.'], ['sys', 'Nó đứng sát đến mức anh thấy được lỗ chân lông trên làn da xám. Nó không có mắt. Nó mỉm cười.'], ['voice', 'Cảm ơn. Giờ đến lượt anh đứng sau lưng người khác.']] },
     lamp_wrong: { lines: [['sys', 'Anh mở khoá khi đèn cửa vẫn sáng. Cửa tự đẩy vào một chút, như có ai vừa bước qua.'], ['sys', 'Trên sàn ướt, một hàng dấu chân trần đi thẳng vào kho.']] },
-    lamp_off_early: { lines: [['sys', 'Anh tắt đèn cửa trước 5 giờ. Bên ngoài tối đen. Trong bóng tối, có rất nhiều thứ đứng sát vào kính.']] },
+    lamp_off_early: { lines: [['sys', 'Anh tắt đèn cửa trước 5 giờ. Bên ngoài tối đen.'], ['sys', 'Trong bóng tối, có rất nhiều thứ đứng sát vào kính. Chúng không có mặt. Nhưng anh biết chúng đang nhìn.'], ['sys', 'Anh bật đèn lại. Trên kính còn lại hàng chục dấu tay.']] },
     thread_burn: { lines: [['sys', 'Sợi chỉ đỏ trên cổ tay nóng rực rồi đứt. Nó vừa đỡ cho anh một lần.']] },
     wrong_change: { lines: [['sys', 'Thối sai tiền. Khách cau mày đếm lại — số chênh lệch sẽ bị trừ vào lương.']] },
   };
@@ -394,7 +451,9 @@
         { at: '00:30', type: 'phone', d: 'phone' },
         { at: '01:20', type: 'customer', who: 'pin', d: 'n2_pin', shadow: true },
         { at: '02:17', type: 'grandma', who: 'ba', d: 'n2_grandma' },
+        { at: '02:45', type: 'woman', who: 'wom', d: 'n2_woman' },
         { at: '03:10', type: 'child', who: 'child', d: 'n2_child' },
+        { at: '03:45', type: 'fakevy', who: ['vy'], d: 'n2_fakevy' },
         { at: '04:10', type: 'talk', who: ['vy'], d: 'n2_carving' },
       ],
     },
@@ -403,9 +462,11 @@
       fridge: { '00': 4, '01': -12, '02': 4, '03': -1, '04': 4 },
       events: [
         { at: '23:00', type: 'talk', who: ['bay', 'vy'], d: 'n3_open' },
+        { at: '23:06', type: 'tip', d: 'n3_tip' },
         { at: '00:20', type: 'customer', who: 'taxi', d: 'n1_taxi' },
         { at: '01:05', type: 'fridgeEvent', who: ['vy'], d: 'n3_fridge' },
         { at: '02:17', type: 'grandma', who: 'ba', d: 'n3_grandma' },
+        { at: '02:50', type: 'crawler', who: 'crawler', d: 'n3_crawler' },
         { at: '03:33', type: 'mirror', who: 'khoa', d: 'n3_mirror_end' },
         { at: '04:20', type: 'khoa', who: ['vy', 'khoa'], d: 'n3_khoa_back', if: 'flag:khoa_freed' },
       ],
@@ -518,13 +579,15 @@
       ],
     },
     end_death: {
-      duration: 20, title: 'Kết thúc: Tắt đèn',
+      duration: 24, title: 'Kết thúc: Tắt đèn',
       shots: [
-        { from: 0, to: 10, kind: 'world', set: 'blackout' },
-        { from: 10, to: 20, kind: 'card', card: 'endDeath' },
+        { from: 0, to: 14, kind: 'world', set: 'blackout' },
+        { from: 14, to: 24, kind: 'card', card: 'endDeath' },
       ],
       subs: [
-        [1.5, 7.0, 'voice', 'Anh đã phạm quá nhiều quy định. Tiệm giữ anh lại.'],
+        [1.5, 6.0, 'voice', 'Anh đã phạm quá nhiều quy định. Tiệm giữ anh lại.'],
+        [7.2, 10.0, 'vy', '(từ trên trần) Anh Hải… ngước lên đi…'],
+        [11.6, 13.8, 'wom', 'Ở lại với tụi em.'],
       ],
     },
   };

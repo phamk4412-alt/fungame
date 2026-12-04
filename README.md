@@ -72,10 +72,12 @@ Mở ở `/cadem/`. Bạn là Hải, người cha đơn thân nợ 182 triệu, 
 
 - **3 đêm**, đồng hồ chạy theo giờ trong game (1 giờ = 48 giây, đứng yên khi đang nói chuyện).
 - **NPC nói chuyện có lựa chọn**: chú Bảy (chủ tiệm), Vy (làm cùng ca, đang tìm anh trai Khoa), bà cụ áo tím, người áo mưa, thằng bé gõ cửa kính… Giọng đọc tiếng Việt bằng giọng có sẵn của máy (Chrome/Edge/Android/iPhone thường có), luôn kèm phụ đề.
+- **Nhiều loại ma**: người áo mưa không mặt, cô gái tóc dài không bóng (đêm 2), "Vy" giả bước vào từ ngoài mưa (đêm 2), thứ bò ngược trên trần gọi bằng giọng Vy (đêm 3), đám bóng đen áp vào kính khi tắt đèn sớm, bóng chỉ hiện trên camera an ninh. Giữa các sự kiện còn có những chuyện nhỏ (dấu tay trên kính, tiếng gõ trong kho, đèn chớp thấy ai đứng trước quầy…), dày dần theo đêm và số lần phạm quy.
+- **Hù doạ**: phạm quy là khuôn mặt ma lao vào màn hình kèm tiếng thét (tắt được trong Cài đặt, khi đó chỉ chớp đỏ). Còn 2 ngọn nến trở xuống thì tim đập to dần và đèn đỏ khẩn cấp nhấp nháy.
 - **Việc ca đêm**: quét hàng, thối tiền, ghi sổ nhiệt độ mỗi giờ, nhìn camera an ninh và gương cầu, tắt đèn rồi mới mở khoá lúc 05:00.
 - **Phim cắt cảnh**: mở đầu, hai buổi sáng, 4 kết thúc (Bình minh, Hết ca, Nhân viên lâu năm, Tắt đèn). Giữ Space để bỏ qua; xem lại ở menu "Xem lại phim".
 - Xuất phim ra MP4: chạy `npx http-server public -p 8791` rồi `node tools/cadem-video.js intro ra.mp4` (cần Playwright và ffmpeg). Xem riêng một phim: `/cadem/film.html?f=intro`.
-- Mã: `public/cadem/` — `data.js` (truyện, quy định, hội thoại, kịch bản phim), `logic.js` (luật thuần, có test `tests/cadem.test.js`), `world.js` (tiệm 3D), `cine.js` (phim), `game.js` (vòng chơi).
+- Mã: `public/cadem/` — `data.js` (truyện, quy định, hội thoại, kịch bản phim), `logic.js` (luật thuần, có test `tests/cadem.test.js`), `world.js` (tiệm 3D), `actors.js` (người và ma 3D), `scare.js` (hù doạ), `cine.js` (phim), `game.js` (vòng chơi).
 
 ## Patrol
 

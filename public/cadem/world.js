@@ -6,6 +6,8 @@ import { RenderPass } from '../lachan/vendor/three-addons/RenderPass.js';
 import { UnrealBloomPass } from '../lachan/vendor/three-addons/UnrealBloomPass.js';
 import { OutputPass } from '../lachan/vendor/three-addons/OutputPass.js';
 import { ShaderPass } from '../lachan/vendor/three-addons/ShaderPass.js';
+import { Actor } from './actors.js';
+export { Actor };
 
 const D = window.CADEM_DATA;
 const PI = Math.PI;
@@ -170,168 +172,6 @@ const CCTVShader = {
     }`,
 };
 
-// ---------- Nhân vật dựng bằng khối ----------
-function faceTex(c, kind) {
-  return canvasTex(512, 256, (g, w, h) => {
-    g.fillStyle = c.skin; g.fillRect(0, 0, w, h);
-    const cx = w * 0.25, cy = h * 0.55;
-    if (kind === 'blank') {
-      const gr = g.createRadialGradient(cx, cy, 5, cx, cy, 90);
-      gr.addColorStop(0, '#000'); gr.addColorStop(1, c.skin);
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(cx, cy + 24, 26, 4, 0, 0, PI); g.fill();
-      return;
-    }
-    const black = kind === 'black' || kind === 'hollow';
-    for (const s of [-1, 1]) {
-      const ex = cx + s * 26;
-      if (kind === 'hollow') { g.fillStyle = '#050505'; g.beginPath(); g.ellipse(ex, cy - 4, 12, 15, 0, 0, 7); g.fill(); continue; }
-      g.fillStyle = black ? '#000' : '#fff'; g.beginPath(); g.ellipse(ex, cy - 4, 10, 7, 0, 0, 7); g.fill();
-      if (!black) { g.fillStyle = '#1b1210'; g.beginPath(); g.arc(ex, cy - 4, 5.5, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(ex + 1, cy - 8, 2.5, 2.5); }
-      g.strokeStyle = c.hair === '#e9e6e0' || c.hair === '#d8d4cc' ? '#aaa' : '#2a1d16'; g.lineWidth = 4;
-      g.beginPath(); g.moveTo(ex - 11, cy - 18 - (kind === 'sad' ? s * -3 : 0)); g.lineTo(ex + 11, cy - 18 + (kind === 'sad' ? s * -3 : 0)); g.stroke();
-    }
-    g.fillStyle = 'rgba(0,0,0,0.18)'; g.beginPath(); g.ellipse(cx, cy + 10, 5, 7, 0, 0, 7); g.fill();
-    g.strokeStyle = kind === 'smile' ? '#7a2b2b' : '#6b3b33'; g.lineWidth = 4; g.beginPath();
-    if (kind === 'smile' || kind === 'grin') g.arc(cx, cy + 22, kind === 'grin' ? 22 : 12, 0.15 * PI, 0.85 * PI);
-    else if (kind === 'sad') g.arc(cx, cy + 38, 10, 1.2 * PI, 1.8 * PI);
-    else { g.moveTo(cx - 10, cy + 28); g.lineTo(cx + 10, cy + 28); }
-    g.stroke();
-    if (kind === 'pale') { g.fillStyle = 'rgba(40,60,70,0.35)'; g.fillRect(cx - 40, cy - 2, 80, 6); }
-    g.fillStyle = 'rgba(200,90,80,0.12)'; g.beginPath(); g.arc(cx - 32, cy + 14, 10, 0, 7); g.arc(cx + 32, cy + 14, 10, 0, 7); g.fill();
-  });
-}
-
-const STYLE = {
-  hai: { hair: 'short', h: 1.74 },
-  bay: { hair: 'bald', h: 1.62, glasses: true },
-  vy: { hair: 'pony', h: 1.58, apron: true },
-  ba: { hair: 'bun', h: 1.48, long: true },
-  man: { hair: 'hood', h: 1.86, face: 'blank', long: true },
-  child: { hair: 'short', h: 1.1 },
-  na: { hair: 'bob', h: 1.15 },
-  khoa: { hair: 'short', h: 1.76, face: 'pale', apron: true },
-  sv: { hair: 'messy', h: 1.7, hoodie: true },
-  taxi: { hair: 'cap', h: 1.72 },
-  pin: { hair: 'hood', h: 1.7, face: 'normal' },
-  nurse: { hair: 'bob', h: 1.6 },
-};
-
-/** Một nhân vật: group + các khớp để đi, giơ tay, ngồi, nằm. */
-export class Actor {
-  constructor(id) {
-    const c = D.characters[id], st = STYLE[id] || { hair: 'short', h: 1.7 };
-    this.id = id;
-    const k = st.h / 1.7;
-    const g = this.group = new THREE.Group();
-    const mat = (col, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.75 }, o));
-    const skin = mat(c.skin, { roughness: 0.6 });
-    const shirt = mat(c.shirt);
-    const pants = mat(id === 'ba' ? '#3c2a4a' : id === 'man' ? '#6d6124' : '#24262c');
-    const hairM = mat(c.hair, { roughness: 0.9 });
-    this.mats = [skin, shirt, pants, hairM];
-
-    const hip = this.hip = new THREE.Group(); hip.position.y = 0.86 * k; g.add(hip);
-    this.legs = [-1, 1].map((s) => {
-      const p = new THREE.Group(); p.position.set(s * 0.1 * k, 0, 0); hip.add(p);
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075 * k, 0.66 * k, 4, 10), st.long ? shirt : pants);
-      leg.position.y = -0.41 * k; p.add(leg);
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.12 * k, 0.07 * k, 0.24 * k), mat('#151515'));
-      shoe.position.set(0, -0.82 * k, 0.04 * k); p.add(shoe);
-      return p;
-    });
-    const torso = this.torso = new THREE.Group(); hip.add(torso);
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2 * k, 0.42 * k, 6, 14), shirt);
-    body.scale.set(1, 1, 0.62); body.position.y = 0.32 * k; torso.add(body);
-    if (st.long) { const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * k, 0.3 * k, 0.6 * k, 14, 1, true), shirt); skirt.position.y = -0.18 * k; skirt.material.side = THREE.DoubleSide; torso.add(skirt); }
-    if (st.apron) { const ap = new THREE.Mesh(new THREE.PlaneGeometry(0.3 * k, 0.5 * k), mat('#e9efe9')); ap.position.set(0, 0.24 * k, 0.14 * k); torso.add(ap); const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.03), mat('#f2c230', { emissive: '#5a4600' })); tag.position.set(0.08 * k, 0.43 * k, 0.142 * k); torso.add(tag); }
-    if (st.hoodie) { const hd = new THREE.Mesh(new THREE.TorusGeometry(0.13 * k, 0.05 * k, 8, 16), shirt); hd.rotation.x = PI / 2; hd.position.set(0, 0.62 * k, -0.05); torso.add(hd); }
-    this.arms = [-1, 1].map((s) => {
-      const p = new THREE.Group(); p.position.set(s * 0.26 * k, 0.58 * k, 0); torso.add(p);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06 * k, 0.5 * k, 4, 10), shirt);
-      arm.position.y = -0.28 * k; p.add(arm);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.06 * k, 10, 8), skin);
-      hand.position.y = -0.6 * k; p.add(hand);
-      p.rotation.z = s * 0.08;
-      return p;
-    });
-    const neck = this.neck = new THREE.Group(); neck.position.y = 0.72 * k; torso.add(neck);
-    this.faceKinds = {};
-    this.headMat = new THREE.MeshStandardMaterial({ map: this.face(st.face || 'normal'), roughness: 0.6 });
-    const head = this.head = new THREE.Mesh(new THREE.SphereGeometry(0.15 * Math.max(k, 0.85), 24, 18), this.headMat);
-    head.scale.set(0.92, 1.08, 0.98); head.position.y = 0.14 * k; neck.add(head);
-    const hk = Math.max(k, 0.85);
-    const addHair = (geo, pos, scl, m = hairM) => { const x = new THREE.Mesh(geo, m); x.position.copy(pos); if (scl) x.scale.copy(scl); head.add(x); return x; };
-    const cap = new THREE.SphereGeometry(0.158 * hk, 20, 12, 0, PI * 2, 0, PI * 0.5);
-    if (st.hair === 'short' || st.hair === 'messy' || st.hair === 'bob' || st.hair === 'pony' || st.hair === 'bun') {
-      const h1 = addHair(cap, new THREE.Vector3(0, 0.01, -0.012), new THREE.Vector3(1, 1, 1));
-      h1.rotation.x = -0.25;
-    }
-    if (st.hair === 'bald') { addHair(new THREE.TorusGeometry(0.13 * hk, 0.03 * hk, 6, 20, PI * 1.2), new THREE.Vector3(0, -0.01, 0), null).rotation.set(PI / 2, 0, PI * 0.9); }
-    if (st.hair === 'bob') addHair(new THREE.CylinderGeometry(0.165 * hk, 0.17 * hk, 0.16 * hk, 18, 1, true, PI * 0.15, PI * 1.7), new THREE.Vector3(0, -0.04, -0.01)).material.side = THREE.DoubleSide;
-    if (st.hair === 'pony') { const p = addHair(new THREE.CapsuleGeometry(0.04, 0.22, 4, 8), new THREE.Vector3(0, -0.06, -0.17)); p.rotation.x = 0.4; }
-    if (st.hair === 'bun') addHair(new THREE.SphereGeometry(0.07, 12, 10), new THREE.Vector3(0, 0.09, -0.13));
-    if (st.hair === 'messy') for (let i = 0; i < 6; i++) addHair(new THREE.ConeGeometry(0.04, 0.1, 6), new THREE.Vector3(Math.cos(i) * 0.08, 0.13, Math.sin(i * 2) * 0.06 - 0.02)).rotation.set(Math.sin(i) * 0.6, 0, Math.cos(i) * 0.6);
-    if (st.hair === 'cap') { addHair(cap, new THREE.Vector3(0, 0.02, 0), null, mat('#1f5c2f')); const b = addHair(new THREE.BoxGeometry(0.2, 0.015, 0.12), new THREE.Vector3(0, 0.04, 0.15), null, mat('#1f5c2f')); b.rotation.x = 0.15; }
-    if (st.hair === 'hood') {
-      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.2 * hk, 20, 14, 0, PI * 2, 0, PI * 0.62), shirt);
-      hood.position.set(0, 0.02, -0.03); hood.scale.set(1, 1.15, 1.1); head.add(hood);
-      hood.material = mat(c.shirt, { roughness: 0.25, metalness: 0.1 });
-      shirt.roughness = 0.25;
-    }
-    if (st.glasses) { const gl = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.007, 6, 14), mat('#222')); for (const s of [-1, 1]) { const x = gl.clone(); x.position.set(s * 0.05, 0.015, 0.14); head.add(x); } }
-    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
-    this.k = k;
-    this.path = null; this.speed = 1.25; this.phase = rnd() * 10; this.pose = 'stand'; this.wave = 0; this.reach = 0; this.headTurn = 0;
-    this.shadow = true;
-  }
-  face(kind) {
-    if (!this.faceKinds[kind]) this.faceKinds[kind] = faceTex(D.characters[this.id], kind);
-    return this.faceKinds[kind];
-  }
-  setFace(kind) { this.headMat.map = this.face(kind); this.headMat.needsUpdate = true; }
-  setShadow(on) { this.shadow = on; this.group.traverse((o) => { if (o.isMesh) o.castShadow = on; }); }
-  setOpacity(a) {
-    this.group.traverse((o) => { if (o.isMesh) { o.material.transparent = a < 1; o.material.opacity = a; o.material.depthWrite = a > 0.5; } });
-    this.group.visible = a > 0.01;
-  }
-  place(p, rotY = 0) { this.group.position.set(p.x, p.y || 0, p.z); this.group.rotation.y = rotY; this.path = null; }
-  /** Đi theo các điểm; xong thì gọi cb. */
-  walk(points, cb, speed) { this.path = points.map((p) => p.clone ? p.clone() : new THREE.Vector3(p.x, 0, p.z)); this.onArrive = cb; if (speed) this.speed = speed; }
-  faceTo(p) { const d = new THREE.Vector3().subVectors(p, this.group.position); this.group.rotation.y = Math.atan2(d.x, d.z); }
-  /** Dáng đứng/đi ở pha `ph` (dùng trực tiếp trong phim). */
-  animate(dt, moving, t) {
-    this.phase += dt * (moving ? 7.5 : 1.6);
-    const s = Math.sin(this.phase);
-    const amp = moving ? 0.55 : 0;
-    this.legs[0].rotation.x = s * amp; this.legs[1].rotation.x = -s * amp;
-    this.arms[0].rotation.x = -s * amp * 0.8 - this.reach * 1.3; this.arms[1].rotation.x = s * amp * 0.8 - this.wave * (2.4 + 0.3 * Math.sin(t * 8));
-    this.hip.position.y = 0.86 * this.k + (moving ? Math.abs(Math.cos(this.phase)) * 0.03 : Math.sin(this.phase) * 0.004);
-    this.neck.rotation.y = this.headTurn;
-    if (this.pose === 'sit') { this.legs.forEach((l) => (l.rotation.x = -1.45)); this.hip.position.y = 0.46 * this.k; }
-  }
-  update(dt, t) {
-    let moving = false;
-    if (this.path && this.path.length) {
-      const p = this.group.position, tgt = this.path[0];
-      const d = new THREE.Vector3(tgt.x - p.x, 0, tgt.z - p.z);
-      const len = d.length();
-      if (len < 0.05) {
-        this.path.shift();
-        if (!this.path.length) { this.path = null; const cb = this.onArrive; this.onArrive = null; if (cb) cb(); }
-      } else {
-        moving = true;
-        const step = Math.min(len, this.speed * dt);
-        p.addScaledVector(d.normalize(), step);
-        const want = Math.atan2(d.x, d.z);
-        let dr = want - this.group.rotation.y; while (dr > PI) dr -= 2 * PI; while (dr < -PI) dr += 2 * PI;
-        this.group.rotation.y += dr * Math.min(1, dt * 8);
-      }
-    }
-    this.animate(dt, moving, t);
-  }
-}
-
 // ---------- Thế giới ----------
 export function createWorld(canvas, opt = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!opt.record });
@@ -389,6 +229,25 @@ export function createWorld(canvas, opt = {}) {
   box(X1 - X0, 0.35, 0.12, M.frame, (X0 + X1) / 2, 0.175, Z0);
   for (const x of [X0 + 0.05, -3.2, -0.4, 1.0, 2.6, 4.2, X1 - 0.05]) box(0.08, H, 0.14, M.frame, x, H / 2, Z0);
   for (const [a, b] of [[X0, 1.0], [2.6, X1]]) { const gp = new THREE.Mesh(new THREE.PlaneGeometry(b - a, H - 0.85), M.glass); gp.position.set((a + b) / 2, 0.35 + (H - 0.85) / 2, Z0); scene.add(gp); }
+  // dấu tay trên kính (hiện ra khi bị "thứ gì đó" áp vào từ bên ngoài)
+  {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 320;
+    const g = c.getContext('2d');
+    let sd = 3; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (let i = 0; i < 26; i++) {
+      const x = 40 + r() * 944, y = 40 + r() * 240, sc = 0.7 + r() * 0.5, rot = (r() - 0.5) * 0.8, nf = r() < 0.3 ? 6 : 5;
+      g.save(); g.translate(x, y); g.rotate(rot); g.scale(sc, sc);
+      g.fillStyle = `rgba(225,232,236,${0.35 + r() * 0.35})`;
+      g.beginPath(); g.ellipse(0, 10, 16, 19, 0, 0, 7); g.fill();
+      for (let f = 0; f < nf; f++) { const a = -1.1 + f * (2.2 / (nf - 1)); g.save(); g.rotate(a * 0.55); g.beginPath(); g.ellipse(0, -18 - (f === 0 || f === nf - 1 ? 0 : 6), 4.2, 14 + (nf === 6 ? 6 : 0), 0, 0, 7); g.fill(); g.restore(); }
+      for (let d = 0; d < 3; d++) { g.fillRect(-10 + d * 9, 26, 2, 10 + r() * 40); }
+      g.restore();
+    }
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+    const hm = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 2.06), new THREE.MeshBasicMaterial({ map: tx, transparent: true, opacity: 0, depthWrite: false }));
+    hm.position.set(-2.4, 1.45, Z0 + 0.09); hm.visible = false; scene.add(hm);
+    W.handMesh = hm; W.hands = 0;
+  }
   // cánh cửa kính (bản lề ở x=1.0)
   const doorPivot = new THREE.Group(); doorPivot.position.set(1.0, 0, Z0); scene.add(doorPivot);
   const doorGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.3), M.glass); doorGlass.position.set(0.8, 1.2, 0); doorPivot.add(doorGlass);
@@ -460,12 +319,15 @@ export function createWorld(canvas, opt = {}) {
   const cctvRT = new THREE.WebGLRenderTarget(320, 180);
   const cctvMat = new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(CCTVShader.uniforms), vertexShader: CCTVShader.vertexShader, fragmentShader: CCTVShader.fragmentShader });
   cctvMat.uniforms.map.value = cctvRT.texture;
-  box(0.06, 0.26, 0.42, M.dark, 3.95, 1.32, -1.45);
+  // màn hình quay về phía người trực quầy
+  const cctvYaw = Math.atan2(SPOT.eye.x - 3.95, SPOT.eye.z + 1.45);
+  box(0.42, 0.26, 0.06, M.dark, 3.95, 1.32, -1.45).rotation.y = cctvYaw;
   const cctvScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.215), cctvMat);
-  cctvScreen.position.set(3.915, 1.33, -1.45); cctvScreen.rotation.y = PI / 2; scene.add(cctvScreen);
+  cctvScreen.position.set(3.95 + Math.sin(cctvYaw) * 0.032, 1.33, -1.45 + Math.cos(cctvYaw) * 0.032); cctvScreen.rotation.y = cctvYaw; scene.add(cctvScreen);
   pickable(cctvScreen, 'cctv');
   const cctvCam = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 40);
   cctvCam.position.set(4.6, 2.85, -4.6); cctvCam.lookAt(1.9, 0.6, -6.4);
+  cctvCam.layers.enable(3); // lớp 3: thứ chỉ hiện trên camera an ninh
   W.cctv = { rt: cctvRT, mat: cctvMat, cam: cctvCam };
   // giá hàng sau lưng: hộp nhỏ, nhang, pin
   for (let i = 0; i < 4; i++) box(0.35, 0.03, 3.2, M.shelf, 5.3, 0.9 + i * 0.42, 0.3);
@@ -725,6 +587,11 @@ export function createWorld(canvas, opt = {}) {
   W.bike = bike;
 
   // ---- nhân vật ----
+  /** Thêm một bản sao nhân vật `id` dưới tên `key` (ma giả dạng, đám bóng ngoài kính). */
+  W.actorAs = (key, id) => {
+    if (!W.actors[key]) { const a = new Actor(id); a.group.visible = false; scene.add(a.group); W.actors[key] = a; }
+    return W.actors[key];
+  };
   W.actor = (id) => {
     if (!W.actors[id]) { const a = new Actor(id); a.group.visible = false; scene.add(a.group); W.actors[id] = a; }
     return W.actors[id];
@@ -840,6 +707,9 @@ export function createWorld(canvas, opt = {}) {
     const nOn = W.neon * (1 - W.dawn * 0.8) * (Math.sin(t * 3.1) * Math.sin(t * 17) > 0.97 ? 0.3 : 1);
     W.neonMesh.material.color.setScalar(nOn); W.neonLight.intensity = 6 * nOn;
     W.streetLights.forEach((s) => (s.intensity = 30 * (1 - W.dawn * 0.9)));
+    W.handMesh.visible = W.hands > 0.01; W.handMesh.material.opacity = W.hands * 0.6;
+    // đèn đỏ khẩn cấp: nháy theo nhịp tim khi đã phạm nhiều quy định
+    if (W.alarm !== undefined && !W.filmMode) W.redLight.intensity = W.alarm > 0 ? W.alarm * (2.5 + 2.5 * Math.max(0, Math.sin(t * 5.2)) ** 6) : 0;
     // cửa
     W.doorPivot.rotation.y = -W.doorOpen * 1.2;
     W.stPivot.rotation.y = W.storageOpen * 1.4;

@@ -49,6 +49,21 @@ export function makeSfx(ctx, out) {
     blip(t, pitch = 1) { tone(t, 210 * pitch + Math.random() * 30, 0.05, 'triangle', 0.035); },
     flicker(t) { for (let i = 0; i < 6; i++) noise(t + i * 0.07 + Math.random() * 0.03, 0.03, 5000, 1, 0.12); },
     thud(t) { tone(t, 70, 0.5, 'sine', 0.6); noise(t, 0.2, 300, 0.8, 0.5, 'lowpass'); },
+    /** Tiếng thét: nhiễu dải hẹp trượt cao độ + hợp âm lệch, kết bằng cú đập trầm. */
+    scream(t, kind = 'wom') {
+      const base = kind === 'man' || kind === 'crawler' ? 300 : kind === 'child' ? 900 : 650;
+      for (let i = 0; i < 3; i++) {
+        const s = ctx.createBufferSource(); s.buffer = nz; s.loop = true;
+        const fl = ctx.createBiquadFilter(); fl.type = 'bandpass'; fl.Q.value = 9;
+        fl.frequency.setValueAtTime(base * (1 + i * 0.37), t); fl.frequency.exponentialRampToValueAtTime(base * (2.2 + i * 0.5), t + 0.18); fl.frequency.exponentialRampToValueAtTime(base * 0.6, t + 1.1);
+        const g = ctx.createGain(); s.connect(fl); fl.connect(g); g.connect(out);
+        env(g, t, 0.02, 0.5, 1.0); s.start(t, Math.random()); s.stop(t + 1.2);
+      }
+      [0, 1, 6].forEach((m) => { const o = tone(t, NOTE(76 + m), 0.9, 'sawtooth', 0.06); o.frequency.exponentialRampToValueAtTime(NOTE(60 + m), t + 0.9); });
+      tone(t, 40, 1.4, 'sine', 0.9); noise(t, 0.4, 120, 0.7, 0.8, 'lowpass');
+    },
+    drip(t) { tone(t, 1400, 0.06, 'sine', 0.08).frequency.exponentialRampToValueAtTime(500, t + 0.06); },
+    scratch(t, dur = 1.5) { for (let i = 0; i < dur * 9; i++) noise(t + i / 9 + Math.random() * 0.04, 0.07, 1500 + Math.random() * 2500, 4, 0.12); },
     breath(t) { noise(t, 1.2, 700, 0.8, 0.12, 'lowpass'); noise(t + 1.5, 1.4, 500, 0.8, 0.1, 'lowpass'); },
     tone, noise,
   };
@@ -186,8 +201,12 @@ export function scheduleFilm(ctx, dest, film, from, at) {
       ev(0.2, (t) => sfx.flicker(t));
       ev(1, (t) => sfx.hit(t, 0.6));
       ev(1.5, (t) => sfx.whisper(t, 4));
-      drone(1, 10, [24, 25, 31], 0.08, 'sawtooth');
-      ev(9.8, (t) => sfx.sting(t, 0.55));
+      drone(1, 14, [24, 25, 31], 0.08, 'sawtooth');
+      ev(5.5, (t) => sfx.scratch(t, 2.5));
+      for (let i = 0; i < 6; i++) ev(7 + i * 0.45, (t) => sfx.drip(t));
+      ev(8, (t) => sfx.heart(t, 4, 96));
+      ev(10.6, (t) => sfx.scream(t, 'wom'));
+      ev(13.8, (t) => sfx.sting(t, 0.55));
       break;
   }
   void shotsOf;
