@@ -156,6 +156,10 @@ def build_char(cid, out_dir, preview_dir=None, tex=None):
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_skins=True, export_morph=True,
                               export_morph_normal=False, export_animations=False, export_image_format='WEBP', export_image_quality=82,
                               export_yup=True, export_apply=False, export_materials='EXPORT', export_extras=False, export_tangents=False)
+    if os.environ.get('CADEM_BLEND'):
+        # file .blend để chỉnh tay trong Blender (texture đóng gói bên trong)
+        bpy.ops.file.pack_all()
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.environ['CADEM_BLEND'], cid + '.blend'), compress=True)
     gp = os.environ.get('GLTFPACK', '/tmp/gp/node_modules/.bin/gltfpack')
     if os.path.exists(gp):
         import subprocess, shutil
