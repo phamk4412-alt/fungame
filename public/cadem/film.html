@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Đèn Khuya — Phim</title>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;700;800;900&family=Patrick+Hand&display=swap" rel="stylesheet" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Be Vietnam Pro", Arial, sans-serif; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #ui { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; z-index: 5; background: rgba(0,0,0,.6); flex-direction: column; gap: 14px; }
+    #ui button { font-size: 20px; padding: 12px 26px; border-radius: 10px; border: 1px solid #2f8a66; background: #0f2a20; color: #c9ffe6; cursor: pointer; }
+    .hide { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <canvas id="overlay"></canvas>
+  <div id="ui"><div id="name"></div><button id="go">▶ Xem phim</button></div>
+  <script src="data.js"></script>
+  <script type="module">
+    // Trang chiếu riêng một phim: film.html?f=intro (dùng để xem và để xuất MP4 bằng tools/cadem-video.js)
+    import { createWorld } from './world.js';
+    import { createCine } from './cine.js';
+    const q = new URLSearchParams(location.search);
+    const id = q.get('f') || 'intro';
+    const rec = q.has('rec');
+    const W = createWorld(document.getElementById('gl'), { record: rec, pixelRatio: rec ? 1 : 1.5 });
+    const fit = () => W.resize(innerWidth, innerHeight); addEventListener('resize', fit); fit();
+    const cine = createCine(W, document.getElementById('overlay'), { record: rec });
+    const film = cine.load(id);
+    document.getElementById('name').textContent = film.title;
+    cine.seek(film.shots[film.shots.length - 1].from + 2);
+    document.getElementById('go').onclick = () => { document.getElementById('ui').classList.add('hide'); cine.play(id, () => document.getElementById('ui').classList.remove('hide')); };
+    window.__film = {
+      duration: film.duration,
+      seek(s) { document.getElementById('ui').classList.add('hide'); cine.seek(s); },
+      renderAudio: () => cine.renderAudio(),
+    };
+  </script>
+</body>
+</html>
