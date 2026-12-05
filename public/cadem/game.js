@@ -6,6 +6,7 @@ import { drawPortrait } from './portrait.js';
 import { portrait } from './rig.js';
 import { Voice } from './voice.js';
 import { makeScare, drawScare } from './scare.js';
+import { createRedDress, redPortrait } from './reddress.js';
 
 const D = window.CADEM_DATA, L = window.CADEM_LOGIC, S = D.settings;
 const $ = (id) => document.getElementById(id);
@@ -35,6 +36,7 @@ const scare2D = scare.play;
 scare.play = (kind, ms) => {
   if (!scare.enabled || scare.busy) return scare2D(kind, ms);
   if (kind === 'wom' && W.bustMesh) return bustLunge();
+  if (kind === 'reddress' && red.ready) return redLunge();
   if (LUNGE[kind] && W.actorAs('lunge_' + kind, LUNGE[kind]).rig) return modelLunge(kind);
   return scare2D(kind, ms);
 };
@@ -90,6 +92,45 @@ async function bustLunge() {
   });
   W.bust.visible = false; W.bustLight.intensity = 0;
   scare.busy = false;
+}
+// ma váy đỏ (đêm 1): mô hình có xương và 4 chuyển động làm trong Blender
+const red = createRedDress(W.scene);
+async function redLunge() {
+  scare.busy = true;
+  play('scream', 'wom');
+  const T = W.THREE, cam = W.camera, fwd = new T.Vector3();
+  const was = { v: red.group.visible, p: red.group.position.clone(), r: red.group.rotation.y };
+  red.manual = true; red.group.visible = true; red.glow.intensity = 0;
+  const fov0 = G.tfov; G.fov = G.tfov = 60; cam.fov = 60; cam.updateProjectionMatrix();   // nhìn rộng để thấy cả hai tay vươn tới
+  red.play('lao_toi', { loop: false, speed: 1.6, fade: 0.05 });
+  let t = 0, last = performance.now();
+  await new Promise((res) => {
+    const f = () => {
+      const nowT = performance.now(); const dt = Math.min(0.05, (nowT - last) / 1000); t += dt; last = nowT;
+      red.mixer.update(dt);
+      cam.getWorldDirection(fwd);
+      const d = t < 0.42 ? 2.8 - 1.95 * (t / 0.42) ** 2 : 0.85 + Math.sin(t * 60) * 0.012;
+      const p = cam.position.clone().addScaledVector(fwd, d); p.y -= 0.1;
+      red.group.position.set(p.x, 0, p.z); red.faceTo(cam.position);
+      red.headTo(p);
+      lungeLight.position.copy(cam.position).addScaledVector(fwd, d * 0.4); lungeLight.position.y -= 0.25;
+      lungeLight.intensity = 3 + Math.sin(t * 50) * 2;
+      W.flick = 0.2; G.dreadPulse = 1;
+      if (t < 1.05) requestAnimationFrame(f); else res();
+    };
+    f();
+  });
+  lungeLight.intensity = 0; red.manual = false; G.tfov = fov0;
+  red.group.position.copy(was.p); red.group.rotation.set(0, was.r, 0);
+  if (was.v) red.play('dung_tho'); else red.hide();
+  scare.busy = false;
+}
+/** Xoay máy quay về điểm p (Vector3) theo cách W.look tính góc. */
+function lookToward(p, fov = 40) {
+  const e = SPOT.eye;
+  G.tyaw = Math.atan2(-(p.x - e.x), -(p.z - e.z)) - PI / 2;
+  G.tpitch = Math.atan2(p.y - e.y, Math.hypot(p.x - e.x, p.z - e.z));
+  G.tfov = fov;
 }
 /** Ma nào hiện ra khi phạm quy định số n. */
 const ruleGhost = (n) => ({ 1: 'vy', 2: G.run.night === 2 ? 'wom' : 'man', 3: 'ba', 4: 'crawler', 5: 'man', 6: 'child', 7: 'khoa', 9: 'man' }[n] || 'crawler');
@@ -182,6 +223,7 @@ function face(who, mood) {
   const g = $('face').getContext('2d');
   g.clearRect(0, 0, 200, 200);
   if (who === 'wom' && bustPortrait) return g.drawImage(bustPortrait, 0, 0, 200, 200);
+  if (who === 'mado') { const s = redPortrait(red, W.renderer); if (s) return g.drawImage(s, 0, 0, 200, 200); }
   const shot = portrait(who, mood || (W.actors[who] && W.actors[who].face0) || 'normal', W.renderer);
   if (shot) return g.drawImage(shot, 0, 0, 200, 200);
   if (who === 'wom' || who === 'crawler') return drawScare(g, 200, 200, who, 0.12);
@@ -464,6 +506,39 @@ const EVENTS = {
     k.group.visible = false; W.hum = 1;
     return r;
   },
+  async reddress(ev) {
+    // bên kia đường, dưới cột đèn: người phụ nữ váy đỏ đứng giữa mưa
+    if (!(await red.loaded)) return dialog(ev.d);
+    const far = V3(0.4, -11.3), eye = V3(SPOT.eye.x, SPOT.eye.z);
+    W.flick = 1.6; play('flicker'); await sleep(450);
+    red.show(far).faceTo(eye).play('dung_tho'); red.glow.intensity = 0.9;
+    lookToward(new W.THREE.Vector3(far.x, 0.8, far.z), 24);
+    play('breath');
+    await dialog('n1_red_far');
+    // co giật, rồi biến mất
+    red.play('co_giat', { speed: 1.2, fade: 0.1 }); play('hit', 0.3);
+    await sleep(1500);
+    W.flick = 1.4; play('flicker'); await sleep(260);
+    red.hide(); await sleep(900);
+    // …và đã đứng sát cửa kính
+    const near = V3(1.25, -6.95);
+    red.show(V3(0.6, -8.6)).faceTo(eye).play('buoc_le'); red.glow.intensity = 0.7;
+    lookToward(new W.THREE.Vector3(1.2, 1.0, -7.4), 28);
+    await new Promise((res) => {
+      const t0 = performance.now(), a = red.group.position.clone();
+      const f = () => { const k = Math.min(1, (performance.now() - t0) / 2600); red.group.position.lerpVectors(a, near, k); red.faceTo(eye); if (k < 1) requestAnimationFrame(f); else res(); };
+      f();
+    });
+    red.play('dung_tho'); W.hands = 0.7;
+    play('glassKnock', 3);
+    const knock = setInterval(() => play('glassKnock', 3), 2800);
+    const r = await dialog(ev.d);
+    clearInterval(knock);
+    W.flick = 1.2; play('flicker'); await sleep(240);
+    red.hide(); unfocus();
+    setTimeout(() => { W.hands = 0; }, r.dead ? 0 : 9000);
+    return r;
+  },
   async woman(ev) {
     W.flick = 2.4; play('flicker'); await sleep(700); W.lampOn = false; await sleep(250); W.lampOn = true; play('flicker');
     const a = await enter('wom', { shadow: false, face: 'hollow' });
@@ -648,7 +723,7 @@ function cleanupNight() {
   for (const a of Object.values(W.actors)) { a.group.visible = false; a.path = null; }
   W.clearItems(); W.putGhostMoney(false);
   W.phoneRing = false; W.lampOn = true; W.setLock(true); W.dark = 0; W.flick = 0; W.hum = 1; W.storageOpen = 0; W.doorOpen = 0;
-  W.hands = 0; W.alarm = 0; W.bust.visible = false; W.bustLight.intensity = 0; G.haunt = { t: 25, last: null, timers: [] }; G.heartT = 0; G.onLook = null; G.faceTarget = null;
+  W.hands = 0; W.alarm = 0; W.bust.visible = false; W.bustLight.intensity = 0; red.hide(); G.haunt = { t: 25, last: null, timers: [] }; G.heartT = 0; G.onLook = null; G.faceTarget = null;
   for (const a of Object.values(W.actors)) { a.group.rotation.z = 0; a.group.position.y = 0; a.headTurn = 0; }
   W.film.dread.value = 0; W.film.red.value = 0; W.film.fade.value = 0;
   G.pendingLog = null; G.closing = null; G.mirror = null; G.scanning = null; G.phoneRinging = false;
@@ -837,6 +912,7 @@ function tick(nowMs) {
     G.dreadPulse = Math.max(0, (G.dreadPulse || 0) - dt * 0.5);
     W.film.dread.value = Math.min(1, G.run.am * 0.12 + (G.dreadPulse || 0) * 0.8 + (G.mirror ? 0.4 : 0));
   }
+  red.update(dt);
   W.render(dt, G.t);
   requestAnimationFrame(tick);
 }
@@ -905,6 +981,11 @@ const HAUNTS = {
   whisper() { whisper(WHISPERS[Math.floor(Math.random() * WHISPERS.length)]); },
   blink() {    // đèn chớp, trong một khoảnh khắc có ai đứng ngay trước quầy
     W.flick = 1.4; play('flicker');
+    if (G.run.night === 1 && red.ready && !red.group.visible) {
+      later(420, () => { red.show(SPOT.customer).faceTo(V3(SPOT.eye.x, SPOT.eye.z)).play('co_giat', { fade: 0 }); red.glow.intensity = 0.5; play('hit', 0.25); G.dreadPulse = 1; });
+      later(800, () => red.hide());
+      return;
+    }
     const a = W.actorAs('blinker', G.run.night === 1 ? 'shade' : G.run.night === 2 ? 'wom' : 'crawler');
     if (a.st.ghost === 'crawler') a.pose = 'stand';
     later(420, () => { a.group.visible = true; a.setShadow(false); a.setFace(a.defaultFace); a.place(SPOT.customer, 0); a.faceTo(V3(SPOT.eye.x, SPOT.eye.z)); play('hit', 0.25); G.dreadPulse = 1; });
@@ -957,7 +1038,7 @@ function heartbeat(dt) {
 function focusClose() { G.tyaw = -1.571; G.tpitch = -0.14; G.tfov = 40; }
 
 // gỡ lỗi / test tự động
-window.__cadem.api = { scare, haunts: HAUNTS, startNight, newGame, playFilm, dialog, doLog, closeAction, click, pickAt, focus, unfocus, toMenu, scan: scanItem, cine, skipFilm: () => cine.skip() };
+window.__cadem.api = { red, lookToward, scare, haunts: HAUNTS, startNight, newGame, playFilm, dialog, doLog, closeAction, click, pickAt, focus, unfocus, toMenu, scan: scanItem, cine, skipFilm: () => cine.skip() };
 if (params.has('night')) { G.run.night = Number(params.get('night')); }
 
 $('loading').classList.add('hide');

@@ -68,6 +68,11 @@ def add_part(p):
         c.color = (pid, 0, 0, 1)
     for poly in me.polygons:
         poly.use_smooth = True
+    if p.uv is not None:
+        uvl = me.uv_layers.new(name='UVMap')
+        vi = np.zeros(len(me.loops), np.int64)
+        me.loops.foreach_get('vertex_index', vi)
+        uvl.data.foreach_set('uv', p.uv[vi].astype(np.float32).ravel())
     if p.keys:
         ob.shape_key_add(name='Basis', from_mix=False)
         for n, kv in p.keys.items():
@@ -76,7 +81,7 @@ def add_part(p):
             sk.value = 0.0
         ob.active_shape_key_index = 0
     apply_subdiv(ob, p.subdiv)
-    if not p.keys and len(ob.data.polygons) > 400 and DECIMATE < 1:
+    if not p.keys and p.mat != 'hair' and len(ob.data.polygons) > 400 and DECIMATE < 1:
         m = ob.modifiers.new('dec', 'DECIMATE')
         m.ratio = DECIMATE
         activate(ob)
@@ -151,6 +156,10 @@ def build_char(cid, out_dir, preview_dir=None, tex=None):
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_skins=True, export_morph=True,
                               export_morph_normal=False, export_animations=False, export_image_format='WEBP', export_image_quality=82,
                               export_yup=True, export_apply=False, export_materials='EXPORT', export_extras=False, export_tangents=False)
+    if os.environ.get('CADEM_BLEND'):
+        # file .blend để chỉnh tay trong Blender (texture đóng gói bên trong)
+        bpy.ops.file.pack_all()
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.environ['CADEM_BLEND'], cid + '.blend'), compress=True)
     gp = os.environ.get('GLTFPACK', '/tmp/gp/node_modules/.bin/gltfpack')
     if os.path.exists(gp):
         import subprocess, shutil

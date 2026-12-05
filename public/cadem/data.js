@@ -32,6 +32,7 @@
     pin:   { name: 'Chú áo mưa xanh', voice: { pitch: 0.75, rate: 1.0 }, skin: '#cfa07a', hair: '#3a3a3a', shirt: '#2e6fb3', role: 'Khách' },
     nurse: { name: 'Chị y tá',     voice: { pitch: 1.15, rate: 1.1 },  skin: '#e6b994', hair: '#2a1d16', shirt: '#7fb7c9', role: 'Khách' },
     wom:   { name: 'Cô gái tóc dài', voice: { pitch: 0.9, rate: 0.7 }, skin: '#a7aba4', hair: '#050505', shirt: '#dcd8cc', role: '???' },
+    mado:  { name: 'Cô gái váy đỏ', voice: { pitch: 0.95, rate: 0.72 }, skin: '#b9bcb6', hair: '#050505', shirt: '#8a1010', role: '???' },
     crawler: { name: '???',        voice: { pitch: 0.2,  rate: 0.6 },  skin: '#a7aba4', hair: '#000', shirt: '#6f6d66', role: '' },
     shade: { name: '???',          voice: { pitch: 0.3,  rate: 0.7 },  skin: '#060606', hair: '#000', shirt: '#050505', role: '' },
     voice: { name: '???',          voice: { pitch: 0.4,  rate: 0.75 }, skin: '#777', hair: '#000', shirt: '#000', role: '' },
@@ -144,6 +145,30 @@
     n1_grandma_bad: { lines: [['ba', 'Cậu chê tiền của tôi?'], ['sys', 'Mắt bà đen kịt, không còn lòng trắng. Đèn trong tiệm tắt phụt một giây.'], ['ba', 'Không sao. Tiệm này sẽ dạy cậu.']], fx: { act: 'grandma_leave' } },
     n1_grandma_gift: { lines: [['ba', 'Không ai được cho không ở đây đâu, cậu ạ.'], ['ba', 'Cái gì cho không, tiệm sẽ lấy lại gấp đôi.']], fx: { act: 'grandma_leave' } },
 
+    n1_red_far: {
+      lines: [
+        ['sys', 'Đèn trong tiệm chớp một cái. Bên kia đường, dưới cột đèn, có một người phụ nữ mặc váy đỏ đứng giữa mưa.'],
+        ['sys', 'Cô ta không che dù. Tóc đen bết vào mặt. Cô ta không nhìn xe, không nhìn đường. Cô ta nhìn vào tiệm.'],
+        ['sys', 'Nói cho đúng: nhìn vào anh.'],
+      ],
+    },
+    n1_red: {
+      lines: [
+        ['sys', 'Chớp mắt một cái, cô ta đã đứng sát cửa kính. Không ai thấy cô ta băng qua đường.'],
+        ['mado', 'Anh ơi… cho em vào với.'],
+        ['mado', 'Ngoài này lạnh lắm. Anh ra đỡ em một chút thôi… chân em không đi được nữa.'],
+        ['sys', 'Cô ta gõ lên kính. Mỗi tiếng gõ, đầu cô ta lại giật sang một bên như có ai kéo tóc.'],
+      ],
+      rule: 1,
+      choices: [
+        { text: '(Chạy ra ngoài đỡ cô ấy)', next: 'n1_red_out', fx: { am: 1 }, scare: 'reddress' },
+        { text: '(Đứng yên sau quầy. Không rời tiệm trước 05:00.)', next: 'n1_red_stay', ok: true },
+        { text: '(Bước lại sát cửa kính, nhìn kỹ mặt cô ta)', next: 'n1_red_look', fx: { am: 1 }, scare: 'reddress' },
+      ],
+    },
+    n1_red_out: { lines: [['sys', 'Tay anh vừa chạm tay nắm cửa thì cô ta đã ở bên trong. Không có tiếng chuông cửa.'], ['sys', 'Đèn sáng lại. Chỗ cô ta đứng chỉ còn một vũng nước đỏ nhạt.'], ['mado', 'Lần sau… anh ra hẳn nhé.']] },
+    n1_red_stay: { lines: [['sys', 'Anh đứng im. Đếm từng hơi thở.'], ['mado', '…Anh cũng giống người trước.'], ['sys', 'Đèn cửa chớp. Khi nó sáng lại, trên kính chỉ còn những dấu tay đỏ, chảy dài xuống như sáp nến.']] },
+    n1_red_look: { lines: [['sys', 'Sau lớp tóc không có mắt. Chỉ có hai hốc đen, và cái miệng toác đến tận mang tai.'], ['mado', 'Thấy em rồi thì phải nhớ em đấy.']] },
     n1_man: {
       lines: [['sys', 'Người đàn ông trùm áo mưa vàng đứng trước quầy. Nước nhỏ tong tong xuống sàn.'], ['man', '…Dao rọc giấy. Một cái.']],
       rule: 2,
@@ -426,7 +451,7 @@
 
   // ---------- Lịch từng đêm ----------
   // at: "HH:MM" theo đồng hồ trong game. type: talk (hội thoại tại quầy), customer (khách vào mua),
-  // grandma, man, phone, child, mirror, fridgeEvent, log (ghi sổ mỗi giờ: tạo tự động)
+  // grandma, man, phone, child, mirror, fridgeEvent, reddress (ma váy đỏ, đêm 1), log (ghi sổ mỗi giờ: tạo tự động)
   const nights = [
     {
       n: 1, title: 'Đêm thứ nhất',
@@ -438,6 +463,7 @@
         { at: '00:40', type: 'customer', who: 'taxi', d: 'n1_taxi' },
         { at: '01:30', type: 'talk', who: ['vy'], d: 'n1_vy_khoa' },
         { at: '02:17', type: 'grandma', who: 'ba', d: 'n1_grandma' },
+        { at: '02:45', type: 'reddress', who: 'mado', d: 'n1_red' },
         { at: '03:30', type: 'man', who: 'man', d: 'n1_man' },
         { at: '04:30', type: 'talk', who: ['vy'], d: 'n1_vy_late' },
       ],
