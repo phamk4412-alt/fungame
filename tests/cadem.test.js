@@ -135,7 +135,7 @@ test('ma mới: cô gái tóc dài, Vy giả, thứ bò trên trần đều có 
     assert(vis.some((c) => c.scare), id + ' cần có cú hù khi chọn sai');
   }
   // chọn sai mà không có cú hù là vô lý: mọi lựa chọn có scare đều bị phạt
-  const kinds = new Set(['wom', 'vy', 'crawler', 'man', 'child', 'khoa', 'ba']);
+  const kinds = new Set(['reddress', 'wom', 'vy', 'crawler', 'man', 'child', 'khoa', 'ba']);
   for (const [id, node] of Object.entries(D.dialogues)) for (const c of node.choices || []) if (c.scare) {
     assert(kinds.has(c.scare), id + ': ma lạ ' + c.scare);
     assert(c.fx && (c.fx.am || c.fx.fatal), id + ': hù mà không phạt');
@@ -159,6 +159,33 @@ test('mỗi nhân vật dựng bằng Blender có file GLB hợp lệ, đủ xư
     for (const k of ['smile', 'sad', 'grin', 'open']) assert(keys.includes(k), `${id}: thiếu nét mặt ${k}`);
     assert(j.skins && j.skins.length === 1, id + ': phải có đúng một bộ xương');
   }
+});
+
+test('ma váy đỏ: GLB có màu đỉnh, xương và 4 chuyển động; xuất hiện ở đêm 1 và có lối thoát', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const b = fs.readFileSync(path.join(__dirname, '../public/cadem/models/ma-do.glb'));
+  assert.strictEqual(b.toString('ascii', 0, 4), 'glTF');
+  assert(b.length < 1.2e6, `ma-do.glb quá nặng: ${b.length}`);
+  const j = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12)));
+  const src = fs.readFileSync(path.join(__dirname, '../public/cadem/reddress.js'), 'utf8');
+  const clips = JSON.parse(src.match(/export const RED_CLIPS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+  assert.deepStrictEqual(j.animations.map((a) => a.name).sort(), clips.slice().sort());
+  assert(j.meshes.every((m) => m.primitives.every((p) => 'COLOR_0' in p.attributes && 'JOINTS_0' in p.attributes)), 'thiếu màu đỉnh hoặc trọng số xương');
+  assert(j.nodes.some((x) => x.name === 'head'), 'thiếu xương head');
+  const ev = L.schedule(1).find((e) => e.type === 'reddress');
+  assert(ev, 'đêm 1 phải có ma váy đỏ');
+  const node = D.dialogues[ev.d];
+  const vis = L.visibleChoices(L.createRun(), node);
+  assert(vis.some((c) => c.ok && !c.fx), 'cần lựa chọn an toàn');
+  assert(vis.some((c) => c.scare === 'reddress'), 'cần cú hù khi chọn sai');
+});
+
+test('mọi loại sự kiện trong lịch đều có xử lý trong game.js', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '../public/cadem/game.js'), 'utf8');
+  for (const n of D.nights) for (const e of n.events) assert(new RegExp(`async ${e.type}\\(ev\\)`).test(src), 'thiếu EVENTS.' + e.type);
 });
 
 console.log(`  ${n} test đạt`);
