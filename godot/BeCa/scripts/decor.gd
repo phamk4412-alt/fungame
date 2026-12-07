@@ -838,7 +838,7 @@ func _crypto(root: Node3D, rng: RandomNumberGenerator) -> void:
 
 
 ## Mot dum reu (dung cho Reu Java va phu len da, lua).
-func moss_patch(root: Node3D, rng: RandomNumberGenerator, center: Vector3, radius: float, count: int, height: float, on_ground: bool) -> void:
+func moss_patch(root: Node3D, rng: RandomNumberGenerator, center: Vector3, radius: float, count: int, height: float, on_ground: bool, bright: bool = false) -> void:
 	var xf: Array = []
 	var cu: Array = []
 	for i in count:
@@ -855,6 +855,8 @@ func moss_patch(root: Node3D, rng: RandomNumberGenerator, center: Vector3, radiu
 		xf.append(leaf_xf(Vector3(lx, y, lz), dir, rng.randf_range(0.03, 0.055), rng.randf_range(-1.0, 1.0)))
 		cu.append(Color(0.05, rng.randf(), rng.randf(), 0.02))
 	var mat := foliage_mat("reu", {"base_color": Color(0.05, 0.17, 0.03), "tip_color": Color(0.28, 0.5, 0.1), "sway_amp": 0.02, "translucency": 0.6, "gloss": 0.25, "midrib": 0.0, "color_var": 0.4})
+	if bright:
+		mat = foliage_mat("reu_xanh", {"base_color": Color(0.08, 0.3, 0.04), "tip_color": Color(0.45, 0.9, 0.2), "sway_amp": 0.02, "translucency": 0.8, "gloss": 0.3, "midrib": 0.0, "color_var": 0.45})
 	leaf_mm(root, leaf_mesh("reu"), xf, cu, mat, false)
 
 

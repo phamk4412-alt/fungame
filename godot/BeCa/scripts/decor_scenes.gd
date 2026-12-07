@@ -202,7 +202,7 @@ func _soft_quad(size: float, color: Color) -> QuadMesh:
 # ------------------------------------------------------------------ thac nuoc
 
 ## Mot dong thac tu mep da (top) roi xuong nen (bottom_y), kem bui nuoc va bot.
-func waterfall(root: Node3D, top: Vector3, bottom_y: float, w0: float, w1: float, push: float) -> void:
+func waterfall(root: Node3D, top: Vector3, bottom_y: float, w0: float, w1: float, push: float, mist: bool = true) -> void:
 	var mb := MeshBuilder.new()
 	var steps := 24
 	var fall := top.y - bottom_y
@@ -229,6 +229,9 @@ func waterfall(root: Node3D, top: Vector3, bottom_y: float, w0: float, w1: float
 	if _mist_mesh == null:
 		_mist_mesh = _soft_quad(0.45, Color(0.9, 0.96, 1.0, 0.22))
 		_spray_mesh = _soft_quad(0.05, Color(0.95, 1.0, 1.0, 0.8))
+	if not mist:
+		pm_spray(root, top, fall, w0)
+		return
 	var p := GPUParticles3D.new()
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -257,7 +260,11 @@ func waterfall(root: Node3D, top: Vector3, bottom_y: float, w0: float, w1: float
 	p.visibility_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 3, 4))
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(p)
-	# hat nuoc li ti roi theo dong thac
+	pm_spray(root, top, fall, w0)
+
+
+## Hat nuoc li ti roi theo dong thac.
+func pm_spray(root: Node3D, top: Vector3, fall: float, w0: float) -> void:
 	var sp := GPUParticles3D.new()
 	var sm := ParticleProcessMaterial.new()
 	sm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -340,37 +347,63 @@ func _bonsai(root: Node3D, rng: RandomNumberGenerator) -> void:
 func _nui_thac(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var rock := dark_rock_mat()
 	var gy := _gh(0, 0)
-	# vach nui phia sau
-	var back := rock_at(root, rng, 0.95, 2.1, 0.35, Vector3(0.05, gy - 0.2, -0.55), rock)
-	var left := rock_at(root, rng, 0.95, 1.7, 0.3, Vector3(-1.0, gy - 0.2, -0.2), rock)
-	var right := rock_at(root, rng, 0.8, 1.45, 0.3, Vector3(1.0, gy - 0.2, -0.25), rock)
-	var peak := rock_at(root, rng, 0.6, 1.3, 0.45, Vector3(-0.7, top_at(left, -1.0, -0.2, 0.3) - 0.45, -0.3), rock)
-	rock_at(root, rng, 0.5, 1.0, 0.35, Vector3(0.95, top_at(right, 1.0, -0.25, 0.3) - 0.35, -0.35), rock)
-	# mom da nhô ra lam mep thac
-	var lip_y := top_at(back, 0.05, -0.55, 0.4) - 0.5
-	var lip := part(root, rock_mesh(rng, 0.45, 0.45, 0.0), rock, Vector3(0.08, lip_y, -0.05), Vector3(0, rng.randf() * TAU, 0), Vector3(1.0, 1.0, 1.3))
-	var lip_top := top_at(lip, 0.08, 0.2, 0.25)
-	# ghe da phia truoc
-	rock_at(root, rng, 0.5, 0.65, 0.0, Vector3(-1.3, gy - 0.1, 0.55), rock)
-	rock_at(root, rng, 0.42, 0.6, 0.0, Vector3(0.95, gy - 0.1, 0.6), rock)
-	var ledge := rock_at(root, rng, 0.38, 0.5, 0.0, Vector3(-0.75, gy + 0.9, 0.35), rock)
-	for i in 6:
-		rock_at(root, rng, rng.randf_range(0.1, 0.22), 0.6, 0.0, Vector3(rng.randf_range(-1.6, 1.4), gy - 0.03, rng.randf_range(0.6, 1.1)), rock)
-	# thac chinh va thac phu
-	waterfall(root, Vector3(0.08, lip_top - 0.04, 0.42), gy + 0.02, 0.42, 0.75, 0.22)
-	var ltop := top_at(ledge, -0.75, 0.55, 0.2)
-	waterfall(root, Vector3(-0.72, ltop - 0.03, 0.66), gy + 0.02, 0.22, 0.4, 0.12)
-	# cay bonsai tren dinh va gờ
-	var pk := top_at(peak, -0.7, -0.3, 0.25)
-	bonsai_tree(root, rng, Vector3(-0.7, pk - 0.08, -0.3), 1.05)
-	var rt := top_at(right, 0.75, 0.0, 0.25)
-	bonsai_tree(root, rng, Vector3(0.75, rt - 0.06, 0.0), 0.7)
-	# reu phu
-	moss_patch(root, rng, Vector3(-0.7, pk - 0.04, -0.3), 0.35, 300, 0.07, false)
-	moss_patch(root, rng, Vector3(0.75, rt - 0.03, 0.0), 0.3, 250, 0.06, false)
-	moss_patch(root, rng, Vector3(-0.75, ltop - 0.02, 0.3), 0.25, 220, 0.05, false)
-	moss_patch(root, rng, Vector3(0.0, 0.0, 0.85), 0.7, 700, 0.12, true)
-	moss_patch(root, rng, Vector3(-1.4, 0.0, 0.9), 0.4, 350, 0.1, true)
+	# hang vach da cao phia sau
+	var wall_def := [[-1.5, -0.45, 0.85, 2.3], [-0.35, -0.75, 0.95, 2.75], [0.85, -0.7, 0.9, 2.5], [1.85, -0.35, 0.7, 1.9]]
+	var walls: Array[MeshInstance3D] = []
+	for wd in wall_def:
+		walls.append(rock_at(root, rng, wd[2], wd[3], 0.35, Vector3(wd[0], gy - 0.25, wd[1]), rock))
+	var peaks: Array[Vector3] = []
+	for i in walls.size():
+		var x: float = wall_def[i][0]
+		var z: float = wall_def[i][1]
+		var tp := top_at(walls[i], x, z, 0.35)
+		var cap := rock_at(root, rng, 0.5, 1.2, 0.45, Vector3(x + rng.randf_range(-0.15, 0.15), tp - 0.35, z), rock)
+		peaks.append(Vector3(x, top_at(cap, x, z, 0.25), z))
+	# ba bac da cho thac do nhieu tang
+	var y1 := top_at(walls[1], -0.35, -0.75, 0.4) - 0.55
+	var y2 := gy + (y1 - gy) * 0.58
+	var y3 := gy + (y1 - gy) * 0.27
+	var lips := [[-0.3, y1, 0.0], [0.3, y2, 0.55], [-0.1, y3, 1.0]]
+	var tops: Array[float] = []
+	for lp in lips:
+		var lm := part(root, rock_mesh(rng, 0.5, 0.42, 0.0), rock, Vector3(lp[0], lp[1], lp[2]), Vector3(0, rng.randf_range(-0.2, 0.2), 0), Vector3(1.15, 1.0, 1.4))
+		tops.append(top_at(lm, lp[0], float(lp[2]) + 0.2, 0.25))
+	waterfall(root, Vector3(-0.3, tops[0] - 0.03, 0.56), tops[1] - 0.04, 0.42, 0.55, 0.2, false)
+	waterfall(root, Vector3(0.3, tops[1] - 0.03, 1.1), tops[2] - 0.04, 0.5, 0.65, 0.2, false)
+	waterfall(root, Vector3(-0.1, tops[2] - 0.03, 1.55), gy + 0.02, 0.6, 0.85, 0.18, true)
+	# thac nho ben phai tu tren cao
+	var ry := top_at(walls[3], 1.85, -0.35, 0.3) - 0.5
+	var rl := part(root, rock_mesh(rng, 0.32, 0.4, 0.0), rock, Vector3(1.75, ry, 0.15), Vector3.ZERO, Vector3(1.0, 1.0, 1.3))
+	waterfall(root, Vector3(1.75, top_at(rl, 1.75, 0.3, 0.2) - 0.03, 0.55), gy + 0.02, 0.2, 0.36, 0.12, true)
+	# chan nui
+	rock_at(root, rng, 0.55, 0.7, 0.0, Vector3(-1.45, gy - 0.1, 0.65), rock)
+	rock_at(root, rng, 0.45, 0.6, 0.0, Vector3(1.05, gy - 0.1, 0.95), rock)
+	for i in 8:
+		rock_at(root, rng, rng.randf_range(0.1, 0.22), 0.6, 0.0, Vector3(rng.randf_range(-2.0, 2.0), gy - 0.03, rng.randf_range(1.1, 1.7)), rock)
+	# bonsai tren cac dinh va reu phu
+	bonsai_tree(root, rng, peaks[0] - Vector3(0, 0.08, 0), 1.0)
+	bonsai_tree(root, rng, peaks[2] - Vector3(0, 0.08, 0), 1.15)
+	bonsai_tree(root, rng, peaks[3] - Vector3(0, 0.06, 0), 0.7)
+	for pk in peaks:
+		moss_patch(root, rng, pk - Vector3(0, 0.03, 0), 0.35, 260, 0.07, false, true)
+	for i in tops.size():
+		var lp2: Array = lips[i]
+		moss_patch(root, rng, Vector3(float(lp2[0]) + 0.45, tops[i] - 0.03, float(lp2[2])), 0.28, 200, 0.06, false, true)
+		moss_patch(root, rng, Vector3(float(lp2[0]) - 0.5, tops[i] - 0.05, float(lp2[2])), 0.25, 160, 0.05, false, true)
+	moss_patch(root, rng, Vector3(-1.2, 0.0, 1.2), 0.6, 600, 0.14, true, true)
+	moss_patch(root, rng, Vector3(1.4, 0.0, 1.3), 0.5, 450, 0.12, true, true)
+
+
+## Doi reu xanh muot tren da, kem vai bui la nho.
+func _bui_reu(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var rock := dark_rock_mat()
+	var gy := _gh(0, 0)
+	var m := rock_at(root, rng, 0.45, 0.55, 0.0, Vector3(0, gy - 0.12, 0), rock)
+	rock_at(root, rng, 0.25, 0.7, 0.2, Vector3(0.5, gy - 0.05, 0.2), rock)
+	var tp := top_at(m, 0, 0, 0.25)
+	moss_patch(root, rng, Vector3(0, tp - 0.12, 0), 0.55, 900, 0.22, false, true)
+	moss_patch(root, rng, Vector3(-0.3, 0.0, 0.35), 0.45, 400, 0.12, true, true)
+	_crypto(root, rng)
 
 
 # ------------------------------------------------------------------ cum da den nho
@@ -526,8 +559,8 @@ func _den_da(root: Node3D, rng: RandomNumberGenerator) -> void:
 # ------------------------------------------------------------------ tuong rong
 
 func _rong_than(root: Node3D, rng: RandomNumberGenerator) -> void:
-	var skin := decor_mat("rong_da", {"albedo": Color(0.32, 0.36, 0.45), "albedo2": Color(0.1, 0.12, 0.17), "noise_scale": 3.0, "metallic_v": 0.55, "roughness_v": 0.38, "scales": 1.0, "scale_rep": Vector2(9.0, 12.0), "emission_color": Color(0.15, 0.35, 1.0), "night_emission": 0.25})
-	var spike := decor_mat("rong_gai", {"albedo": Color(0.55, 0.62, 0.75), "albedo2": Color(0.25, 0.3, 0.4), "metallic_v": 0.6, "roughness_v": 0.35, "emission_color": Color(0.25, 0.5, 1.0), "emission_energy": 0.05, "night_emission": 0.8})
+	var skin := decor_mat("rong_da", {"albedo": Color(0.7, 0.72, 0.76), "albedo2": Color(0.2, 0.21, 0.24), "noise_scale": 3.0, "metallic_v": 0.2, "roughness_v": 0.38, "scales": 1.0, "scale_rep": Vector2(9.0, 12.0), "emission_color": Color(0.15, 0.35, 1.0), "night_emission": 0.25})
+	var spike := decor_mat("rong_gai", {"albedo": Color(0.75, 0.78, 0.85), "albedo2": Color(0.35, 0.38, 0.45), "metallic_v": 0.6, "roughness_v": 0.35, "emission_color": Color(0.25, 0.5, 1.0), "emission_energy": 0.05, "night_emission": 0.8})
 	var bone := decor_mat("rong_sung", {"albedo": Color(0.82, 0.78, 0.7), "albedo2": Color(0.55, 0.5, 0.42), "noise_scale": 12.0, "roughness_v": 0.5})
 	var eye := decor_mat("rong_mat", {"albedo": Color(0.6, 0.85, 1.0), "albedo2": Color(0.5, 0.8, 1.0), "emission_color": Color(0.3, 0.7, 1.0), "emission_energy": 3.5, "night_emission": 3.0})
 	var mouth := decor_mat("rong_mieng", {"albedo": Color(0.45, 0.06, 0.06), "albedo2": Color(0.25, 0.03, 0.03), "emission_color": Color(1.0, 0.2, 0.1), "emission_energy": 0.2, "night_emission": 1.0})
@@ -546,14 +579,15 @@ func _rong_than(root: Node3D, rng: RandomNumberGenerator) -> void:
 		var th := 0.25 + f * TAU * 1.5
 		var rc := lerpf(1.05, 0.72, f)
 		ctrl.append(Vector3(rc * cos(th), gy + lerpf(0.22, 3.1, f), rc * sin(th) - 0.1))
-	ctrl.append(Vector3(-0.35, gy + 3.55, 0.0))
-	ctrl.append(Vector3(-0.2, gy + 3.95, 0.4))
+	ctrl.append(Vector3(-0.45, gy + 3.6, 0.05))
+	ctrl.append(Vector3(-0.3, gy + 4.15, 0.45))
+	ctrl.append(Vector3(-0.15, gy + 4.4, 0.75))
 	var pts := spline(ctrl, 6)
 	var n := pts.size()
 	var radii := PackedFloat32Array()
 	for i in n:
 		var u := float(i) / float(n - 1)
-		var r := lerpf(0.015, 0.23, smoothstep(0.0, 0.3, u))
+		var r := lerpf(0.015, 0.27, smoothstep(0.0, 0.3, u))
 		r *= lerpf(1.0, 0.72, smoothstep(0.82, 1.0, u))
 		radii.append(r)
 	var body := part(root, tube_mesh(pts, radii, 18), skin, Vector3.ZERO)
@@ -588,11 +622,11 @@ func _rong_than(root: Node3D, rng: RandomNumberGenerator) -> void:
 				limb(root, wr, wr + cd * 0.12, 0.022, 0.002, bone, 6)
 	# dau rong
 	var hp := pts[n - 1]
-	var hd := Vector3(-0.55, -0.12, 0.82).normalized()
+	var hd := Vector3(-0.6, 0.0, 0.8).normalized()
 	var head := Node3D.new()
 	root.add_child(head)
 	head.transform = Transform3D(Basis.looking_at(-hd, Vector3.UP), hp)
-	head.scale = Vector3.ONE * 1.75
+	head.scale = Vector3.ONE * 2.0
 	var sph := SphereMesh.new()
 	sph.radius = 0.5
 	sph.height = 1.0
@@ -714,7 +748,7 @@ func _tau_dam(root: Node3D, rng: RandomNumberGenerator) -> void:
 	for k in 3:
 		part(ship, wnd, lamp, Vector3(-L * 0.5 + 0.06, cab_y + 0.02, (float(k) - 1.0) * 0.22))
 	# cot buom (mot cot gay)
-	var masts := [[0.15, 2.4, 0.0], [1.0, 1.2, 0.35], [-0.85, 1.75, -0.1]]
+	var masts := [[0.15, 2.6, 0.0], [1.0, 2.0, 0.05], [-0.85, 1.9, -0.06]]
 	for ms in masts:
 		var mx: float = ms[0]
 		var mh: float = ms[1]
@@ -724,7 +758,7 @@ func _tau_dam(root: Node3D, rng: RandomNumberGenerator) -> void:
 		var m1 := m0 + Vector3(lean * 0.4, mh, lean * 0.3)
 		limb(ship, m0, m1, 0.055, 0.035, dark, 10)
 		if mh > 1.5:
-			for fy in [0.55, 0.85]:
+			for fy in [0.3, 0.55, 0.85]:
 				var yc: Vector3 = m0.lerp(m1, fy)
 				var half: float = 0.7 * (1.15 - fy)
 				limb(ship, yc + Vector3(0, 0, -half), yc + Vector3(0, 0, half), 0.025, 0.025, dark, 6)
@@ -735,34 +769,37 @@ func _tau_dam(root: Node3D, rng: RandomNumberGenerator) -> void:
 					limb(ship, m1, Vector3(mx + dx, deck_y[ia], sz * half_w[ia]), 0.006, 0.006, rope, 4)
 	# gay mui tau
 	limb(ship, Vector3(L * 0.5 - 0.05, deck_y[NS] - 0.02, 0), Vector3(L * 0.5 + 0.75, deck_y[NS] + 0.38, 0), 0.04, 0.02, dark, 8)
-	# buom rach tren cot chinh
+	# buom rach tren ca ba cot
 	var sail_mat := StandardMaterial3D.new()
-	sail_mat.albedo_color = Color(0.62, 0.57, 0.46)
+	sail_mat.albedo_color = Color(0.66, 0.6, 0.48)
 	sail_mat.roughness = 0.95
 	sail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var smb := MeshBuilder.new()
-	var m_top := Vector3(0.15, deck_y[11] - 0.1 + 2.4 * 0.85, 0)
-	var m_bot := Vector3(0.15, deck_y[11] - 0.1 + 2.4 * 0.55, 0)
-	var GW := 8
-	var GH := 6
-	for gx in GW:
-		for gyy in GH:
-			if gyy < 3 and rng.randf() < 0.3:
-				continue
-			var cells: Array[int] = []
-			for c in [[0, 0], [1, 0], [1, 1], [0, 1]]:
-				var fx := float(gx + int(c[0])) / GW
-				var fy := float(gyy + int(c[1])) / GH
-				var half := lerpf(0.7 * 0.6, 0.7 * 0.3, fy) * 0.95
-				var pz := lerpf(-half, half, fx)
-				var py := lerpf(m_bot.y + 0.05, m_top.y - 0.03, fy)
-				var bul := sin(fx * PI) * 0.12 * (1.0 - fy * 0.5)
-				cells.append(smb.add_vertex(Vector3(0.15 + bul, py, pz), Vector3.RIGHT, Vector2(fx, fy)))
-			smb.add_quad(cells[0], cells[1], cells[2], cells[3])
-	var sail := MeshInstance3D.new()
-	sail.mesh = smb.commit()
-	sail.material_override = sail_mat
-	ship.add_child(sail)
+	for ms in masts:
+		var mx: float = ms[0]
+		var mh: float = ms[1]
+		var i0 := clampi(int((mx / L + 0.5) * NS), 0, NS)
+		var base_y: float = deck_y[i0] - 0.1
+		_sail(ship, rng, mx + float(ms[2]) * 0.4 * 0.7, base_y + mh * 0.55, base_y + mh * 0.85, 0.7 * 0.6, 0.7 * 0.3, sail_mat)
+		_sail(ship, rng, mx + float(ms[2]) * 0.4 * 0.4, base_y + mh * 0.3, base_y + mh * 0.53, 0.7 * 0.75, 0.7 * 0.55, sail_mat)
+	# lan can hai ben man tau
+	for side in [-1.0, 1.0]:
+		var rp := PackedVector3Array()
+		var rr := PackedFloat32Array()
+		for i in range(1, NS):
+			var x := lerpf(-L * 0.5, L * 0.5, float(i) / NS)
+			var top_p := Vector3(x, deck_y[i] + 0.12, side * half_w[i] * 0.97)
+			rp.append(top_p)
+			rr.append(0.014)
+			if i % 2 == 0:
+				limb(ship, Vector3(x, deck_y[i] - 0.03, side * half_w[i] * 0.97), top_p, 0.012, 0.012, dark, 5)
+		part(ship, tube_mesh(rp, rr, 6), dark, Vector3.ZERO)
+	# tang hai lau duoi
+	var cab2 := BoxMesh.new()
+	cab2.size = Vector3(0.5, 0.3, 0.7)
+	part(ship, cab2, wood, Vector3(-L * 0.5 + 0.35, cab_y + 0.4, 0))
+	var cab2_top := BoxMesh.new()
+	cab2_top.size = Vector3(0.6, 0.04, 0.8)
+	part(ship, cab2_top, dark, Vector3(-L * 0.5 + 0.35, cab_y + 0.57, 0))
 	# reu va bot khi
 	for k in 4:
 		var i2 := rng.randi_range(3, NS - 3)
@@ -771,3 +808,26 @@ func _tau_dam(root: Node3D, rng: RandomNumberGenerator) -> void:
 	glow_light(ship, Vector3(-L * 0.5 - 0.1, cab_y + 0.1, 0), Color(1.0, 0.7, 0.35), 0.6, 2.2)
 	bubble_emitter(root, Vector3(0.4, _gh(0.4, 0) + 0.7, 0.0), 8, 0.12, 0.06)
 	moss_patch(root, rng, Vector3(0.0, 0.0, 0.0), 1.3, 500, 0.12, true)
+
+
+## Mot tam buom rach (luoi o vuong bo bot vai o) treo giua hai thanh ngang.
+func _sail(ship: Node3D, rng: RandomNumberGenerator, x: float, y0: float, y1: float, half0: float, half1: float, mat: Material) -> void:
+	var smb := MeshBuilder.new()
+	var GW := 8
+	var GH := 5
+	for gx in GW:
+		for gyy in GH:
+			if gyy < 2 and rng.randf() < 0.3:
+				continue
+			var cells: Array[int] = []
+			for c in [[0, 0], [1, 0], [1, 1], [0, 1]]:
+				var fx := float(gx + int(c[0])) / GW
+				var fy := float(gyy + int(c[1])) / GH
+				var half := lerpf(half0, half1, fy) * 0.95
+				var bul := sin(fx * PI) * 0.12 * (1.0 - fy * 0.5)
+				cells.append(smb.add_vertex(Vector3(x + bul, lerpf(y0 + 0.04, y1 - 0.03, fy), lerpf(-half, half, fx)), Vector3.RIGHT, Vector2(fx, fy)))
+			smb.add_quad(cells[0], cells[1], cells[2], cells[3])
+	var sail := MeshInstance3D.new()
+	sail.mesh = smb.commit()
+	sail.material_override = mat
+	ship.add_child(sail)

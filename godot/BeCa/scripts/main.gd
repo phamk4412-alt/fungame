@@ -19,8 +19,8 @@ const BG_SHADER = preload("res://shaders/background.gdshader")
 
 const SAVE_PATH := "user://be_ca.json"
 ## Ban luu cu hon (be mau kieu hoat hinh) se duoc thay bang be thuy sinh mau moi.
-const SAVE_VERSION := 4
-const TANK_W := 12.0
+const SAVE_VERSION := 6
+const TANK_W := 20.0
 const TANK_D := 6.0
 const TANK_H := 7.0
 const WATER_Y := 6.4
@@ -66,10 +66,10 @@ var school_timer := 0.0
 var cam_target := Vector3(0, 3.3, 0)
 var yaw := 0.0
 var pitch := 0.12
-var dist := 13.5
+var dist := 18.0
 var cur_yaw := 0.0
 var cur_pitch := 0.12
-var cur_dist := 13.5
+var cur_dist := 18.0
 var cur_fov := 50.0
 var dragging := false
 var auto_drift := false
@@ -184,7 +184,7 @@ func _build_environment() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 35.0
+	sun.directional_shadow_max_distance = 45.0
 	sun.light_angular_distance = 1.5
 	sun.shadow_blur = 1.5
 	add_child(sun)
@@ -228,7 +228,7 @@ func _build_tank() -> void:
 	var hw := TANK_W * 0.5 - 0.02
 	var hd := TANK_D * 0.5 - 0.02
 	# ---- mat cat ----
-	var nx := 96
+	var nx := 150
 	var nz := 48
 	var mb := MeshBuilder.new()
 	var ids := []
@@ -293,7 +293,7 @@ func _build_tank() -> void:
 	# ---- mat nuoc ----
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(TANK_W - 0.04, TANK_D - 0.04)
-	pm.subdivide_width = 60
+	pm.subdivide_width = 100
 	pm.subdivide_depth = 30
 	water_mat = _mat({}, WATER_SHADER)
 	var water := MeshInstance3D.new()
@@ -375,7 +375,7 @@ func _build_led_cabinet(W: float, D: float) -> void:
 	var marble := ShaderMaterial.new()
 	marble.shader = preload("res://shaders/decor.gdshader")
 	for kv in [["albedo", Color(0.06, 0.06, 0.08)], ["albedo2", Color(0.015, 0.015, 0.025)], ["noise_scale", 0.7],
-			["veins", 0.75], ["vein_color", Color(0.42, 0.42, 0.55)], ["roughness_v", 0.12], ["caustic_strength", 0.0]]:
+			["veins", 0.3], ["vein_color", Color(0.28, 0.28, 0.36)], ["roughness_v", 0.12], ["caustic_strength", 0.0]]:
 		marble.set_shader_parameter(kv[0], kv[1])
 	var cw := W + 0.6
 	var cd := D + 0.6
@@ -445,12 +445,45 @@ func _build_led_cabinet(W: float, D: float) -> void:
 	glow.omni_range = 6.0
 	glow.position = Vector3(0, -2.0, front_z + 1.5)
 	cab_led.add_child(glow)
+	# ke tren be: den LED duoi ke, chau cay va day leo rủ xuong
+	var shelf_mat := StandardMaterial3D.new()
+	shelf_mat.albedo_color = Color(0.05, 0.05, 0.06)
+	shelf_mat.roughness = 0.35
+	var shelf_y := TANK_H + 1.9
+	_box(Vector3(cw, 0.12, 1.3), Vector3(0, shelf_y, -0.4), shelf_mat, cab_led)
+	_box(Vector3(cw - 0.2, 0.02, 0.05), Vector3(0, shelf_y - 0.07, 0.2), neon, cab_led)
+	var pot_mat := StandardMaterial3D.new()
+	pot_mat.albedo_color = Color(0.12, 0.12, 0.13)
+	pot_mat.roughness = 0.5
+	var seed_i := 900
+	for px in [-8.2, -2.6, 3.4, 8.6]:
+		var pot := CylinderMesh.new()
+		pot.top_radius = 0.32
+		pot.bottom_radius = 0.24
+		pot.height = 0.5
+		var pmi := MeshInstance3D.new()
+		pmi.mesh = pot
+		pmi.material_override = pot_mat
+		pmi.position = Vector3(px, shelf_y + 0.31, -0.4)
+		cab_led.add_child(pmi)
+		var plant := decor_builder.build("crypto", seed_i)
+		plant.position = Vector3(px, shelf_y + 0.5, -0.4)
+		plant.scale = Vector3.ONE * 1.5
+		cab_led.add_child(plant)
+		seed_i += 1
+	for vx in [-9.6, -5.4, -0.6, 6.0, 9.7]:
+		var vine := decor_builder.build("rong", seed_i)
+		vine.position = Vector3(vx, shelf_y - 0.02, 0.15)
+		vine.rotation = Vector3(PI, rng.randf() * TAU, 0)
+		vine.scale = Vector3(0.45, 0.32, 0.45)
+		cab_led.add_child(vine)
+		seed_i += 1
 	cab_led.visible = false
 
 
 func _build_effects() -> void:
 	# tia sang chieu xuyen nuoc
-	for i in 8:
+	for i in 13:
 		var q := QuadMesh.new()
 		q.size = Vector2(rng.randf_range(0.8, 1.6), 7.5)
 		var m := ShaderMaterial.new()
@@ -461,7 +494,7 @@ func _build_effects() -> void:
 		mi.mesh = q
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(-5.0 + i * 1.45 + rng.randf_range(-0.3, 0.3), WATER_Y - 3.5, rng.randf_range(-2.0, 1.0))
+		mi.position = Vector3(-8.7 + i * 1.45 + rng.randf_range(-0.3, 0.3), WATER_Y - 3.5, rng.randf_range(-2.0, 1.0))
 		mi.rotation = Vector3(0, rng.randf_range(-0.25, 0.25), rng.randf_range(0.15, 0.3))
 		add_child(mi)
 	# hat li ti lo lung trong nuoc
@@ -500,11 +533,11 @@ func _build_effects() -> void:
 	pm.scale_max = 1.8
 	p.process_material = pm
 	p.draw_pass_1 = dq
-	p.amount = 350
+	p.amount = 550
 	p.lifetime = 14.0
 	p.preprocess = 14.0
 	p.position = Vector3(0, (WATER_Y + 0.6) * 0.5, 0)
-	p.visibility_aabb = AABB(Vector3(-7, -4, -4), Vector3(14, 8, 8))
+	p.visibility_aabb = AABB(Vector3(-11, -4, -4), Vector3(22, 8, 8))
 	add_child(p)
 	# vong danh dau cho dat vat
 	var tm := TorusMesh.new()
@@ -874,7 +907,7 @@ func _process(delta: float) -> void:
 					_load_or_default()
 		# thinh thoang tu rac thuc an cho ca boi nhon nhip
 		if rng.randf() < delta / 90.0:
-			drop_food(rng.randf_range(-4.5, 4.5), rng.randf_range(-1.5, 1.5))
+			drop_food(rng.randf_range(-TANK_W * 0.4, TANK_W * 0.4), rng.randf_range(-1.5, 1.5))
 	_update_marker()
 
 
@@ -887,9 +920,9 @@ func _update_camera(delta: float) -> void:
 		drift_t += delta
 	if preview_mode:
 		ty = 0.07 * sin(drift_t * 0.05)
-		tp = 0.05 + 0.025 * sin(drift_t * 0.031)
-		td = 6.4 + 0.25 * sin(drift_t * 0.043)
-		tf = 55.0
+		tp = 0.01 + 0.015 * sin(drift_t * 0.031)
+		td = 15.6 + 0.3 * sin(drift_t * 0.043)
+		tf = 50.0
 	elif auto_drift:
 		ty = yaw + 0.35 * sin(drift_t * 0.06)
 		tp = pitch + 0.06 * sin(drift_t * 0.04)
@@ -987,9 +1020,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			dragging = event.pressed
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed and not preview_mode:
-			dist = clampf(dist * 0.9, 5.0, 24.0)
+			dist = clampf(dist * 0.9, 5.0, 32.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed and not preview_mode:
-			dist = clampf(dist * 1.1, 5.0, 24.0)
+			dist = clampf(dist * 1.1, 5.0, 32.0)
 		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			_click(event.position, event.shift_pressed)
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -998,7 +1031,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if preview_mode and not wallpaper_mode:
 					set_preview(false)
 			KEY_F:
-				drop_food(rng.randf_range(-4.5, 4.5), rng.randf_range(-1.5, 1.5))
+				drop_food(rng.randf_range(-TANK_W * 0.4, TANK_W * 0.4), rng.randf_range(-1.5, 1.5))
 			KEY_P:
 				if not wallpaper_mode:
 					set_preview(not preview_mode)
@@ -1278,7 +1311,7 @@ func _show_category(cat: String) -> void:
 			bd.button_pressed = auto_drift
 		"an":
 			hint_label.text = "Bấm vào bể để rắc thức ăn, cá sẽ bơi tới đớp (phím F: rắc ngẫu nhiên)"
-			_card("Rắc thức ăn", "Ở chỗ ngẫu nhiên", Color(1.0, 0.7, 0.3), false, func(): drop_food(rng.randf_range(-4.5, 4.5), rng.randf_range(-1.5, 1.5)))
+			_card("Rắc thức ăn", "Ở chỗ ngẫu nhiên", Color(1.0, 0.7, 0.3), false, func(): drop_food(rng.randf_range(-TANK_W * 0.4, TANK_W * 0.4), rng.randf_range(-1.5, 1.5)))
 		"xoa":
 			hint_label.text = "Bấm vào con cá hoặc món đồ trong bể để dọn đi"
 			_card("Vớt con cá mới nhất", "", Color(1.0, 0.5, 0.4), false, _on_clear_card.bind("last"))
