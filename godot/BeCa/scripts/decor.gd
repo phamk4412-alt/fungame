@@ -5,12 +5,16 @@ extends RefCounted
 const MeshBuilder = preload("res://scripts/mesh_builder.gd")
 const DECOR_SHADER = preload("res://shaders/decor.gdshader")
 const PLANT_SHADER = preload("res://shaders/plant.gdshader")
+const FOLIAGE_SHADER = preload("res://shaders/foliage.gdshader")
 
 ## Cac material da tao (de doi khung canh thi cap nhat mau caustic/dem).
 var mats := {}
 var water_top := 6.4
 var _bubble_mat: StandardMaterial3D
 var _bubble_mesh: QuadMesh
+## Ham do cao mat nen theo toa do cuc bo cua vat (lx, lz) -> do cao cuc bo.
+var ground: Callable
+var _leaf_cache := {}
 
 
 # ------------------------------------------------------------------ material
@@ -35,6 +39,21 @@ func plant_mat(key: String, params: Dictionary) -> ShaderMaterial:
 		m.set_shader_parameter(k, params[k])
 	mats[key] = m
 	return m
+
+
+func foliage_mat(key: String, params: Dictionary) -> ShaderMaterial:
+	if mats.has(key):
+		return mats[key]
+	var m := ShaderMaterial.new()
+	m.shader = FOLIAGE_SHADER
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	mats[key] = m
+	return m
+
+
+func seiryu_mat() -> ShaderMaterial:
+	return decor_mat("seiryu", {"albedo": Color(0.3, 0.31, 0.32), "albedo2": Color(0.12, 0.13, 0.14), "noise_scale": 1.8, "veins": 0.28, "vein_color": Color(0.55, 0.56, 0.55), "moss": 0.2, "roughness_v": 0.8})
 
 
 func stone_mat() -> ShaderMaterial:
@@ -80,29 +99,40 @@ func limb(parent: Node3D, a: Vector3, b: Vector3, r0: float, r1: float, mat: Mat
 
 
 ## Hon da: hinh cau bi bop meo bang nhieu.
-func rock_mesh(rng: RandomNumberGenerator, radius: float, squash: float) -> ArrayMesh:
+func rock_mesh(rng: RandomNumberGenerator, radius: float, squash: float, taper: float = 0.0) -> ArrayMesh:
 	var sm := SphereMesh.new()
 	sm.radius = radius
 	sm.height = radius * 2.0
-	sm.radial_segments = 20
-	sm.rings = 12
+	sm.radial_segments = 32
+	sm.rings = 20
 	var arr := sm.get_mesh_arrays()
 	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
 	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi()
-	noise.frequency = 1.4 / radius
-	noise.fractal_octaves = 3
+	noise.frequency = 1.2 / radius
+	noise.fractal_octaves = 4
+	var ridge := FastNoiseLite.new()
+	ridge.seed = rng.randi()
+	ridge.frequency = 2.2 / radius
+	ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	ridge.fractal_octaves = 3
 	var off := Vector3(rng.randf() * 50.0, rng.randf() * 50.0, rng.randf() * 50.0)
 	for i in v.size():
 		var p := v[i]
 		var d := p.normalized()
 		var n := noise.get_noise_3dv(p + off)
-		var r := radius * (1.0 + n * 0.45)
-		# mat phang bi cat o mot vai huong cho giong da that
+		var rd := ridge.get_noise_3dv(p + off)
+		var r := radius * (1.0 + n * 0.42 - rd * 0.12)
+		r += sin(p.y / radius * 9.0 + n * 3.0) * radius * 0.025
 		p = d * r
 		p.y *= squash
+		# thu nhon dau da (da Seiryu dung)
+		if taper > 0.0 and p.y > 0.0:
+			var tf := 1.0 - taper * clampf(p.y / (radius * squash), 0.0, 1.0)
+			p.x *= tf
+			p.z *= tf
 		if p.y < -radius * 0.25:
 			p.y = -radius * 0.25 + (p.y + radius * 0.25) * 0.2
 		v[i] = p
@@ -216,7 +246,8 @@ func glow_light(parent: Node3D, pos: Vector3, color: Color, energy: float, rng_r
 # ------------------------------------------------------------------ build
 
 ## Tao vat trang tri theo id. seed giu cho hinh dang giong nhau moi lan mo lai.
-func build(id: String, seed_v: int) -> Node3D:
+func build(id: String, seed_v: int, ground_fn: Callable = Callable()) -> Node3D:
+	ground = ground_fn
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v * 7919 + 17
 	var root := Node3D.new()
@@ -237,31 +268,30 @@ func build(id: String, seed_v: int) -> Node3D:
 		"tho_lan": _tho_lan(root, rng)
 		"sui_khi": _sui_khi(root, rng)
 		"nam": _nam(root, rng)
+		"tham": _tham(root, rng)
+		"rotala_do": _stems(root, rng, "rotala_do")
+		"rotala_xanh": _stems(root, rng, "rotala_xanh")
+		"ludwigia": _stems(root, rng, "ludwigia")
+		"ray": _ray(root, rng)
+		"crypto": _crypto(root, rng)
+		"reu": _reu(root, rng)
+		"seiryu": _seiryu(root, rng)
+		"lua_goc": _lua_goc(root, rng)
 		_: _da(root, rng)
 	return root
 
 
 func _rong(root: Node3D, rng: RandomNumberGenerator) -> void:
+	# Rong he (Vallisneria): dai la manh dai toi mat nuoc
 	var blades := []
-	var hmax := 4.6
-	for i in rng.randi_range(7, 10):
-		var o := Vector3(rng.randf_range(-0.35, 0.35), 0.0, rng.randf_range(-0.3, 0.3))
-		var b := Basis(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, rng.randf_range(-0.12, 0.12))
-		blades.append([o, b, rng.randf_range(2.6, hmax), rng.randf_range(0.22, 0.34), rng.randf_range(-0.4, 0.4), 0.18])
-	var mat := plant_mat("rong", {"base_color": Color(0.08, 0.18, 0.04), "tip_color": Color(0.55, 0.72, 0.18), "sway_amp": 0.5, "sway_speed": 0.7, "stiffness": 1.2})
-	part(root, blades_mesh(blades, hmax, 14), mat, Vector3.ZERO)
-
-
-func _co(root: Node3D, rng: RandomNumberGenerator) -> void:
-	var blades := []
-	for i in 90:
-		var a := rng.randf() * TAU
-		var r := sqrt(rng.randf()) * 0.95
-		var o := Vector3(cos(a) * r, 0.0, sin(a) * r)
-		var b := Basis(Vector3.UP, rng.randf() * TAU).rotated(Vector3(cos(a), 0, sin(a)).cross(Vector3.UP), rng.randf_range(-0.35, 0.35))
-		blades.append([o, b, rng.randf_range(0.2, 0.6) * (1.0 - r * 0.4), rng.randf_range(0.025, 0.045), rng.randf_range(-0.15, 0.15), 0.0])
-	var mat := plant_mat("co", {"base_color": Color(0.04, 0.22, 0.05), "tip_color": Color(0.5, 0.95, 0.3), "sway_amp": 0.07, "sway_speed": 1.6, "stiffness": 1.5, "veins": 0.0})
-	part(root, blades_mesh(blades, 0.6, 4), mat, Vector3.ZERO)
+	var hmax := 5.0
+	for i in rng.randi_range(26, 34):
+		var o := Vector3(rng.randf_range(-0.45, 0.45), 0.0, rng.randf_range(-0.3, 0.3))
+		o.y = _gh(o.x, o.z)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, rng.randf_range(-0.1, 0.1))
+		blades.append([o, b, rng.randf_range(2.4, hmax), rng.randf_range(0.05, 0.09), rng.randf_range(-0.5, 0.5), 0.03])
+	var mat := plant_mat("rong_he", {"base_color": Color(0.1, 0.26, 0.05), "tip_color": Color(0.42, 0.68, 0.2), "sway_amp": 0.5, "sway_speed": 0.55, "stiffness": 1.3, "veins": 0.6})
+	part(root, blades_mesh(blades, hmax, 16), mat, Vector3.ZERO)
 
 
 func _cay_do(root: Node3D, rng: RandomNumberGenerator) -> void:
@@ -386,7 +416,7 @@ func _da_lon(root: Node3D, rng: RandomNumberGenerator) -> void:
 	part(root, blades_mesh(blades, 0.6, 4), mat, Vector3.ZERO)
 
 
-func _lua(root: Node3D, rng: RandomNumberGenerator) -> void:
+func _lua_goc(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var wood := decor_mat("go_lua", {"albedo": Color(0.45, 0.32, 0.2), "albedo2": Color(0.2, 0.13, 0.08), "noise_scale": 4.0, "stripes": 1.0, "moss": 0.45, "roughness_v": 0.8})
 	var a := Vector3(-1.2, 0.05, 0.2)
 	var b := Vector3(0.9, 0.45, -0.1)
@@ -596,3 +626,287 @@ func _nam(root: Node3D, rng: RandomNumberGenerator) -> void:
 		s.rings = 6
 		part(root, s, cap, p + lean * h, Vector3.ZERO, Vector3(1.0, 0.8, 1.0))
 	glow_light(root, Vector3(0, 0.6, 0), col, 1.2, 3.0)
+
+
+# ------------------------------------------------------------------ cay thuy sinh that (MultiMesh)
+
+func _gh(lx: float, lz: float) -> float:
+	if ground.is_valid():
+		return float(ground.call(lx, lz))
+	return 0.0
+
+
+static func _dir(yaw: float, tilt: float) -> Vector3:
+	return Vector3(sin(tilt) * cos(yaw), cos(tilt), sin(tilt) * sin(yaw))
+
+
+## Dat mot chiec la: goc tai p, huong dir, mat la ngua len tren.
+static func leaf_xf(p: Vector3, dir: Vector3, size: float, roll: float) -> Transform3D:
+	var y := dir.normalized()
+	var z := Vector3.UP - y * y.dot(Vector3.UP)
+	if z.length() < 0.05:
+		z = Vector3(cos(roll * 7.0), 0.0, sin(roll * 7.0))
+	z = z.normalized().rotated(y, roll)
+	var x := y.cross(z).normalized()
+	z = x.cross(y).normalized()
+	return Transform3D(Basis(x * size, y * size, z * size), p)
+
+
+## Hinh dang la (dai 1 don vi theo +Y, mat la huong +Z).
+func leaf_mesh(kind: String) -> ArrayMesh:
+	if _leaf_cache.has(kind):
+		return _leaf_cache[kind]
+	var m: ArrayMesh
+	match kind:
+		"tron": m = _make_leaf(0.85, 5, 0.15, 0.22, 0.12)
+		"thon": m = _make_leaf(0.26, 5, 0.25, 0.12, 0.0)
+		"soi": m = _make_leaf(0.035, 5, 0.3, 0.0, 0.0)
+		"rong": m = _make_leaf(0.5, 6, 0.2, 0.15, 0.06)
+		"ray": m = _make_leaf(0.5, 7, 0.1, 0.12, 0.3)
+		"crypto": m = _make_leaf(0.3, 7, 0.4, 0.1, 0.15)
+		"reu": m = _make_leaf(0.2, 2, 0.25, 0.0, 0.0)
+		_: m = _make_leaf(0.3, 4, 0.2, 0.1, 0.0)
+	_leaf_cache[kind] = m
+	return m
+
+
+func _make_leaf(width: float, segs: int, curl: float, cup: float, stalk: float) -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var prev: Array = []
+	for s in segs + 1:
+		var f := float(s) / segs
+		var lf := 0.0
+		if stalk < 0.999:
+			lf = clampf((f - stalk) / (1.0 - stalk), 0.0, 1.0)
+		var w := width * 0.06
+		if f > stalk:
+			w = maxf(width * pow(sin(PI * lf), 0.7), width * 0.03)
+		var c := Vector3(0.0, f, curl * f * f)
+		var n := Vector3(0.0, -2.0 * curl * f, 1.0).normalized()
+		var il := mb.add_vertex(c + Vector3(-w * 0.5, 0.0, cup * w), n, Vector2(0.0, f))
+		var ic := mb.add_vertex(c, n, Vector2(0.5, f))
+		var ir := mb.add_vertex(c + Vector3(w * 0.5, 0.0, cup * w), n, Vector2(1.0, f))
+		if not prev.is_empty():
+			mb.add_quad(prev[0], prev[1], ic, il)
+			mb.add_quad(prev[1], prev[2], ir, ic)
+		prev = [il, ic, ir]
+	return mb.commit()
+
+
+func leaf_mm(parent: Node3D, leaf: Mesh, xf: Array, cu: Array, mat: Material, shadow: bool) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = leaf
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		mm.set_instance_custom_data(i, cu[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## Tham Monte Carlo: hang nghin la tron nho phu kin nen.
+func _tham(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var xf: Array = []
+	var cu: Array = []
+	var R := 1.3
+	for i in 5200:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * R
+		var lx := cos(a) * r * 1.15
+		var lz := sin(a) * r * 0.85
+		var edge := 1.0 - pow(r / R, 3.0)
+		if rng.randf() > edge + 0.2:
+			continue
+		var y := _gh(lx, lz) + rng.randf() * 0.13 * edge + 0.005
+		var dir := _dir(rng.randf() * TAU, rng.randf_range(0.45, 1.25))
+		xf.append(leaf_xf(Vector3(lx, y, lz), dir, rng.randf_range(0.07, 0.11), rng.randf_range(-0.5, 0.5)))
+		cu.append(Color(clampf(y * 2.0, 0.0, 0.3), rng.randf(), rng.randf(), 0.05))
+	var mat := foliage_mat("tham", {"base_color": Color(0.1, 0.32, 0.06), "tip_color": Color(0.38, 0.75, 0.18), "sway_amp": 0.03, "translucency": 0.7, "gloss": 0.5, "midrib": 0.15, "color_var": 0.35})
+	leaf_mm(root, leaf_mesh("tron"), xf, cu, mat, false)
+	bubble_emitter(root, Vector3(0, 0.1, 0), 4, R * 0.7, 0.03)
+
+
+## Co ngưu mao chien: soi co manh moc thanh bui.
+func _co(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var xf: Array = []
+	var cu: Array = []
+	for i in 1500:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * 0.95
+		var lx := cos(a) * r
+		var lz := sin(a) * r * 0.8
+		var blade_len := rng.randf_range(0.18, 0.5) * (1.0 - r * 0.35)
+		var dir := _dir(a + rng.randf_range(-0.6, 0.6), rng.randf_range(0.0, 0.4) + r * 0.2)
+		xf.append(leaf_xf(Vector3(lx, _gh(lx, lz), lz), dir, blade_len, rng.randf_range(-1.0, 1.0)))
+		cu.append(Color(0.0, rng.randf(), rng.randf(), blade_len / 0.5))
+	var mat := foliage_mat("co_ngu", {"base_color": Color(0.05, 0.22, 0.04), "tip_color": Color(0.45, 0.85, 0.25), "sway_amp": 0.06, "sway_speed": 1.0, "translucency": 0.8, "gloss": 0.4, "midrib": 0.0, "color_var": 0.3})
+	leaf_mm(root, leaf_mesh("soi"), xf, cu, mat, false)
+
+
+## Bui cay than dai (Rotala do, Rotala xanh, Ludwigia) moc kin hau canh.
+func _stems(root: Node3D, rng: RandomNumberGenerator, kind: String) -> void:
+	var xf: Array = []
+	var cu: Array = []
+	var H := rng.randf_range(3.2, 4.5)
+	var step := 0.065
+	var per := 4
+	var leaf_len := 0.23
+	var leaf := "thon"
+	var params := {}
+	match kind:
+		"rotala_do":
+			params = {"base_color": Color(0.12, 0.3, 0.06), "tip_color": Color(0.55, 0.72, 0.22), "red_color": Color(0.95, 0.35, 0.3), "red_amount": 0.9}
+		"rotala_xanh":
+			params = {"base_color": Color(0.05, 0.26, 0.05), "tip_color": Color(0.5, 0.9, 0.28), "red_amount": 0.0}
+		"ludwigia":
+			params = {"base_color": Color(0.2, 0.28, 0.08), "tip_color": Color(0.7, 0.35, 0.18), "red_color": Color(0.85, 0.15, 0.12), "red_amount": 0.7}
+			step = 0.1
+			per = 2
+			leaf_len = 0.32
+			leaf = "rong"
+	params["sway_amp"] = 0.2
+	params["sway_speed"] = 0.55
+	params["translucency"] = 0.7
+	params["gloss"] = 0.5
+	var n_stems := rng.randi_range(22, 30)
+	for si in n_stems:
+		var bx := rng.randf_range(-0.5, 0.5)
+		var bz := rng.randf_range(-0.35, 0.35)
+		var h := H * rng.randf_range(0.55, 1.0)
+		var lean := Vector3(bx * 0.7 + rng.randf_range(-0.25, 0.25), 0.0, bz * 0.7 + rng.randf_range(-0.25, 0.25))
+		var y0 := _gh(bx, bz)
+		var y := 0.04
+		var k := 0
+		var ph := rng.randf()
+		while y < h:
+			var f := y / h
+			var p := Vector3(bx + lean.x * f * f, y0 + y, bz + lean.z * f * f)
+			for j in per:
+				var yaw := float(k) * 0.9 + TAU * float(j) / float(per) + rng.randf_range(-0.2, 0.2)
+				var tilt := lerpf(1.15, 0.5, f) + rng.randf_range(-0.15, 0.15)
+				var sz := leaf_len * lerpf(1.0, 0.55, f) * rng.randf_range(0.85, 1.15)
+				xf.append(leaf_xf(p, _dir(yaw, tilt), sz, rng.randf_range(-0.3, 0.3)))
+				cu.append(Color(y / H, rng.randf(), ph, sz / H))
+			y += step * rng.randf_range(0.85, 1.15)
+			k += 1
+	var mat := foliage_mat(kind, params)
+	leaf_mm(root, leaf_mesh(leaf), xf, cu, mat, true)
+	bubble_emitter(root, Vector3(0, H * 0.75, 0), 4, 0.5, 0.025)
+
+
+## Ray (Anubias): la day bong, xanh tham tren than bo.
+func _ray(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var rh := decor_mat("than_ray", {"albedo": Color(0.25, 0.3, 0.12), "albedo2": Color(0.15, 0.18, 0.08), "noise_scale": 12.0, "roughness_v": 0.6})
+	var a := Vector3(-0.3, _gh(-0.3, 0.0) + 0.04, 0.0)
+	var b := Vector3(0.3, _gh(0.3, 0.05) + 0.05, 0.05)
+	limb(root, a, b, 0.035, 0.03, rh, 8)
+	var xf: Array = []
+	var cu: Array = []
+	for i in rng.randi_range(9, 13):
+		var p := a.lerp(b, rng.randf())
+		var dir := _dir(rng.randf() * TAU, rng.randf_range(0.35, 0.95))
+		var sz := rng.randf_range(0.32, 0.5)
+		xf.append(leaf_xf(p, dir, sz, rng.randf_range(-0.3, 0.3)))
+		cu.append(Color(0.0, rng.randf(), rng.randf(), 0.25))
+	var mat := foliage_mat("ray", {"base_color": Color(0.03, 0.13, 0.04), "tip_color": Color(0.1, 0.32, 0.09), "sway_amp": 0.04, "translucency": 0.25, "gloss": 0.78, "midrib": 0.7, "color_var": 0.2})
+	leaf_mm(root, leaf_mesh("ray"), xf, cu, mat, true)
+
+
+## Cryptocoryne: hoa thi la thon gon song mau dong.
+func _crypto(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var xf: Array = []
+	var cu: Array = []
+	var gy := _gh(0.0, 0.0)
+	for i in rng.randi_range(14, 20):
+		var dir := _dir(rng.randf() * TAU, rng.randf_range(0.25, 0.85))
+		var sz := rng.randf_range(0.35, 0.6)
+		xf.append(leaf_xf(Vector3(rng.randf_range(-0.05, 0.05), gy, rng.randf_range(-0.05, 0.05)), dir, sz, rng.randf_range(-0.3, 0.3)))
+		cu.append(Color(0.0, rng.randf(), rng.randf(), 0.6))
+	var mat := foliage_mat("crypto", {"base_color": Color(0.2, 0.15, 0.06), "tip_color": Color(0.32, 0.42, 0.12), "red_color": Color(0.5, 0.2, 0.12), "red_amount": 0.4, "sway_amp": 0.06, "translucency": 0.5, "gloss": 0.55, "midrib": 0.5})
+	leaf_mm(root, leaf_mesh("crypto"), xf, cu, mat, true)
+
+
+## Mot dum reu (dung cho Reu Java va phu len da, lua).
+func moss_patch(root: Node3D, rng: RandomNumberGenerator, center: Vector3, radius: float, count: int, height: float, on_ground: bool) -> void:
+	var xf: Array = []
+	var cu: Array = []
+	for i in count:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * radius
+		var lx := center.x + cos(a) * r
+		var lz := center.z + sin(a) * r
+		var dome := sqrt(maxf(1.0 - pow(r / radius, 2.0), 0.0)) * height
+		var base_y := center.y
+		if on_ground:
+			base_y = _gh(lx, lz)
+		var y := base_y + dome * rng.randf_range(0.6, 1.0)
+		var dir := _dir(rng.randf() * TAU, rng.randf_range(0.2, 1.4))
+		xf.append(leaf_xf(Vector3(lx, y, lz), dir, rng.randf_range(0.03, 0.055), rng.randf_range(-1.0, 1.0)))
+		cu.append(Color(0.05, rng.randf(), rng.randf(), 0.02))
+	var mat := foliage_mat("reu", {"base_color": Color(0.05, 0.17, 0.03), "tip_color": Color(0.28, 0.5, 0.1), "sway_amp": 0.02, "translucency": 0.6, "gloss": 0.25, "midrib": 0.0, "color_var": 0.4})
+	leaf_mm(root, leaf_mesh("reu"), xf, cu, mat, false)
+
+
+func _reu(root: Node3D, rng: RandomNumberGenerator) -> void:
+	moss_patch(root, rng, Vector3.ZERO, 0.5, 1800, 0.22, true)
+
+
+## Bo cuc da Seiryu (Iwagumi): mot tang chinh dung nghieng va cac vien phu.
+func _seiryu(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var m := seiryu_mat()
+	var stones := [
+		[Vector3(0.0, 0.0, 0.0), 0.85, 1.55, 0.45, 0.22],
+		[Vector3(-0.95, 0.0, 0.45), 0.55, 1.1, 0.35, -0.15],
+		[Vector3(0.85, 0.0, 0.35), 0.45, 0.95, 0.3, 0.18],
+		[Vector3(-0.35, 0.0, 0.9), 0.25, 0.7, 0.2, 0.0],
+		[Vector3(0.45, 0.0, 0.95), 0.18, 0.65, 0.1, 0.0],
+	]
+	for st in stones:
+		var p: Vector3 = st[0]
+		var r: float = st[1]
+		p.y = _gh(p.x, p.z) - r * 0.2
+		part(root, rock_mesh(rng, r, st[2], st[3]), m, p, Vector3(rng.randf_range(-0.08, 0.08), rng.randf() * TAU, st[4]))
+	moss_patch(root, rng, Vector3(-0.45, 0.0, 0.5), 0.35, 500, 0.08, true)
+
+
+func _branch_wood(root: Node3D, rng: RandomNumberGenerator, a: Vector3, dir: Vector3, seg: float, r: float, segs: int, depth: int, mat: Material, moss_pts: Array) -> void:
+	var p := a
+	var d := dir
+	var rr := r
+	for i in segs:
+		d = (d + Vector3(rng.randf_range(-0.45, 0.45), rng.randf_range(-0.1, 0.35), rng.randf_range(-0.45, 0.45))).normalized()
+		if d.y < -0.15:
+			d.y = -0.15
+			d = d.normalized()
+		var b := p + d * seg * rng.randf_range(0.8, 1.2)
+		limb(root, p, b, rr, rr * 0.86, mat, 7)
+		p = b
+		rr *= 0.86
+		if rr < 0.012:
+			break
+		if depth > 0 and rng.randf() < 0.35:
+			_branch_wood(root, rng, p, (d + Vector3(rng.randf_range(-0.8, 0.8), 0.2, rng.randf_range(-0.8, 0.8))).normalized(), seg * 0.8, rr * 0.8, segs - 2, depth - 1, mat, moss_pts)
+		if rng.randf() < 0.12:
+			moss_pts.append(p)
+
+
+## Lua re cay (spider wood): nhieu nhanh manh vuon len, co reu bam.
+func _lua(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var wood := decor_mat("lua_nhen", {"albedo": Color(0.58, 0.45, 0.32), "albedo2": Color(0.3, 0.22, 0.15), "noise_scale": 5.0, "stripes": 1.4, "moss": 0.15, "roughness_v": 0.75})
+	var base := Vector3(0.0, _gh(0.0, 0.0) + 0.05, 0.0)
+	var moss_pts: Array = []
+	for i in rng.randi_range(6, 8):
+		var d := _dir(rng.randf() * TAU, rng.randf_range(0.35, 1.0))
+		_branch_wood(root, rng, base, d, rng.randf_range(0.32, 0.42), rng.randf_range(0.07, 0.1), 9, 2, wood, moss_pts)
+	for i in 3:
+		var d2 := _dir(rng.randf() * TAU, rng.randf_range(1.3, 1.5))
+		_branch_wood(root, rng, base, d2, 0.3, 0.08, 4, 0, wood, moss_pts)
+	for mp in moss_pts:
+		moss_patch(root, rng, mp, rng.randf_range(0.1, 0.18), 120, 0.06, false)
+	moss_patch(root, rng, base, 0.35, 400, 0.12, true)

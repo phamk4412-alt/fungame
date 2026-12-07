@@ -14,6 +14,8 @@ uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_energy = 0.0;
 uniform float night_emission = 0.0; // phat sang them khi dem
 uniform float stripes = 0.0;        // van go / van gach
+uniform vec4 vein_color : source_color = vec4(0.9, 0.9, 0.88, 1.0);
+uniform float veins = 0.0;          // van trang cua da Seiryu
 uniform vec4 caustic_color : source_color = vec4(0.75, 0.95, 1.0, 1.0);
 uniform float caustic_strength = 1.0;
 uniform float night = 0.0;
@@ -36,6 +38,14 @@ void fragment() {
 	if (stripes > 0.0) {
 		float s = sin(lpos.y * 40.0 * stripes + n * 8.0) * 0.5 + 0.5;
 		col *= 0.8 + s * 0.3;
+	}
+	if (veins > 0.0) {
+		float vn = fbm3(wpos * noise_scale * 0.8 + vec3(0.0, wpos.y * 2.0, 0.0));
+		float v = smoothstep(0.035, 0.0, abs(vn - 0.5));
+		col = mix(col, vein_color.rgb, v * veins);
+		// ranh nut tren mat da
+		float cr = smoothstep(0.02, 0.0, abs(fbm3(wpos * noise_scale * 2.2) - 0.5));
+		col *= 1.0 - cr * 0.45 * veins;
 	}
 	float up = clamp(wnrm.y, 0.0, 1.0);
 	float m = moss * smoothstep(0.35, 0.8, up + (n - 0.5) * 0.8);

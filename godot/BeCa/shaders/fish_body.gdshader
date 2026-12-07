@@ -10,6 +10,9 @@ uniform float body_h = 0.5;
 uniform vec4 rear_color : source_color = vec4(1.0, 0.0, 0.0, 1.0);
 uniform float rear_amount = 0.0;
 uniform float rear_u = 0.45;
+uniform vec4 front_color : source_color = vec4(1.0, 0.0, 0.0, 1.0);
+uniform float front_amount = 0.0; // dau mau khac (ca Mui Do)
+uniform float front_u = 0.85;
 uniform vec4 stripe_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform vec4 stripe_edge : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float stripe_count = 0.0;
@@ -50,6 +53,7 @@ void fragment() {
 	// phan duoi doi mau (vd: ca neon do o bung sau)
 	float rear = rear_amount * smoothstep(rear_u + 0.05, rear_u - 0.05, uu) * smoothstep(0.2 * body_h, -0.05 * body_h, lp.y);
 	col = mix(col, rear_color.rgb, clamp(rear, 0.0, 1.0));
+	col = mix(col, front_color.rgb, front_amount * smoothstep(front_u - 0.04, front_u + 0.04, uu));
 	// dom (ca koi)
 	if (spots > 0.0) {
 		float n = fbm3(vec3(lp.x * spot_scale, lp.y * spot_scale * 1.3, seed) + vec3(0.0, 0.0, abs(lp.z) * 2.0));

@@ -18,6 +18,8 @@ const RAY_SHADER = preload("res://shaders/godray.gdshader")
 const BG_SHADER = preload("res://shaders/background.gdshader")
 
 const SAVE_PATH := "user://be_ca.json"
+## Ban luu cu hon (be mau kieu hoat hinh) se duoc thay bang be thuy sinh mau moi.
+const SAVE_VERSION := 2
 const TANK_W := 12.0
 const TANK_D := 6.0
 const TANK_H := 7.0
@@ -44,6 +46,7 @@ var led_mat: StandardMaterial3D
 var water_mat: ShaderMaterial
 var bg_mat: ShaderMaterial
 var cam: Camera3D
+var cam_attr: CameraAttributesPractical
 var fish_root: Node3D
 var decor_root: Node3D
 var food_root: Node3D
@@ -159,7 +162,7 @@ func _build_environment() -> void:
 	env.background_color = Color(0.008, 0.012, 0.025)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 0.95
 	env.glow_enabled = true
 	env.glow_intensity = 0.7
 	env.glow_bloom = 0.06
@@ -169,7 +172,8 @@ func _build_environment() -> void:
 	env.fog_density = 0.025
 	env.fog_aerial_perspective = 0.2
 	env.ssao_enabled = true
-	env.ssao_intensity = 1.6
+	env.ssao_intensity = 2.2
+	env.ssao_radius = 0.6
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.15
 	env.adjustment_contrast = 1.05
@@ -179,6 +183,7 @@ func _build_environment() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 35.0
 	sun.light_angular_distance = 1.5
+	sun.shadow_blur = 1.5
 	add_child(sun)
 
 
@@ -239,7 +244,7 @@ func _build_tank() -> void:
 			mb.add_quad(ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1])
 	var sand_mi := MeshInstance3D.new()
 	sand_mi.mesh = mb.commit()
-	sand_mi.material_override = _mat({}, SAND_SHADER)
+	sand_mi.material_override = _mat({"front_sand_z": 2.25}, SAND_SHADER)
 	add_child(sand_mi)
 	# vach cat nhin qua kinh (truoc, trai, phai)
 	var sk := MeshBuilder.new()
@@ -266,7 +271,7 @@ func _build_tank() -> void:
 			prev_t = it
 	var skirt := MeshInstance3D.new()
 	skirt.mesh = sk.commit()
-	skirt.material_override = _mat({"side_dark": 1.0}, SAND_SHADER)
+	skirt.material_override = _mat({"side_dark": 1.0, "front_sand_z": 2.25}, SAND_SHADER)
 	add_child(skirt)
 
 	# ---- nen sau be ----
@@ -296,51 +301,61 @@ func _build_tank() -> void:
 	# ---- kinh ----
 	var glass := StandardMaterial3D.new()
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color = Color(0.75, 0.95, 1.0, 0.05)
+	glass.albedo_color = Color(0.85, 0.97, 1.0, 0.025)
 	glass.roughness = 0.02
 	glass.metallic_specular = 1.0
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass.rim_enabled = true
-	glass.rim = 0.3
 	var gl_front := _box(Vector3(TANK_W, TANK_H, 0.03), Vector3(0, TANK_H * 0.5, TANK_D * 0.5 + 0.02), glass)
 	gl_front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for sx in [-1.0, 1.0]:
 		var g := _box(Vector3(0.03, TANK_H, TANK_D), Vector3(sx * (TANK_W * 0.5 + 0.02), TANK_H * 0.5, 0), glass)
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	# ---- khung, nap, den, tu ----
-	var frame := StandardMaterial3D.new()
-	frame.albedo_color = Color(0.03, 0.03, 0.035)
-	frame.metallic = 0.6
-	frame.roughness = 0.3
-	var t := 0.1
-	var W := TANK_W + 0.1
-	var D := TANK_D + 0.1
+	# ---- be kinh tran khong vien (kieu be thuy sinh), canh kinh xanh nhat ----
+	var edge := StandardMaterial3D.new()
+	edge.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	edge.albedo_color = Color(0.5, 0.8, 0.72, 0.22)
+	edge.roughness = 0.05
+	edge.metallic_specular = 1.0
+	var t := 0.05
+	var W := TANK_W + 0.06
+	var D := TANK_D + 0.06
 	for yy in [0.0, TANK_H]:
-		_box(Vector3(W + t, t, t), Vector3(0, yy, D * 0.5), frame)
-		_box(Vector3(W + t, t, t), Vector3(0, yy, -D * 0.5), frame)
-		_box(Vector3(t, t, D + t), Vector3(-W * 0.5, yy, 0), frame)
-		_box(Vector3(t, t, D + t), Vector3(W * 0.5, yy, 0), frame)
+		_box(Vector3(W, t, t), Vector3(0, yy, D * 0.5), edge)
+		_box(Vector3(W, t, t), Vector3(0, yy, -D * 0.5), edge)
+		_box(Vector3(t, t, D), Vector3(-W * 0.5, yy, 0), edge)
+		_box(Vector3(t, t, D), Vector3(W * 0.5, yy, 0), edge)
 	for cx in [-W * 0.5, W * 0.5]:
 		for cz in [-D * 0.5, D * 0.5]:
-			_box(Vector3(t, TANK_H, t), Vector3(cx, TANK_H * 0.5, cz), frame)
-	_box(Vector3(W + 0.3, 0.3, D + 0.3), Vector3(0, TANK_H + 0.2, 0), frame)
+			_box(Vector3(t, TANK_H, t), Vector3(cx, TANK_H * 0.5, cz), edge)
+	# den LED thuy sinh treo phia tren
+	var alu := StandardMaterial3D.new()
+	alu.albedo_color = Color(0.7, 0.72, 0.75)
+	alu.metallic = 0.9
+	alu.roughness = 0.3
+	_box(Vector3(TANK_W - 0.4, 0.12, 1.4), Vector3(0, TANK_H + 1.3, 0.2), alu)
 	led_mat = StandardMaterial3D.new()
 	led_mat.albedo_color = Color(0.9, 0.97, 1.0)
 	led_mat.emission_enabled = true
-	led_mat.emission = Color(0.85, 0.95, 1.0)
-	led_mat.emission_energy_multiplier = 3.0
-	_box(Vector3(TANK_W - 0.6, 0.04, 0.25), Vector3(0, TANK_H + 0.03, 0.4), led_mat)
-	_box(Vector3(TANK_W + 0.1, 0.12, TANK_D + 0.1), Vector3(0, -0.06, 0), frame)
+	led_mat.emission = Color(0.9, 0.97, 1.0)
+	led_mat.emission_energy_multiplier = 4.0
+	_box(Vector3(TANK_W - 0.6, 0.02, 1.2), Vector3(0, TANK_H + 1.23, 0.2), led_mat)
+	var cable := StandardMaterial3D.new()
+	cable.albedo_color = Color(0.1, 0.1, 0.1)
+	for cx2 in [-TANK_W * 0.4, TANK_W * 0.4]:
+		_box(Vector3(0.015, 6.0, 0.015), Vector3(cx2, TANK_H + 4.3, 0.2), cable)
+	# tham lot day va tu go soi
+	var mat_pad := StandardMaterial3D.new()
+	mat_pad.albedo_color = Color(0.05, 0.05, 0.05)
+	_box(Vector3(TANK_W + 0.1, 0.04, TANK_D + 0.1), Vector3(0, -0.03, 0), mat_pad)
 	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.09, 0.06, 0.05)
-	wood.roughness = 0.35
-	wood.metallic_specular = 0.6
-	_box(Vector3(W + 0.6, 3.0, D + 0.6), Vector3(0, -1.62, 0), wood)
+	wood.albedo_color = Color(0.32, 0.22, 0.14)
+	wood.roughness = 0.55
+	_box(Vector3(W + 0.6, 3.0, D + 0.6), Vector3(0, -1.55, 0), wood)
 	var room := StandardMaterial3D.new()
-	room.albedo_color = Color(0.05, 0.055, 0.07)
+	room.albedo_color = Color(0.06, 0.065, 0.07)
 	room.roughness = 0.9
-	_box(Vector3(60, 0.1, 40), Vector3(0, -3.15, 0), room)
+	_box(Vector3(60, 0.1, 40), Vector3(0, -3.1, 0), room)
 	_box(Vector3(60, 30, 0.1), Vector3(0, 10, -9), room)
 
 
@@ -426,6 +441,12 @@ func _build_camera() -> void:
 	cam.far = 120.0
 	add_child(cam)
 	cam.current = true
+	# lam mo hau canh nhe nhu chup may anh
+	cam_attr = CameraAttributesPractical.new()
+	cam_attr.dof_blur_far_enabled = true
+	cam_attr.dof_blur_far_transition = 4.0
+	cam_attr.dof_blur_amount = 0.05
+	cam.attributes = cam_attr
 	_update_camera(1.0)
 
 
@@ -444,6 +465,7 @@ func apply_theme(i: int) -> void:
 	env.glow_intensity = t["glow"]
 	bg_mat.set_shader_parameter("top_color", t["bg_top"])
 	bg_mat.set_shader_parameter("bottom_color", t["bg_bot"])
+	bg_mat.set_shader_parameter("far_hills", t.get("far", 1.0))
 	water_mat.set_shader_parameter("water_color", t["water"])
 	for m in ray_mats:
 		m.set_shader_parameter("ray_color", t["ray"])
@@ -482,6 +504,9 @@ func _fish_mesh(id: String) -> ArrayMesh:
 	body.set_shader_parameter("rear_color", sp.get("rear", Color.RED))
 	body.set_shader_parameter("rear_amount", sp.get("rear_amount", 0.0))
 	body.set_shader_parameter("rear_u", sp.get("rear_u", 0.45))
+	body.set_shader_parameter("front_color", sp.get("front", Color.RED))
+	body.set_shader_parameter("front_amount", sp.get("front_amount", 0.0))
+	body.set_shader_parameter("front_u", sp.get("front_u", 0.85))
 	body.set_shader_parameter("stripe_color", sp.get("stripe", Color.WHITE))
 	body.set_shader_parameter("stripe_edge", sp.get("stripe_edge", Color.BLACK))
 	body.set_shader_parameter("stripe_count", sp.get("stripes", 0.0))
@@ -619,9 +644,15 @@ func place_decor(id: String, x: float, z: float, r: float, s: float, seed_v: int
 	if decors.size() >= MAX_DECOR:
 		toast("Bể đã quá nhiều đồ trang trí rồi!")
 		return
-	var node := decor_builder.build(id, seed_v)
+	# ham do cao nen theo toa do cuc bo cua vat (de cay/tham bam theo mat nen)
+	var cy := sand_height(x, z) - 0.05
+	var bas := Basis(Vector3.UP, r).scaled(Vector3.ONE * s)
+	var ground := func(lx: float, lz: float) -> float:
+		var w: Vector3 = bas * Vector3(lx, 0.0, lz)
+		return (sand_height(x + w.x, z + w.z) - 0.03 - cy) / s
+	var node := decor_builder.build(id, seed_v, ground)
 	decor_root.add_child(node)
-	node.position = Vector3(x, sand_height(x, z) - 0.05, z)
+	node.position = Vector3(x, cy, z)
 	node.rotation.y = r
 	node.scale = Vector3.ONE * s
 	decors.append({"node": node, "data": {"t": id, "x": snappedf(x, 0.01), "z": snappedf(z, 0.01), "r": snappedf(r, 0.01), "s": s, "seed": seed_v}})
@@ -672,7 +703,7 @@ func _mark_dirty() -> void:
 
 
 func save_state() -> void:
-	var d := {"v": 1, "theme": theme_idx, "fish": [], "decor": []}
+	var d := {"v": SAVE_VERSION, "theme": theme_idx, "fish": [], "decor": []}
 	for f in fishes:
 		d["fish"].append({"s": f.species["id"]})
 	for e in decors:
@@ -689,12 +720,13 @@ func _load_or_default() -> void:
 	var data: Dictionary = {}
 	if FileAccess.file_exists(SAVE_PATH):
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-		if parsed is Dictionary:
+		if parsed is Dictionary and int(parsed.get("v", 1)) >= SAVE_VERSION:
 			data = parsed
-	if data.is_empty():
+	var fresh := data.is_empty()
+	if fresh:
 		data = Catalog.starter_tank()
 	_load_data(data)
-	if not wallpaper_mode and not FileAccess.file_exists(SAVE_PATH):
+	if fresh and not wallpaper_mode:
 		save_state()
 
 
@@ -771,6 +803,8 @@ func _update_camera(delta: float) -> void:
 	cur_dist = lerpf(cur_dist, td, k)
 	cur_fov = lerpf(cur_fov, tf, k)
 	cam.fov = cur_fov
+	if cam_attr != null:
+		cam_attr.dof_blur_far_distance = cur_dist + 1.8
 	cam.position = cam_target + Vector3(sin(cur_yaw) * cos(cur_pitch), sin(cur_pitch), cos(cur_yaw) * cos(cur_pitch)) * cur_dist
 	cam.look_at(cam_target, Vector3.UP)
 
