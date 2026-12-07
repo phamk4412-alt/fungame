@@ -19,7 +19,7 @@ const BG_SHADER = preload("res://shaders/background.gdshader")
 
 const SAVE_PATH := "user://be_ca.json"
 ## Ban luu cu hon (be mau kieu hoat hinh) se duoc thay bang be thuy sinh mau moi.
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
 const TANK_W := 20.0
 const TANK_D := 6.0
 const TANK_H := 7.0

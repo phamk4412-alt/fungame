@@ -339,7 +339,7 @@ func _bonsai(root: Node3D, rng: RandomNumberGenerator) -> void:
 	rock_at(root, rng, 0.25, 0.6, 0.0, Vector3(0.4, gy - 0.05, 0.25), rock)
 	var top := top_at(mi, 0.0, 0.0, 0.2)
 	bonsai_tree(root, rng, Vector3(0, top - 0.06, 0), 1.0)
-	moss_patch(root, rng, Vector3(0, top - 0.02, 0), 0.3, 300, 0.06, false)
+	moss_patch(root, rng, Vector3(0, top - 0.02, 0), 0.3, 300, 0.06, false, true)
 
 
 # ------------------------------------------------------------------ nui da thac nuoc
@@ -419,7 +419,7 @@ func _da_nui(root: Node3D, rng: RandomNumberGenerator) -> void:
 		var z := sin(a) * rr * 0.8
 		rock_at(root, rng, rng.randf_range(0.12, 0.26), rng.randf_range(0.5, 0.9), 0.2, Vector3(x, _gh(x, z) - 0.05, z), rock)
 	moss_patch(root, rng, Vector3(0, top_at(main, 0, 0, 0.2) - 0.02, 0), 0.25, 200, 0.05, false)
-	moss_patch(root, rng, Vector3.ZERO, 0.6, 400, 0.1, true)
+	moss_patch(root, rng, Vector3.ZERO, 0.6, 400, 0.1, true, true)
 
 
 # ------------------------------------------------------------------ thanh co Nhat Ban
@@ -480,7 +480,7 @@ func _thanh_nhat(root: Node3D, rng: RandomNumberGenerator) -> void:
 				part(root, gable_mesh(0.34, 0.17, 0.12), roof, Vector3(0, y + 0.04, td * 0.5 - 0.02))
 			y += 0.14
 	glow_light(root, Vector3(0, y - 0.5, 0.9), Color(1.0, 0.72, 0.4), 0.6, 2.5)
-	moss_patch(root, rng, Vector3(0.0, 0.0, 0.8), 0.6, 500, 0.1, true)
+	moss_patch(root, rng, Vector3(0.0, 0.0, 0.8), 0.6, 500, 0.1, true, true)
 	bonsai_tree(root, rng, Vector3(0.85, top_at(mound, 0.75, 0.2, 0.2) - 0.06, 0.25), 0.55)
 
 
@@ -516,7 +516,7 @@ func _torii(root: Node3D, rng: RandomNumberGenerator) -> void:
 		pts.append(Vector3(x, gy + H * 1.04 + pow(absf(x) / 0.82, 2.5) * 0.1, 0))
 		radii.append(0.05)
 	part(root, tube_mesh(pts, radii, 10), black, Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, 1.4))
-	moss_patch(root, rng, Vector3(-0.48, 0, 0.05), 0.18, 120, 0.05, true)
+	moss_patch(root, rng, Vector3(-0.48, 0, 0.05), 0.18, 120, 0.05, true, true)
 
 
 func _den_da(root: Node3D, rng: RandomNumberGenerator) -> void:
@@ -553,13 +553,13 @@ func _den_da(root: Node3D, rng: RandomNumberGenerator) -> void:
 	knob.height = 0.09
 	part(root, knob, stone, Vector3(0, y + 0.16, 0))
 	glow_light(root, Vector3(0, y - 0.08, 0.15), Color(1.0, 0.72, 0.38), 0.8, 2.2)
-	moss_patch(root, rng, Vector3.ZERO, 0.3, 200, 0.06, true)
+	moss_patch(root, rng, Vector3.ZERO, 0.3, 200, 0.06, true, true)
 
 
 # ------------------------------------------------------------------ tuong rong
 
 func _rong_than(root: Node3D, rng: RandomNumberGenerator) -> void:
-	var skin := decor_mat("rong_da", {"albedo": Color(0.7, 0.72, 0.76), "albedo2": Color(0.2, 0.21, 0.24), "noise_scale": 3.0, "metallic_v": 0.2, "roughness_v": 0.38, "scales": 1.0, "scale_rep": Vector2(9.0, 12.0), "emission_color": Color(0.15, 0.35, 1.0), "night_emission": 0.25})
+	var skin := decor_mat("rong_da", {"albedo": Color(0.7, 0.72, 0.76), "albedo2": Color(0.2, 0.21, 0.24), "noise_scale": 3.0, "metallic_v": 0.2, "roughness_v": 0.38, "scales": 1.0, "scale_rep": Vector2(11.0, 14.0), "scale_bump": 0.014, "belly": 1.0, "belly_color": Color(0.78, 0.76, 0.68), "emission_color": Color(0.15, 0.35, 1.0), "night_emission": 0.25})
 	var spike := decor_mat("rong_gai", {"albedo": Color(0.75, 0.78, 0.85), "albedo2": Color(0.35, 0.38, 0.45), "metallic_v": 0.6, "roughness_v": 0.35, "emission_color": Color(0.25, 0.5, 1.0), "emission_energy": 0.05, "night_emission": 0.8})
 	var bone := decor_mat("rong_sung", {"albedo": Color(0.82, 0.78, 0.7), "albedo2": Color(0.55, 0.5, 0.42), "noise_scale": 12.0, "roughness_v": 0.5})
 	var eye := decor_mat("rong_mat", {"albedo": Color(0.6, 0.85, 1.0), "albedo2": Color(0.5, 0.8, 1.0), "emission_color": Color(0.3, 0.7, 1.0), "emission_energy": 3.5, "night_emission": 3.0})
@@ -603,7 +603,7 @@ func _rong_than(root: Node3D, rng: RandomNumberGenerator) -> void:
 		var r: float = radii[i]
 		var base := p + up * r * 0.8
 		var dir := (up - t * 0.6).normalized()
-		limb(root, base, base + dir * r * 1.1, r * 0.25, 0.004, spike, 6)
+		limb(root, base, base + dir * r * 1.5, r * 0.32, 0.004, spike, 6)
 	for uu in [0.4, 0.82]:
 		var i := int(float(n - 1) * uu)
 		var p := pts[i]
@@ -626,7 +626,7 @@ func _rong_than(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var head := Node3D.new()
 	root.add_child(head)
 	head.transform = Transform3D(Basis.looking_at(-hd, Vector3.UP), hp)
-	head.scale = Vector3.ONE * 2.0
+	head.scale = Vector3.ONE * 2.2
 	var sph := SphereMesh.new()
 	sph.radius = 0.5
 	sph.height = 1.0
@@ -638,7 +638,7 @@ func _rong_than(root: Node3D, rng: RandomNumberGenerator) -> void:
 	part(head, sph, mouth, Vector3(0, -0.08, 0.26), Vector3.ZERO, Vector3(0.18, 0.08, 0.4))
 	var jaw := Node3D.new()
 	jaw.position = Vector3(0, -0.09, 0.04)
-	jaw.rotation = Vector3(0.42, 0, 0)
+	jaw.rotation = Vector3(0.62, 0, 0)
 	head.add_child(jaw)
 	part(jaw, sph, skin, Vector3(0, -0.03, 0.27), Vector3.ZERO, Vector3(0.24, 0.09, 0.52))
 	for k in 4:
@@ -666,14 +666,20 @@ func _rong_than(root: Node3D, rng: RandomNumberGenerator) -> void:
 		limb(head, w0, w1, 0.012, 0.009, skin, 5)
 		limb(head, w1, w2, 0.009, 0.006, skin, 5)
 		limb(head, w2, w3, 0.006, 0.001, skin, 5)
-	# bom gai sau gay
-	for k in 6:
-		var a := (float(k) - 2.5) * 0.18
-		var m0 := Vector3(a * 0.6, 0.12, -0.12)
-		var m1 := m0 + Vector3(a * 0.8, 0.18 + rng.randf() * 0.08, -0.38)
-		limb(head, m0, m1, 0.035, 0.002, spike, 6)
+	# bom gai sau gay va rau cam
+	for k in 11:
+		var a := (float(k) - 5.0) * 0.11
+		var m0 := Vector3(a * 0.9, 0.1 + absf(a) * -0.15, -0.14)
+		var m1 := m0 + Vector3(a * 1.4, 0.16 + rng.randf() * 0.12, -0.42 - rng.randf() * 0.12)
+		limb(head, m0, m1, 0.04, 0.002, spike, 6)
+	for k in 5:
+		var bx := (float(k) - 2.0) * 0.05
+		limb(jaw, Vector3(bx, -0.07, 0.15), Vector3(bx * 1.6, -0.24, 0.02), 0.022, 0.002, spike, 5)
+	# gai mi mat
+	for sx in [-1.0, 1.0]:
+		limb(head, Vector3(sx * 0.16, 0.16, 0.12), Vector3(sx * 0.3, 0.3, -0.12), 0.03, 0.002, spike, 5)
 	glow_light(head, Vector3(0, 0.1, 0.45), Color(0.35, 0.6, 1.0), 0.9, 2.6)
-	moss_patch(root, rng, Vector3(0.0, 0.0, 0.7), 0.5, 300, 0.08, true)
+	moss_patch(root, rng, Vector3(0.0, 0.0, 0.7), 0.5, 300, 0.08, true, true)
 
 
 # ------------------------------------------------------------------ tau dam
@@ -807,7 +813,7 @@ func _tau_dam(root: Node3D, rng: RandomNumberGenerator) -> void:
 		moss_patch(ship, rng, Vector3(mx2, deck_y[i2] - 0.04, rng.randf_range(-0.2, 0.2)), 0.2, 120, 0.05, false)
 	glow_light(ship, Vector3(-L * 0.5 - 0.1, cab_y + 0.1, 0), Color(1.0, 0.7, 0.35), 0.6, 2.2)
 	bubble_emitter(root, Vector3(0.4, _gh(0.4, 0) + 0.7, 0.0), 8, 0.12, 0.06)
-	moss_patch(root, rng, Vector3(0.0, 0.0, 0.0), 1.3, 500, 0.12, true)
+	moss_patch(root, rng, Vector3(0.9, 0.0, 0.9), 0.45, 200, 0.05, true, true)
 
 
 ## Mot tam buom rach (luoi o vuong bo bot vai o) treo giua hai thanh ngang.
@@ -831,3 +837,58 @@ func _sail(ship: Node3D, rng: RandomNumberGenerator, x: float, y0: float, y1: fl
 	sail.mesh = smb.commit()
 	sail.material_override = mat
 	ship.add_child(sail)
+
+
+## Reu/bui "xanh muot": la tron to hon, xep thanh doi tron phu kin (dung khi bright = true).
+func moss_patch(root: Node3D, rng: RandomNumberGenerator, center: Vector3, radius: float, count: int, height: float, on_ground: bool, bright: bool = false) -> void:
+	if not bright:
+		super(root, rng, center, radius, count, height, on_ground, false)
+		return
+	var xf: Array = []
+	var cu: Array = []
+	var dome_h := height * 1.6 + radius * 0.25
+	var n := int(count * 0.9) + 60
+	for i in n:
+		var a := rng.randf() * TAU
+		var rr := sqrt(rng.randf())
+		var lx := center.x + cos(a) * rr * radius
+		var lz := center.z + sin(a) * rr * radius
+		var base_y := center.y
+		if on_ground:
+			base_y = _gh(lx, lz)
+		var shell := sqrt(maxf(1.0 - rr * rr, 0.0))
+		var y := base_y + shell * dome_h * rng.randf_range(0.75, 1.0)
+		var outward := Vector3(cos(a) * rr, shell + 0.3, sin(a) * rr).normalized()
+		var dir := (outward + Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(-0.2, 0.4), rng.randf_range(-0.4, 0.4))).normalized()
+		xf.append(leaf_xf(Vector3(lx, y, lz), dir, rng.randf_range(0.05, 0.085), rng.randf_range(-1.0, 1.0)))
+		cu.append(Color(0.35 + 0.65 * shell, rng.randf(), rng.randf(), 0.08))
+	var mat := foliage_mat("bui_xanh", {"base_color": Color(0.025, 0.13, 0.035), "tip_color": Color(0.17, 0.48, 0.1), "sway_amp": 0.03, "sway_speed": 0.7, "translucency": 0.45, "gloss": 0.45, "midrib": 0.25, "color_var": 0.5})
+	leaf_mm(root, leaf_mesh("tron"), xf, cu, mat, false)
+
+
+## Cum soi va da den rai tren nen.
+func _soi_den(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var rock := dark_rock_mat()
+	var pebble := rock_mesh(rng, 1.0, 0.6)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = pebble
+	var n := 70
+	mm.instance_count = n
+	for i in n:
+		var a := rng.randf() * TAU
+		var r := pow(rng.randf(), 0.7) * 1.3
+		var x := cos(a) * r
+		var z := sin(a) * r * 0.8
+		var sz := rng.randf_range(0.04, 0.13) * (1.2 - r * 0.4)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sz, sz, sz))
+		mm.set_instance_transform(i, Transform3D(b, Vector3(x, _gh(x, z) + sz * 0.1, z)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = rock
+	root.add_child(mi)
+	for i in rng.randi_range(2, 3):
+		var x2 := rng.randf_range(-0.6, 0.6)
+		var z2 := rng.randf_range(-0.4, 0.4)
+		rock_at(root, rng, rng.randf_range(0.15, 0.28), rng.randf_range(0.6, 0.9), 0.2, Vector3(x2, _gh(x2, z2) - 0.05, z2), rock)
+	moss_patch(root, rng, Vector3(rng.randf_range(-0.3, 0.3), 0.0, 0.0), 0.35, 180, 0.06, true, true)

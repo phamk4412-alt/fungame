@@ -18,6 +18,9 @@ uniform vec4 vein_color : source_color = vec4(0.9, 0.9, 0.88, 1.0);
 uniform float veins = 0.0;          // van trang cua da Seiryu
 uniform float scales = 0.0;         // vay (tuong rong): dung UV cua ong than
 uniform vec2 scale_rep = vec2(9.0, 10.0);
+uniform float scale_bump = 0.012;  // do noi cua vay
+uniform vec4 belly_color : source_color = vec4(0.8, 0.78, 0.7, 1.0);
+uniform float belly = 0.0;          // bung sang mau co khoanh
 uniform vec4 caustic_color : source_color = vec4(0.75, 0.95, 1.0, 1.0);
 uniform float caustic_strength = 1.0;
 uniform float night = 0.0;
@@ -56,6 +59,20 @@ void fragment() {
 		float d = length(vec2(f.x - 0.5, f.y * 0.9));
 		float rim = smoothstep(0.42, 0.58, d);
 		col *= mix(1.0, 0.45, rim * scales) * (0.85 + 0.3 * f.y);
+		// vay noi: bump map tu do cao cua tung vay
+		float hgt = (1.0 - smoothstep(0.0, 0.6, d)) * scale_bump * scales;
+		vec3 dpdx = dFdx(VERTEX);
+		vec3 dpdy = dFdy(VERTEX);
+		vec3 r1 = cross(dpdy, NORMAL);
+		vec3 r2 = cross(NORMAL, dpdx);
+		float det = dot(dpdx, r1);
+		vec3 grad = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2);
+		NORMAL = normalize(abs(det) * NORMAL - grad);
+	}
+	if (belly > 0.0) {
+		float bm = belly * smoothstep(-0.05, -0.55, wnrm.y);
+		float plate = 0.78 + 0.22 * smoothstep(0.1, 0.0, abs(fract(UV.x * 7.0) - 0.5) - 0.38);
+		col = mix(col, belly_color.rgb * plate, bm);
 	}
 	float up = clamp(wnrm.y, 0.0, 1.0);
 	float m = moss * smoothstep(0.35, 0.8, up + (n - 0.5) * 0.8);

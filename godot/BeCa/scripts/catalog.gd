@@ -145,6 +145,7 @@ static func decor_list() -> Array:
 		{"id": "cay_do", "cat": "cay", "name": "Cây Lá Đỏ", "desc": "Thân mảnh, lá đỏ hồng"},
 		{"id": "bonsai", "cat": "cay", "name": "Bonsai Trên Đá", "desc": "Cây cổ thụ mini, tán như mây"},
 		{"id": "nui_thac", "cat": "da", "name": "Núi Thác Nước", "desc": "Vách đá đen, thác chảy trắng xoá"},
+		{"id": "soi_den", "cat": "da", "name": "Sỏi Đen", "desc": "Sỏi và đá đen rải nền"},
 		{"id": "da_nui", "cat": "da", "name": "Đá Núi Đen", "desc": "Cụm đá lởm chởm phủ rêu"},
 		{"id": "bui_reu", "cat": "cay", "name": "Đồi Rêu", "desc": "Đá phủ rêu xanh mướt"},
 		{"id": "seiryu", "cat": "da", "name": "Bố Cục Đá Seiryu", "desc": "Đá xám vân trắng kiểu Iwagumi"},
@@ -280,7 +281,7 @@ static func preset_list() -> Array:
 
 static func dragon_tank() -> Dictionary:
 	return {
-		"v": 6,
+		"v": 7,
 		"theme": 0,
 		"fish": _repeat("ca_koi", 3) + _repeat("ca_vang", 6) + _repeat("ca_than_tien_vang", 4) + _repeat("ca_than_tien", 2)
 			+ _repeat("ca_neon", 32) + _repeat("ca_mui_do", 14),
@@ -321,6 +322,17 @@ static func dragon_tank() -> Dictionary:
 			{"t": "crypto", "x": -9.0, "z": 0.4, "r": 0.0, "s": 1.0, "seed": 67},
 			{"t": "ray", "x": 2.2, "z": 2.2, "r": 0.0, "s": 1.0, "seed": 68},
 			{"t": "ray", "x": -3.8, "z": 2.1, "r": 0.0, "s": 0.9, "seed": 93},
+			{"t": "soi_den", "x": -8.0, "z": 2.4, "r": 0.0, "s": 1.0, "seed": 100},
+			{"t": "soi_den", "x": -6.3, "z": 2.6, "r": 0.7, "s": 1.0, "seed": 101},
+			{"t": "soi_den", "x": -3.2, "z": 2.5, "r": 1.4, "s": 1.0, "seed": 102},
+			{"t": "soi_den", "x": -1.6, "z": 2.6, "r": 2.1, "s": 1.0, "seed": 103},
+			{"t": "soi_den", "x": 1.6, "z": 2.7, "r": 2.8, "s": 1.0, "seed": 104},
+			{"t": "soi_den", "x": 3.9, "z": 2.6, "r": 3.5, "s": 1.0, "seed": 105},
+			{"t": "soi_den", "x": 6.0, "z": 2.0, "r": 4.2, "s": 1.0, "seed": 106},
+			{"t": "soi_den", "x": 8.7, "z": 2.5, "r": 4.9, "s": 1.0, "seed": 107},
+			{"t": "soi_den", "x": -0.6, "z": 0.9, "r": 5.6, "s": 1.0, "seed": 108},
+			{"t": "soi_den", "x": 4.6, "z": 1.1, "r": 6.3, "s": 1.0, "seed": 109},
+			{"t": "soi_den", "x": -4.2, "z": -0.4, "r": 7.0, "s": 1.0, "seed": 110},
 			{"t": "co", "x": -7.2, "z": 2.3, "r": 0.0, "s": 0.8, "seed": 72},
 			{"t": "co", "x": 6.2, "z": 2.4, "r": 0.0, "s": 0.7, "seed": 73},
 		],
@@ -330,7 +342,7 @@ static func dragon_tank() -> Dictionary:
 ## Bo cuc thuy sinh kieu Nature Aquarium.
 static func nature_tank() -> Dictionary:
 	return {
-		"v": 6,
+		"v": 7,
 		"theme": 1,
 		"fish": _repeat("ca_neon", 24) + _repeat("ca_mui_do", 12) + _repeat("ca_tam_giac", 10) + [
 			{"s": "ca_than_tien"}, {"s": "ca_than_tien"},
