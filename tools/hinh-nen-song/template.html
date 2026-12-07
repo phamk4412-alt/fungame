@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bể Cá Rồng - Hình Nền Sống</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #02030a; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+</style>
+</head>
+<body>
+<canvas id="nen"></canvas>
+<canvas id="ca"></canvas>
+<script>
+// Hinh nen song: anh be ca lam nen (WebGL: thac chay, mat nuoc gon, anh sang lung linh),
+// ca tach tu chinh anh boi qua lai tren lop 2D, bot khi noi len.
+const DATA = __DATA__;
+const IW = DATA.w, IH = DATA.h;
+const FPS = 30;
+
+// ------------------------------------------------------------------ nen WebGL
+const gc = document.getElementById('nen');
+const gl = gc.getContext('webgl', { antialias: false, premultipliedAlpha: false });
+const VS = `attribute vec2 p; varying vec2 uv;
+void main(){ uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }`;
+const FS = `precision highp float;
+uniform sampler2D bg, mk; uniform float t; uniform vec2 tex;
+uniform vec4 view; // phan anh hien tren man hinh (cover)
+varying vec2 uv;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+float caus(vec2 p, float t){
+  float c = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    p += vec2(sin(p.y * 1.3 + t * 0.6 + fi), cos(p.x * 1.1 - t * 0.5 + fi * 1.7)) * 0.6;
+    c += pow(abs(sin(p.x + p.y * 0.7 + t * 0.3)), 8.0);
+  }
+  return c / 3.0;
+}
+void main(){
+  vec2 q = view.xy + uv * view.zw;           // toa do trong anh (0..1)
+  vec4 m = texture2D(mk, q);
+  vec2 px = 1.0 / tex;
+  vec2 p = q;
+  // mat nuoc gon song
+  p.x += m.b * sin(q.y * 260.0 + t * 2.2) * px.x * 2.5;
+  p.y += m.b * sin(q.x * 140.0 + t * 1.6) * px.y * 2.0;
+  // nuoc trong be hoi rung rinh
+  p += m.g * vec2(sin(q.y * 90.0 + t * 0.9), cos(q.x * 70.0 + t * 0.8)) * px * 0.6;
+  vec3 col = texture2D(bg, p).rgb;
+  // thac nuoc: ket cau chay xuong lien tuc
+  float fm = m.r;
+  if (fm > 0.02) {
+    float sp = 40.0 * px.y;
+    float ph = fract(t * 0.55);
+    vec2 a = q - vec2(0.0, ph * sp);
+    vec2 b = q - vec2(0.0, fract(ph + 0.5) * sp);
+    vec3 ca = mix(col, texture2D(bg, a).rgb, texture2D(mk, a).r);
+    vec3 cb = mix(col, texture2D(bg, b).rgb, texture2D(mk, b).r);
+    vec3 flow = mix(ca, cb, abs(ph * 2.0 - 1.0));
+    float s = n2(vec2(q.x * tex.x * 0.35, q.y * tex.y * 0.05 - t * 7.0));
+    float s2 = n2(vec2(q.x * tex.x * 0.9 + 9.0, q.y * tex.y * 0.09 - t * 11.0));
+    flow += vec3(0.75, 0.85, 1.0) * (smoothstep(0.62, 1.0, s) * 0.35 + smoothstep(0.7, 1.0, s2) * 0.25);
+    col = mix(col, flow, fm);
+  }
+  // anh sang lung linh duoi nuoc
+  float c = caus(q * vec2(34.0, 19.0), t);
+  col += vec3(0.45, 0.65, 1.0) * c * 0.07 * m.g;
+  // den LED tho nhe
+  col *= 1.0 + 0.02 * sin(t * 0.7);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+function sh(type, src){ const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(prog, n);
+
+function loadImg(src){ return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = src; }); }
+function texFrom(img, unit){
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+
+// ------------------------------------------------------------------ ca 2D
+const cc = document.getElementById('ca');
+const ctx = cc.getContext('2d');
+// ve phan anh "cover" man hinh: s = ti le, ox/oy = lech
+let S = 1, OX = 0, OY = 0, VIEW = [0, 0, 1, 1];
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+  for (const c of [gc, cc]) { c.width = W; c.height = H; }
+  gl.viewport(0, 0, W, H);
+  S = Math.max(W / IW, H / IH);
+  OX = (W - IW * S) / 2; OY = (H - IH * S) / 2;
+  VIEW = [-OX / S / IW, -OY / S / IH, W / S / IW, H / S / IH];
+}
+
+// vung ca boi (toa do anh)
+const ZONE = { x0: 200, x1: 1615, y0: 275, y1: 612 };
+// [chi so anh ca, so con, ti le, toc do px/s]
+const KINDS = [[0, 2, 1.0, 26], [1, 2, 1.0, 18], [3, 2, 0.95, 18], [2, 1, 1.0, 20],
+               [4, 2, 1.0, 34], [5, 2, 1.0, 36], [6, 1, 1.0, 34], [7, 2, 1.0, 30], [8, 2, 1.0, 32]];
+const rnd = (a, b) => a + Math.random() * (b - a);
+let sprites = [], fish = [], bubbles = [];
+
+function newTarget(f){
+  f.tx = rnd(ZONE.x0, ZONE.x1);
+  f.ty = Math.min(ZONE.y1, Math.max(ZONE.y0, f.y + rnd(-90, 90)));
+  f.timer = rnd(6, 16);
+}
+function makeFish(){
+  for (const [si, n, sc, sp] of KINDS) {
+    for (let k = 0; k < n; k++) {
+      const meta = DATA.fish[si];
+      const f = { s: sprites[si], meta, scale: sc * rnd(0.85, 1.12) * (k ? 0.85 : 1), speed: sp * rnd(0.8, 1.2),
+        x: rnd(ZONE.x0, ZONE.x1), y: rnd(ZONE.y0, ZONE.y1), vx: 0, vy: 0, dir: Math.random() < 0.5 ? -1 : 1,
+        flip: 0, ph: rnd(0, 6.28), wig: 0 };
+      f.flip = f.dir; newTarget(f); fish.push(f);
+    }
+  }
+  fish.sort((a, b) => a.scale * a.meta.h - b.scale * b.meta.h);
+}
+function stepFish(f, dt){
+  f.timer -= dt;
+  const dx = f.tx - f.x, dy = f.ty - f.y, d = Math.hypot(dx, dy);
+  if (d < 30 || f.timer < 0) newTarget(f);
+  const want = Math.min(1, d / 120) * f.speed;
+  const ax = dx / (d || 1) * want, ay = dy / (d || 1) * want * 0.45;
+  const k = Math.min(1, dt * 0.9);
+  f.vx += (ax - f.vx) * k; f.vy += (ay - f.vy) * k;
+  f.x += f.vx * dt; f.y += f.vy * dt + Math.sin(f.ph * 0.5) * 0.06;
+  if (Math.abs(f.vx) > 4) f.dir = f.vx > 0 ? 1 : -1;
+  f.flip += (f.dir - f.flip) * Math.min(1, dt * 2.6);
+  const spd = Math.hypot(f.vx, f.vy) / f.speed;
+  f.ph += dt * (3.0 + spd * 6.0);
+  f.wig = 0.35 + spd * 0.65 + Math.abs(f.dir - f.flip) * 0.8;
+}
+// ve ca thanh nhieu lat doc, lat gan duoi lac theo song de duoi vay
+function drawFish(f, t){
+  const m = f.meta, img = f.s, w = m.w, hgt = m.h;
+  const native = m.face === 'L' ? -1 : 1;           // huong dau cua anh goc
+  const sx = f.flip * native;                        // lat ngang khi quay dau
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  ctx.scale(f.scale * Math.max(0.08, Math.abs(sx)) * Math.sign(sx || 1), f.scale);
+  ctx.rotate(Math.max(-0.25, Math.min(0.25, f.vy / (f.speed * 2.5))) * (m.face === 'L' ? -1 : 1));
+  const N = 14, sw = w / N;
+  for (let i = 0; i < N; i++) {
+    const u = m.face === 'L' ? i / (N - 1) : 1 - i / (N - 1); // 0 = dau, 1 = duoi
+    const off = Math.sin(f.ph - u * 2.6) * u * u * hgt * 0.07 * f.wig;
+    ctx.drawImage(img, i * sw, 0, sw + 0.6, hgt, -w / 2 + i * sw, -hgt / 2 + off, sw + 0.6, hgt);
+  }
+  ctx.restore();
+}
+
+// bot khi: cot sui khi ben phai + bot li ti chan thac
+const BUB_SRC = [{ x: 1268, w: 40, y: 455, top: 232, rate: 22 }, { x: 520, w: 70, y: 540, top: 470, rate: 5 },
+                 { x: 1590, w: 20, y: 600, top: 232, rate: 2 }];
+function stepBubbles(dt){
+  for (const s of BUB_SRC) {
+    s.acc = (s.acc || 0) + dt * s.rate;
+    while (s.acc > 1) { s.acc -= 1;
+      bubbles.push({ x: s.x + rnd(-s.w / 2, s.w / 2), y: s.y, r: rnd(1.2, 3.6), v: rnd(40, 75), ph: rnd(0, 6.28), top: s.top }); }
+  }
+  for (const b of bubbles) { b.y -= b.v * dt; b.ph += dt * 4; b.x += Math.sin(b.ph) * 0.25; }
+  bubbles = bubbles.filter(b => b.y > b.top);
+}
+function drawBubbles(){
+  for (const b of bubbles) {
+    const a = Math.min(1, (b.y - b.top) / 30);
+    ctx.globalAlpha = 0.55 * a;
+    ctx.strokeStyle = '#dff4ff'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.stroke();
+    ctx.globalAlpha = 0.8 * a; ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.3, 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ------------------------------------------------------------------ vong lap
+let last = 0, start = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  if (now - last < 1000 / FPS - 2) return;
+  const dt = Math.min(0.1, (now - (last || now)) / 1000); last = now;
+  const t = (now - start) / 1000;
+  gl.uniform1f(U('t'), t); gl.uniform4fv(U('view'), VIEW);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cc.width, cc.height);
+  ctx.setTransform(S, 0, 0, S, OX, OY);
+  ctx.save(); ctx.beginPath(); ctx.rect(168, 228, 1478, 422); ctx.clip();
+  for (const f of fish) { stepFish(f, dt); drawFish(f, t); }
+  stepBubbles(dt); drawBubbles();
+  ctx.restore();
+}
+
+(async () => {
+  const [bg, mk] = await Promise.all([loadImg(DATA.bg), loadImg(DATA.mask)]);
+  sprites = await Promise.all(DATA.fish.map(f => loadImg(f.src)));
+  texFrom(bg, 0); texFrom(mk, 1);
+  gl.uniform1i(U('bg'), 0); gl.uniform1i(U('mk'), 1); gl.uniform2f(U('tex'), IW, IH);
+  resize(); addEventListener('resize', resize);
+  makeFish();
+  window.__hinhnen = { fish, bubbles: () => bubbles.length };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
