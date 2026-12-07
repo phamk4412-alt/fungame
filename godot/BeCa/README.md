@@ -17,7 +17,7 @@ Mọi thứ đều dựng bằng code và shader (không cần file mô hình ng
 |---|---|
 | Thẻ **Cá** | Bấm thẻ để thả cá (cá Neon, Bảy Màu thả cả đàn). Bấm vào bể để thả thêm loài đang chọn |
 | Thẻ **Cây thủy sinh / Đá & Lũa / Trang trí** | Chọn món rồi bấm lên nền cát để đặt |
-| Thẻ **Khung cảnh** | Ngày Nhiệt Đới, Hoàng Hôn, Đêm Huyền Ảo, Hồ Ngọc Bích, Vực Sâu Phát Quang |
+| Thẻ **Khung cảnh** | Mẫu bể dựng sẵn (Rồng & Thác Nước, Thủy Sinh Tự Nhiên, bấm 2 lần) và ánh sáng: LED Xanh Đêm, các kiểu Thủy Sinh, Ngày Nhiệt Đới, Hoàng Hôn, Đêm Huyền Ảo, Hồ Ngọc Bích, Vực Sâu Phát Quang |
 | Thẻ **Cho ăn** | Bấm vào bể để rắc thức ăn, cá bơi tới đớp |
 | Thẻ **Dọn bớt** / Shift + bấm | Vớt cá hoặc dọn đồ |
 | Chuột phải kéo | Xoay góc nhìn |
@@ -29,6 +29,8 @@ Mọi thứ đều dựng bằng code và shader (không cần file mô hình ng
 | L | Tạo gói hình nền Lively |
 | H | Ẩn / hiện giao diện |
 | F11 | Toàn màn hình |
+
+Bể mặc định là bể phong cảnh LED xanh: núi đá đen có thác nước chảy, bonsai, thành cổ Nhật 4 tầng, cổng torii, đèn đá, tượng rồng quấn cột mắt phát sáng và tàu đắm; tủ đá marble viền LED có chữ neon. Mọi thứ dựng bằng code, không cần file model.
 
 Bể cá tự lưu ở `%APPDATA%\Godot\app_userdata\BeCaMoUoc\be_ca.json`.
 

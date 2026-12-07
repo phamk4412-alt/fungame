@@ -277,7 +277,12 @@ func build(id: String, seed_v: int, ground_fn: Callable = Callable()) -> Node3D:
 		"reu": _reu(root, rng)
 		"seiryu": _seiryu(root, rng)
 		"lua_goc": _lua_goc(root, rng)
-		_: _da(root, rng)
+		_:
+			# vat lon kieu phong canh nam o lop con (decor_scenes.gd)
+			if has_method("_" + id):
+				call("_" + id, root, rng)
+			else:
+				_da(root, rng)
 	return root
 
 

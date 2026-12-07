@@ -7,7 +7,7 @@ extends Node3D
 
 const Catalog = preload("res://scripts/catalog.gd")
 const FishMesh = preload("res://scripts/fish_mesh.gd")
-const DecorBuilder = preload("res://scripts/decor.gd")
+const DecorBuilder = preload("res://scripts/decor_scenes.gd")
 const MeshBuilder = preload("res://scripts/mesh_builder.gd")
 const FishScript = preload("res://scripts/fish.gd")
 const FISH_BODY = preload("res://shaders/fish_body.gdshader")
@@ -19,7 +19,7 @@ const BG_SHADER = preload("res://shaders/background.gdshader")
 
 const SAVE_PATH := "user://be_ca.json"
 ## Ban luu cu hon (be mau kieu hoat hinh) se duoc thay bang be thuy sinh mau moi.
-const SAVE_VERSION := 2
+const SAVE_VERSION := 4
 const TANK_W := 12.0
 const TANK_D := 6.0
 const TANK_H := 7.0
@@ -36,6 +36,9 @@ var fish_mesh_cache := {}
 var fish_mats: Array = []
 var scene_mats: Array = []
 var ray_mats: Array = []
+var sand_mats: Array = []
+var cab_wood: Node3D
+var cab_led: Node3D
 
 var noise := FastNoiseLite.new()
 var rng := RandomNumberGenerator.new()
@@ -245,6 +248,7 @@ func _build_tank() -> void:
 	var sand_mi := MeshInstance3D.new()
 	sand_mi.mesh = mb.commit()
 	sand_mi.material_override = _mat({"front_sand_z": 2.25}, SAND_SHADER)
+	sand_mats.append(sand_mi.material_override)
 	add_child(sand_mi)
 	# vach cat nhin qua kinh (truoc, trai, phai)
 	var sk := MeshBuilder.new()
@@ -272,6 +276,7 @@ func _build_tank() -> void:
 	var skirt := MeshInstance3D.new()
 	skirt.mesh = sk.commit()
 	skirt.material_override = _mat({"side_dark": 1.0, "front_sand_z": 2.25}, SAND_SHADER)
+	sand_mats.append(skirt.material_override)
 	add_child(skirt)
 
 	# ---- nen sau be ----
@@ -328,22 +333,25 @@ func _build_tank() -> void:
 	for cx in [-W * 0.5, W * 0.5]:
 		for cz in [-D * 0.5, D * 0.5]:
 			_box(Vector3(t, TANK_H, t), Vector3(cx, TANK_H * 0.5, cz), edge)
+	# ---- kieu tu go + den treo (be thuy sinh) ----
+	cab_wood = Node3D.new()
+	add_child(cab_wood)
 	# den LED thuy sinh treo phia tren
 	var alu := StandardMaterial3D.new()
 	alu.albedo_color = Color(0.7, 0.72, 0.75)
 	alu.metallic = 0.9
 	alu.roughness = 0.3
-	_box(Vector3(TANK_W - 0.4, 0.12, 1.4), Vector3(0, TANK_H + 1.3, 0.2), alu)
+	_box(Vector3(TANK_W - 0.4, 0.12, 1.4), Vector3(0, TANK_H + 1.3, 0.2), alu, cab_wood)
 	led_mat = StandardMaterial3D.new()
 	led_mat.albedo_color = Color(0.9, 0.97, 1.0)
 	led_mat.emission_enabled = true
 	led_mat.emission = Color(0.9, 0.97, 1.0)
 	led_mat.emission_energy_multiplier = 4.0
-	_box(Vector3(TANK_W - 0.6, 0.02, 1.2), Vector3(0, TANK_H + 1.23, 0.2), led_mat)
+	_box(Vector3(TANK_W - 0.6, 0.02, 1.2), Vector3(0, TANK_H + 1.23, 0.2), led_mat, cab_wood)
 	var cable := StandardMaterial3D.new()
 	cable.albedo_color = Color(0.1, 0.1, 0.1)
 	for cx2 in [-TANK_W * 0.4, TANK_W * 0.4]:
-		_box(Vector3(0.015, 6.0, 0.015), Vector3(cx2, TANK_H + 4.3, 0.2), cable)
+		_box(Vector3(0.015, 6.0, 0.015), Vector3(cx2, TANK_H + 4.3, 0.2), cable, cab_wood)
 	# tham lot day va tu go soi
 	var mat_pad := StandardMaterial3D.new()
 	mat_pad.albedo_color = Color(0.05, 0.05, 0.05)
@@ -351,12 +359,93 @@ func _build_tank() -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.32, 0.22, 0.14)
 	wood.roughness = 0.55
-	_box(Vector3(W + 0.6, 3.0, D + 0.6), Vector3(0, -1.55, 0), wood)
+	_box(Vector3(W + 0.6, 3.0, D + 0.6), Vector3(0, -1.55, 0), wood, cab_wood)
+	_build_led_cabinet(W, D)
 	var room := StandardMaterial3D.new()
 	room.albedo_color = Color(0.06, 0.065, 0.07)
 	room.roughness = 0.9
 	_box(Vector3(60, 0.1, 40), Vector3(0, -3.1, 0), room)
 	_box(Vector3(60, 30, 0.1), Vector3(0, 10, -9), room)
+
+
+## Tu da marble den vien LED xanh, chu neon va man hinh thong so nuoc (kieu be "gaming").
+func _build_led_cabinet(W: float, D: float) -> void:
+	cab_led = Node3D.new()
+	add_child(cab_led)
+	var marble := ShaderMaterial.new()
+	marble.shader = preload("res://shaders/decor.gdshader")
+	for kv in [["albedo", Color(0.06, 0.06, 0.08)], ["albedo2", Color(0.015, 0.015, 0.025)], ["noise_scale", 0.7],
+			["veins", 0.75], ["vein_color", Color(0.42, 0.42, 0.55)], ["roughness_v", 0.12], ["caustic_strength", 0.0]]:
+		marble.set_shader_parameter(kv[0], kv[1])
+	var cw := W + 0.6
+	var cd := D + 0.6
+	var front_z := cd * 0.5
+	_box(Vector3(cw, 3.0, cd), Vector3(0, -1.55, 0), marble, cab_led)
+	var neon := StandardMaterial3D.new()
+	neon.albedo_color = Color(0.0, 0.0, 0.0)
+	neon.emission_enabled = true
+	neon.emission = Color(0.2, 0.45, 1.0)
+	neon.emission_energy_multiplier = 4.0
+	# day LED vien tu va nap be
+	_box(Vector3(cw, 0.035, 0.04), Vector3(0, -0.1, front_z + 0.02), neon, cab_led)
+	_box(Vector3(cw, 0.035, 0.04), Vector3(0, -3.0, front_z + 0.02), neon, cab_led)
+	for k in 5:
+		var x := lerpf(-cw * 0.5 + 0.02, cw * 0.5 - 0.02, float(k) / 4.0)
+		_box(Vector3(0.025, 2.85, 0.03), Vector3(x, -1.55, front_z + 0.015), neon, cab_led)
+	var lid := StandardMaterial3D.new()
+	lid.albedo_color = Color(0.03, 0.03, 0.04)
+	lid.roughness = 0.3
+	_box(Vector3(W + 0.1, 0.1, 0.35), Vector3(0, TANK_H + 0.05, D * 0.5 - 0.15), lid, cab_led)
+	_box(Vector3(W + 0.1, 0.1, 0.35), Vector3(0, TANK_H + 0.05, -D * 0.5 + 0.15), lid, cab_led)
+	_box(Vector3(W - 0.2, 0.02, 0.06), Vector3(0, TANK_H - 0.01, D * 0.5 - 0.2), neon, cab_led)
+	_box(Vector3(W - 0.2, 0.02, 0.06), Vector3(0, TANK_H - 0.01, -D * 0.5 + 0.2), neon, cab_led)
+	# chu neon
+	var script_font := SystemFont.new()
+	script_font.font_names = PackedStringArray(["Segoe Script", "Brush Script MT", "Segoe UI"])
+	script_font.font_italic = true
+	var title := Label3D.new()
+	title.text = "Bể Cá Mơ Ước"
+	title.font = script_font
+	title.font_size = 120
+	title.pixel_size = 0.0045
+	title.modulate = Color(0.55, 0.8, 2.4)
+	title.outline_modulate = Color(0.1, 0.3, 1.0, 0.7)
+	title.outline_size = 16
+	title.shaded = false
+	title.position = Vector3(0, -1.45, front_z + 0.03)
+	cab_led.add_child(title)
+	var sub := Label3D.new()
+	sub.text = "Mơ lớn  ·  Nuôi cá"
+	sub.font = script_font
+	sub.font_size = 64
+	sub.pixel_size = 0.0045
+	sub.modulate = Color(0.45, 0.7, 2.0)
+	sub.outline_size = 10
+	sub.outline_modulate = Color(0.1, 0.3, 1.0, 0.6)
+	sub.shaded = false
+	sub.position = Vector3(0, -2.05, front_z + 0.03)
+	cab_led.add_child(sub)
+	# man hinh thong so nuoc
+	var screen := StandardMaterial3D.new()
+	screen.albedo_color = Color(0.01, 0.02, 0.05)
+	screen.roughness = 0.05
+	_box(Vector3(1.5, 1.4, 0.04), Vector3(cw * 0.5 - 1.25, -1.55, front_z + 0.02), screen, cab_led)
+	var info := Label3D.new()
+	info.text = "26.5 °C\n7.2 pH\n0.0 ppm"
+	info.font_size = 64
+	info.pixel_size = 0.0045
+	info.line_spacing = 8
+	info.modulate = Color(0.5, 0.85, 2.2)
+	info.shaded = false
+	info.position = Vector3(cw * 0.5 - 1.25, -1.55, front_z + 0.05)
+	cab_led.add_child(info)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(0.25, 0.45, 1.0)
+	glow.light_energy = 2.0
+	glow.omni_range = 6.0
+	glow.position = Vector3(0, -2.0, front_z + 1.5)
+	cab_led.add_child(glow)
+	cab_led.visible = false
 
 
 func _build_effects() -> void:
@@ -472,6 +561,13 @@ func apply_theme(i: int) -> void:
 		m.set_shader_parameter("strength", t["ray_s"])
 	var sun_c: Color = t["sun"]
 	led_mat.emission = sun_c.lerp(Color.WHITE, 0.5)
+	var led_style: bool = t.get("cab", "go") == "led"
+	cab_led.visible = led_style
+	cab_wood.visible = not led_style
+	for m in sand_mats:
+		m.set_shader_parameter("front_sand_z", t.get("sand_z", 2.25))
+		m.set_shader_parameter("sand_a", t.get("sand_a", Color(0.72, 0.66, 0.56)))
+		m.set_shader_parameter("sand_b", t.get("sand_b", Color(0.48, 0.43, 0.36)))
 	_apply_theme_params()
 
 
@@ -1167,7 +1263,11 @@ func _show_category(cat: String) -> void:
 				var b := _card(d["name"], d["desc"], accent[cat], true, func(): selected = did)
 				b.button_pressed = selected == did
 		"canh":
-			hint_label.text = "Đổi ánh sáng, màu nước và không khí của bể"
+			hint_label.text = "Mẫu bể dựng sẵn (bấm 2 lần) và ánh sáng, màu nước của bể"
+			var presets := Catalog.preset_list()
+			for i in presets.size():
+				var pr: Dictionary = presets[i]
+				_card("Mẫu: " + String(pr["name"]), pr["desc"], Color(1.0, 0.85, 0.4), false, _on_preset_card.bind(i))
 			for i in themes.size():
 				var t: Dictionary = themes[i]
 				var ti: int = i
@@ -1196,6 +1296,14 @@ func _on_fish_card(fid: String) -> void:
 		spawn_fish(fid)
 	var count_txt := ("%d con " % n) if n > 1 else ""
 	toast("Đã thả %s%s" % [count_txt, sp["name"]])
+
+
+func _on_preset_card(pi: int) -> void:
+	if _confirm("preset%d" % pi):
+		var pr: Dictionary = Catalog.preset_list()[pi]
+		_load_data(pr["tank"])
+		save_state()
+		toast("Đã dựng bể mẫu: " + String(pr["name"]))
 
 
 func _on_theme_card(ti: int) -> void:

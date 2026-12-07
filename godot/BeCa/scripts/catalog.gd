@@ -53,6 +53,15 @@ static func fish_list() -> Array:
 			"sheen": Color(0.8, 0.9, 1.0), "metal": 0.5, "speed": 0.55, "school": 1, "zone": [0.3, 0.8],
 		},
 		{
+			"id": "ca_than_tien_vang", "name": "Cá Thần Tiên Vàng", "desc": "Vàng chanh, sọc đen kiêu sa",
+			"size": 0.85, "h": 0.95, "w": 0.14, "tail": 0.5, "spread": 0.8, "fork": 0.5,
+			"dorsal": 0.85, "dorsal_u": [0.3, 0.7], "anal": 0.85, "long_fins": true,
+			"top": Color(1.0, 0.82, 0.15), "belly": Color(1.0, 0.95, 0.6),
+			"stripe": Color(0.04, 0.04, 0.05), "stripes": 3.0, "stripe_w": 0.2, "stripe_u": [0.3, 0.95],
+			"fin": Color(1.0, 0.85, 0.3), "fin_tip": Color(0.05, 0.05, 0.05), "fin_alpha": 0.65,
+			"sheen": Color(1.0, 0.95, 0.6), "metal": 0.45, "speed": 0.55, "school": 1, "zone": [0.35, 0.85],
+		},
+		{
 			"id": "ca_he", "name": "Cá Hề", "desc": "Cam rực, ba sọc trắng viền đen",
 			"size": 0.5, "h": 0.42, "w": 0.24, "tail": 0.3, "spread": 0.45, "fork": 0.0,
 			"dorsal": 0.2, "dorsal_u": [0.3, 0.75], "anal": 0.12, "long_fins": false,
@@ -134,12 +143,20 @@ static func decor_list() -> Array:
 		{"id": "reu", "cat": "cay", "name": "Rêu Java", "desc": "Đụn rêu mềm mịn"},
 		{"id": "duong_xi", "cat": "cay", "name": "Dương Xỉ", "desc": "Lá rộng trên đá"},
 		{"id": "cay_do", "cat": "cay", "name": "Cây Lá Đỏ", "desc": "Thân mảnh, lá đỏ hồng"},
+		{"id": "bonsai", "cat": "cay", "name": "Bonsai Trên Đá", "desc": "Cây cổ thụ mini, tán như mây"},
+		{"id": "nui_thac", "cat": "da", "name": "Núi Thác Nước", "desc": "Vách đá đen, thác chảy trắng xoá"},
+		{"id": "da_nui", "cat": "da", "name": "Đá Núi Đen", "desc": "Cụm đá lởm chởm phủ rêu"},
 		{"id": "seiryu", "cat": "da", "name": "Bố Cục Đá Seiryu", "desc": "Đá xám vân trắng kiểu Iwagumi"},
 		{"id": "lua", "cat": "da", "name": "Lũa Rễ Cây", "desc": "Nhánh lũa mảnh phủ rêu"},
 		{"id": "da_lon", "cat": "da", "name": "Tảng Đá Rêu", "desc": "Chồng đá lớn phủ rêu"},
 		{"id": "da", "cat": "da", "name": "Đá Cuội", "desc": "Cụm đá nhỏ nhẵn"},
 		{"id": "lua_goc", "cat": "da", "name": "Gốc Lũa", "desc": "Gốc lũa nằm ngang"},
 		{"id": "cot_da", "cat": "da", "name": "Phế Tích Cột Đá", "desc": "Tàn tích cổ đại"},
+		{"id": "rong_than", "cat": "trang_tri", "name": "Tượng Rồng", "desc": "Rồng đá quấn cột, mắt phát sáng"},
+		{"id": "thanh_nhat", "cat": "trang_tri", "name": "Thành Cổ Nhật", "desc": "Thành 4 tầng mái cong"},
+		{"id": "tau_dam", "cat": "trang_tri", "name": "Tàu Đắm", "desc": "Thuyền buồm cổ chìm nghiêng"},
+		{"id": "torii", "cat": "trang_tri", "name": "Cổng Torii", "desc": "Cổng đỏ thần đạo"},
+		{"id": "den_da", "cat": "trang_tri", "name": "Đèn Đá", "desc": "Đèn lồng đá toả ánh vàng"},
 		{"id": "hai_quy", "cat": "trang_tri", "name": "Hải Quỳ", "desc": "Xúc tu tím, đầu phát sáng"},
 		{"id": "san_ho", "cat": "trang_tri", "name": "San Hô Cành", "desc": "Cành hồng, ngọn sáng đêm"},
 		{"id": "lau_dai", "cat": "trang_tri", "name": "Lâu Đài", "desc": "Tháp nhọn, cửa sổ sáng đèn"},
@@ -153,6 +170,17 @@ static func decor_list() -> Array:
 ## Khung canh: mau anh sang, nuoc, nen va hieu ung.
 static func theme_list() -> Array:
 	return [
+		{
+			"name": "LED Xanh Đêm", "cab": "led",
+			"sun": Color(0.62, 0.75, 1.0), "sun_e": 2.3, "sun_rot": Vector3(-80, 10, 0),
+			"fog": Color(0.03, 0.08, 0.25), "fog_d": 0.012,
+			"amb": Color(0.25, 0.38, 0.85), "amb_e": 0.55,
+			"bg_top": Color(0.08, 0.2, 0.48), "bg_bot": Color(0.01, 0.03, 0.1), "far": 1.0,
+			"water": Color(0.1, 0.28, 0.6),
+			"caustic": Color(0.6, 0.8, 1.0), "caustic_s": 0.85,
+			"ray": Color(0.55, 0.72, 1.0), "ray_s": 0.12, "glow": 0.95, "night": 0.35, "lamp": 0.7,
+			"sand_z": -10.0, "sand_a": Color(0.86, 0.87, 0.9), "sand_b": Color(0.6, 0.61, 0.66),
+		},
 		{
 			"name": "Thủy Sinh Tự Nhiên",
 			"sun": Color(1.0, 0.98, 0.94), "sun_e": 2.1, "sun_rot": Vector3(-76, 15, 0),
@@ -236,11 +264,58 @@ static func theme_list() -> Array:
 	]
 
 
-## Be ca mac dinh: bo cuc thuy sinh kieu Nature Aquarium.
+## Be ca mac dinh: be phong canh LED xanh (rong, thac nuoc, thanh co, tau dam).
 static func starter_tank() -> Dictionary:
+	return dragon_tank()
+
+
+## Cac mau be dung san (tab Khung canh).
+static func preset_list() -> Array:
+	return [
+		{"name": "Rồng & Thác Nước", "desc": "LED xanh, thành cổ, tàu đắm", "tank": dragon_tank()},
+		{"name": "Thủy Sinh Tự Nhiên", "desc": "Thảm cây, lũa, đá Seiryu", "tank": nature_tank()},
+	]
+
+
+static func dragon_tank() -> Dictionary:
 	return {
-		"v": 2,
+		"v": 4,
 		"theme": 0,
+		"fish": _repeat("ca_koi", 3) + _repeat("ca_vang", 6) + _repeat("ca_than_tien_vang", 4) + _repeat("ca_than_tien", 2)
+			+ _repeat("ca_neon", 24) + _repeat("ca_mui_do", 10),
+		"decor": [
+			{"t": "nui_thac", "x": -4.1, "z": -1.5, "r": 0.15, "s": 1.35, "seed": 51},
+			{"t": "thanh_nhat", "x": -1.6, "z": -1.9, "r": 0.0, "s": 1.0, "seed": 52},
+			{"t": "rong_than", "x": 1.5, "z": -1.3, "r": 0.0, "s": 1.0, "seed": 54},
+			{"t": "tau_dam", "x": 3.6, "z": 0.2, "r": -0.3, "s": 0.85, "seed": 55},
+			{"t": "bonsai", "x": -2.4, "z": -0.2, "r": 0.0, "s": 0.9, "seed": 53},
+			{"t": "torii", "x": -3.0, "z": 1.3, "r": 0.15, "s": 0.75, "seed": 56},
+			{"t": "den_da", "x": -1.6, "z": 1.4, "r": 0.0, "s": 0.8, "seed": 57},
+			{"t": "da_nui", "x": -0.3, "z": 1.3, "r": 0.0, "s": 0.8, "seed": 58},
+			{"t": "da_nui", "x": 2.6, "z": 1.9, "r": 1.0, "s": 0.7, "seed": 59},
+			{"t": "da_nui", "x": 5.3, "z": 2.0, "r": 2.0, "s": 0.6, "seed": 60},
+			{"t": "san_ho", "x": 5.3, "z": 1.0, "r": 0.0, "s": 0.8, "seed": 61},
+			{"t": "san_ho", "x": 2.5, "z": 0.7, "r": 0.0, "s": 0.55, "seed": 62},
+			{"t": "sui_khi", "x": 5.3, "z": -2.4, "r": 0.0, "s": 1.0, "seed": 63},
+			{"t": "rotala_xanh", "x": 5.1, "z": -2.0, "r": 0.0, "s": 0.85, "seed": 64},
+			{"t": "rotala_do", "x": -5.3, "z": -2.3, "r": 0.0, "s": 0.8, "seed": 65},
+			{"t": "rong", "x": 5.6, "z": -1.0, "r": 0.0, "s": 0.9, "seed": 66},
+			{"t": "crypto", "x": -5.3, "z": 1.0, "r": 0.0, "s": 1.0, "seed": 67},
+			{"t": "ray", "x": 0.3, "z": 0.6, "r": 0.0, "s": 1.0, "seed": 68},
+			{"t": "reu", "x": -0.9, "z": 0.4, "r": 0.0, "s": 1.0, "seed": 69},
+			{"t": "reu", "x": 1.0, "z": 1.7, "r": 0.0, "s": 0.9, "seed": 70},
+			{"t": "reu", "x": 0.0, "z": 2.2, "r": 0.0, "s": 1.1, "seed": 71},
+			{"t": "co", "x": -4.4, "z": 2.0, "r": 0.0, "s": 0.8, "seed": 72},
+			{"t": "co", "x": 3.4, "z": 2.3, "r": 0.0, "s": 0.7, "seed": 73},
+		],
+	}
+
+
+## Bo cuc thuy sinh kieu Nature Aquarium.
+static func nature_tank() -> Dictionary:
+	return {
+		"v": 4,
+		"theme": 1,
 		"fish": _repeat("ca_neon", 24) + _repeat("ca_mui_do", 12) + _repeat("ca_tam_giac", 10) + [
 			{"s": "ca_than_tien"}, {"s": "ca_than_tien"},
 		],
