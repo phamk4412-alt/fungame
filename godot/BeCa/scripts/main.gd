@@ -829,11 +829,11 @@ func _is_decor_tool() -> bool:
 func _update_marker() -> void:
 	if marker == null:
 		return
-	var show := false
+	var want := false
 	if not preview_mode and (_is_decor_tool() and selected != "") or tool_cat == "an" or tool_cat == "xoa":
 		var hit = ray_to_sand(last_mouse)
 		if hit != null:
-			show = true
+			want = true
 			var hp: Vector3 = hit
 			marker.global_position = hp + Vector3(0, 0.05, 0)
 			var mm: StandardMaterial3D = marker.material_override
@@ -843,7 +843,7 @@ func _update_marker() -> void:
 				mm.albedo_color = Color(1.0, 0.8, 0.3, 0.7)
 			else:
 				mm.albedo_color = Color(0.3, 1.0, 0.9, 0.7)
-	marker.visible = show and not preview_mode
+	marker.visible = want and not preview_mode
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -872,6 +872,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P:
 				if not wallpaper_mode:
 					set_preview(not preview_mode)
+			KEY_K:
+				if not wallpaper_mode:
+					take_screenshot()
+			KEY_L:
+				if not wallpaper_mode:
+					make_lively_package()
 			KEY_H:
 				if ui_layer != null and not preview_mode:
 					ui_layer.visible = not ui_layer.visible
@@ -891,9 +897,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _click(mpos: Vector2, shift: bool) -> void:
 	if wallpaper_mode or preview_mode:
-		var h0 = ray_to_sand(mpos)
-		var p0: Vector3 = h0 if h0 != null else ray_to_mid(mpos)
-		drop_food(p0.x, p0.z)
+		_drop_food_at(mpos)
 		return
 	if shift or tool_cat == "xoa":
 		_remove_at(mpos)
@@ -903,9 +907,7 @@ func _click(mpos: Vector2, shift: bool) -> void:
 			if selected != "":
 				spawn_fish(selected, ray_to_mid(mpos))
 		"an":
-			var h1 = ray_to_sand(mpos)
-			var p1: Vector3 = h1 if h1 != null else ray_to_mid(mpos)
-			drop_food(p1.x, p1.z)
+			_drop_food_at(mpos)
 		"cay", "da", "trang_tri":
 			if selected == "":
 				toast("Chọn một món ở thanh dưới trước nhé")
@@ -917,6 +919,16 @@ func _click(mpos: Vector2, shift: bool) -> void:
 			var x := clampf(hp.x, -5.3, 5.3)
 			var z := clampf(hp.z, -2.4, 2.4)
 			place_decor(selected, x, z, rng.randf() * TAU, rng.randf_range(0.85, 1.15), rng.randi_range(1, 99999))
+
+
+func _drop_food_at(mpos: Vector2) -> void:
+	var h = ray_to_sand(mpos)
+	var p: Vector3
+	if h != null:
+		p = h
+	else:
+		p = ray_to_mid(mpos)
+	drop_food(p.x, p.z)
 
 
 func _remove_at(mpos: Vector2) -> void:
@@ -1280,8 +1292,8 @@ func make_lively_package() -> void:
 	OS.shell_show_in_file_manager(zip_path)
 
 
-func _zip_bytes(zp: ZIPPacker, name: String, data: PackedByteArray) -> void:
-	zp.start_file(name)
+func _zip_bytes(zp: ZIPPacker, entry_name: String, data: PackedByteArray) -> void:
+	zp.start_file(entry_name)
 	zp.write_file(data)
 	zp.close_file()
 

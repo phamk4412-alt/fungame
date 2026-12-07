@@ -25,6 +25,8 @@ Mọi thứ đều dựng bằng code và shader (không cần file mô hình ng
 | R | Xoay món đồ gần chuột |
 | F | Rắc thức ăn |
 | P / Esc | Bật / tắt xem thử chế độ hình nền |
+| K | Chụp ảnh bể (lưu vào thư mục Pictures) |
+| L | Tạo gói hình nền Lively |
 | H | Ẩn / hiện giao diện |
 | F11 | Toàn màn hình |
 

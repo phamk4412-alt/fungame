@@ -168,7 +168,7 @@ func bubble_emitter(parent: Node3D, pos: Vector3, amount: int, radius: float, si
 		_bubble_mat.albedo_color = Color(0.85, 0.97, 1.0, 0.9)
 		_bubble_mat.vertex_color_use_as_albedo = true
 		_bubble_mesh = QuadMesh.new()
-		_bubble_mesh.size = Vector2(1.0, 1.0)
+		_bubble_mesh.size = Vector2(0.09, 0.09)
 		_bubble_mesh.material = _bubble_mat
 	var p := GPUParticles3D.new()
 	var pm := ParticleProcessMaterial.new()
@@ -179,13 +179,11 @@ func bubble_emitter(parent: Node3D, pos: Vector3, amount: int, radius: float, si
 	pm.initial_velocity_min = 0.9
 	pm.initial_velocity_max = 1.3
 	pm.gravity = Vector3(0, 0.55, 0)
-	pm.turbulence_enabled = true
-	pm.turbulence_noise_strength = 1.2
-	pm.turbulence_noise_scale = 1.5
-	pm.turbulence_influence_min = 0.03
-	pm.turbulence_influence_max = 0.09
-	pm.scale_min = size * 0.5
-	pm.scale_max = size * 1.6
+	# lac lu nhe sang hai ben khi noi len (khong dung turbulence vi no lam bong bong di lung tung)
+	pm.tangential_accel_min = -0.15
+	pm.tangential_accel_max = 0.15
+	pm.scale_min = size * 8.0
+	pm.scale_max = size * 18.0
 	p.process_material = pm
 	p.draw_pass_1 = _bubble_mesh
 	p.amount = amount
@@ -535,7 +533,7 @@ func _ruong(root: Node3D, rng: RandomNumberGenerator) -> void:
 	bubble_emitter(root, Vector3(0.0, 0.55, -0.1), 10, 0.15, 0.08)
 
 
-func _tho_lan(root: Node3D, rng: RandomNumberGenerator) -> void:
+func _tho_lan(root: Node3D, _rng: RandomNumberGenerator) -> void:
 	var brass := decor_mat("dong_thau", {"albedo": Color(0.85, 0.6, 0.3), "albedo2": Color(0.45, 0.35, 0.2), "metallic_v": 0.85, "roughness_v": 0.35, "noise_scale": 4.0, "moss": 0.3})
 	var glass := decor_mat("kinh_mu", {"albedo": Color(0.08, 0.15, 0.18), "albedo2": Color(0.05, 0.1, 0.12), "metallic_v": 0.5, "roughness_v": 0.05, "emission_color": Color(0.4, 0.9, 1.0), "emission_energy": 0.15, "night_emission": 1.5})
 	var collar := CylinderMesh.new()
@@ -567,7 +565,7 @@ func _tho_lan(root: Node3D, rng: RandomNumberGenerator) -> void:
 	bubble_emitter(root, Vector3(0, 1.45, -0.1), 14, 0.04, 0.07)
 
 
-func _sui_khi(root: Node3D, rng: RandomNumberGenerator) -> void:
+func _sui_khi(root: Node3D, _rng: RandomNumberGenerator) -> void:
 	var m := decor_mat("da_sui", {"albedo": Color(0.3, 0.35, 0.5), "albedo2": Color(0.15, 0.18, 0.3), "noise_scale": 12.0, "roughness_v": 0.95})
 	var c := CylinderMesh.new()
 	c.top_radius = 0.18

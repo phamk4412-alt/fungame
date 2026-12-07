@@ -91,5 +91,6 @@ void fragment() {
 	e += glow_color.rgb * gl * glow * (1.0 + night * 1.5);
 	col = mix(col, glow_color.rgb, gl * min(glow, 1.0) * 0.7);
 	ALBEDO = col;
-	EMISSION = e;
+	// dem toi: ca van hien ro nho anh sang ho ca
+	EMISSION = e + col * 0.12 * night;
 }
