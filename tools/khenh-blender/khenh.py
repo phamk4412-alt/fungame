@@ -831,13 +831,62 @@ def toon_preview(cid, rig, out_dir, keys=None):
 
 paint.preview = toon_preview
 
+def render_video(rig, cam, out_mp4):
+    """Quay đứng thở rồi đi bộ (2 vòng) từ góc 3/4, nền xám nhạt như bảng thiết kế."""
+    import anim, subprocess, shutil, tempfile
+    sc = bpy.context.scene
+    sc.cycles.samples = 10
+    sc.cycles.use_denoising = True
+    sc.render.film_transparent = False
+    w = sc.world
+    w.node_tree.nodes['Background'].inputs[0].default_value = (0.72, 0.72, 0.75, 1)
+    w.node_tree.nodes['Background'].inputs[1].default_value = 0.06
+    sc.view_settings.view_transform = 'Standard'
+    sc.render.resolution_x, sc.render.resolution_y = 540, 810
+    cam.location = (1.7, -3.6, 1.05)
+    cam.rotation_euler = (Vector((0, 0, 0.95)) - Vector(cam.location)).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.lens = 45
+    tmp = tempfile.mkdtemp()
+    n = 0
+    for act, frames, loops in (('dung_tho', 48, 1), ('di_bo', 32, 2)):
+        anim.play(rig, bpy.data.actions[act], frames)
+        for lp in range(loops):
+            for f in range(1, frames + 1):
+                sc.frame_set(f)
+                sc.render.filepath = os.path.join(tmp, f'{n:04d}.png')
+                bpy.ops.render.render(write_still=True)
+                n += 1
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', '24', '-i', os.path.join(tmp, '%04d.png'),
+                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '22', out_mp4], check=True)
+    shutil.rmtree(tmp)
+    print('wrote video', out_mp4)
+
+
 if __name__ == '__main__':
     args = sys.argv[1:]
     out = args[args.index('--out') + 1] if '--out' in args else 'out'
     prev = args[args.index('--preview') + 1] if '--preview' in args else None
     ANIME['on'] = '--real' not in args
     blend = args[args.index('--blend') + 1] if '--blend' in args else None
-    build.build_char('khenh', out, prev)
+    import anim
+    _tp = paint.preview
+
+    def _with_anim(cid, rig, out_dir, keys=None):
+        anim.add_actions(rig)
+        anim.play(rig, None, 32)
+        if out_dir:
+            _tp(cid, rig, out_dir, keys)
+    paint.preview = _with_anim
+    build.build_char('khenh', out, prev or '/tmp/khenh-prev')
+    # xuất lại GLB kèm hai hoạt ảnh (vật liệu vẫn là Principled ở bước này)
+    for o in bpy.context.scene.objects:
+        o.select_set(o.type in ('MESH', 'ARMATURE'))
+    bpy.ops.export_scene.gltf(filepath=os.path.join(out, 'khenh.glb'), export_format='GLB', use_selection=True, export_skins=True,
+                              export_morph=False, export_animations=True, export_animation_mode='NLA_TRACKS',
+                              export_image_format='WEBP', export_image_quality=82, export_yup=True, export_apply=False,
+                              export_materials='EXPORT', export_extras=False, export_tangents=False)
+    print('wrote anim glb', os.path.getsize(os.path.join(out, 'khenh.glb')))
+    video = args[args.index('--video') + 1] if '--video' in args else None
     if blend:
         # file .blend: để sẵn tô kiểu hoạt hình + viền, đèn mặt trời, camera
         os.makedirs(blend, exist_ok=True)
@@ -852,5 +901,10 @@ if __name__ == '__main__':
         cam.rotation_euler = (Vector((0, 0, 0.9)) - Vector(cam.location)).to_track_quat('-Z', 'Y').to_euler()
         sc.camera = cam
         sc.render.engine = 'CYCLES'
+        sc.cycles.preview_samples = 16
+        rig = bpy.data.objects['rig']
+        if video:
+            render_video(rig, cam, video)
+        anim.play(rig, bpy.data.actions['di_bo'], 32)
         bpy.ops.file.pack_all()
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(blend, 'khenh.blend'), compress=True)
