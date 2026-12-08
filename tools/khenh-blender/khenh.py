@@ -19,9 +19,9 @@ RED = (0.62, 0.05, 0.05)
 
 chars.CHARS['khenh'] = dict(
     h=1.78, sleeve=1.0, outfit='military', hair='anime', glasses=False, gear=True,
-    skin=(0.93, 0.80, 0.70), hairCol=(0.025, 0.024, 0.03), shirt=BLACK, inner=(0.06, 0.06, 0.065),
-    pantsCol=(0.04, 0.04, 0.045), shoe=(0.025, 0.025, 0.027), iris=(0.22, 0.14, 0.09), thin=0.95, wide=1.02,
-    head=0.97, tex=2048, face=dict(brow=0.9, jaw=1.25, nose=0.95, cheek=0.7, chin=1.05, lips=0.85, bags=0.0))
+    skin=(1.0, 0.89, 0.81), neckW=0.74, neck=0.8, hairCol=(0.025, 0.024, 0.03), shirt=BLACK, inner=(0.06, 0.06, 0.065),
+    pantsCol=(0.04, 0.04, 0.045), shoe=(0.025, 0.025, 0.027), iris=(0.22, 0.14, 0.09), thin=0.93, wide=1.02,
+    head=0.92, tex=2048, face=dict(brow=0.9, jaw=1.25, nose=0.95, cheek=0.7, chin=1.05, lips=0.85, bags=0.0))
 
 
 # ---------------------------------------------------------------- hình khối
@@ -77,7 +77,7 @@ def anime_hair(J, C):
     s, hC = J['s'], J['hC']
     c, r = head_ellipsoid(J)
     rng = np.random.default_rng(31)
-    out = [extras.cap_shell(J, C, 0.012, lambda x, y, z, s: smooth(0.0, 0.012 * s, z - extras.hairline(x, y, s)), clump=0.005)]
+    out = [extras.cap_shell(J, C, 0.007, lambda x, y, z, s: smooth(0.0, 0.012 * s, z - extras.hairline(x, y, s)), clump=0.005)]
     acc = Acc()
 
     def lock(root_dir, flow, L, w, curl=0.0, lift=0.012, twist=0.0):
@@ -113,7 +113,7 @@ def anime_hair(J, C):
         out_h = np.array([d[0], d[1], 0.0])
         out_h /= np.linalg.norm(out_h) + 1e-9
         flow = out_h * 0.9 + np.array([0, 0.35, -0.2]) + rng.normal(0, 0.15, 3)
-        lock(d, flow, rng.uniform(0.08, 0.12) * s, rng.uniform(0.022, 0.032) * s, lift=rng.uniform(0.004, 0.01))
+        lock(d, flow, rng.uniform(0.06, 0.095) * s, rng.uniform(0.02, 0.03) * s, lift=rng.uniform(0.006, 0.012))
     # gáy + hai bên tai: lọn ngắn chĩa xuống
     for i in range(26):
         az = rng.uniform(-0.2, np.pi + 0.2)  # nửa sau (y > 0)
@@ -130,9 +130,10 @@ def anime_hair(J, C):
     for i in range(24):
         a = rng.uniform(-1.0, 1.0)
         d = np.array([np.sin(a) * 0.8, -0.62, 0.72 + rng.uniform(-0.04, 0.1)])
-        sweep = -0.35 + 0.5 * a
-        flow = np.array([sweep + rng.normal(0, 0.12), -0.45, -1.0])
-        lock(d, flow, rng.uniform(0.07, 0.095) * s, rng.uniform(0.02, 0.028) * s, lift=0.006)
+        sweep = -0.55 + 0.45 * a
+        flow = np.array([sweep + rng.normal(0, 0.1), -0.6, -0.75])
+        ln = (0.05 + 0.02 * rng.random() + 0.025 * (a < -0.3)) * s   # lọn bên phải dài hơn, rủ qua kính
+        lock(d, flow, ln, rng.uniform(0.018, 0.026) * s, lift=0.008)
     out.append(acc.part('hairlocks', PART['hair']))
     out[-1].mat = 'body'
     out[-1].subdiv = 0
@@ -186,7 +187,7 @@ def cape(J, C):
     rows = []
     for i, (R, z) in enumerate(prof):
         t = i / (nv - 1)
-        open_half = np.radians(30 + 14 * t ** 0.8)
+        open_half = np.radians(30 + 48 * smooth(0.06, 0.32, t))
         a = np.linspace(-np.pi / 2 + open_half, 3 * np.pi / 2 - open_half, NA)
         back = np.clip(np.sin(a), 0, 1)
         depth = 0.56 + 0.06 * back
@@ -198,7 +199,8 @@ def cape(J, C):
         y *= fold
         zz = np.full_like(a, z)
         if i == nv - 1:  # vạt sau dài hơn, mép răng cưa
-            zz = zz - 0.14 * k * back ** 1.5 - 0.03 * k * np.abs(np.sin(a * 6.5)) * (0.4 + back)
+            tri = np.abs(((a * 7.0 / np.pi + 0.5) % 2) - 1)  # răng cưa nhọn
+            zz = zz - 0.12 * k * back ** 1.5 - 0.09 * k * tri * (0.5 + back) + 0.03 * k
         rows.append(np.stack([x, y, zz], 1))
     G = np.array(rows)  # (nv, NA, 3)
     # pháp tuyến thô để đẩy lớp lót vào trong
@@ -359,13 +361,7 @@ def gear(J, C):
         ax_ = np.array([sd, 0, -0.42]) / np.hypot(1, 0.42)
         nz_ = np.cross(ax_, np.array([0, 1, 0])) * sd
         v, f = box(c0, ax_, np.array([0, 1, 0]), nz_, 0.05 * k, 0.032 * k, 0.005)
-        epa.add(v, f, 'spine')
-        v, f = box(c0 + ax_ * 0.05 * k, ax_, np.array([0, 1, 0]), nz_, 0.004, 0.033 * k, 0.006)
-        red.add(v, f, 'spine')
-        aa = np.linspace(0, 2 * np.pi, 13)
-        ring = c0 - ax_ * 0.02 * k + nz_ * 0.006 + np.stack([np.cos(aa) * 0.006, np.sin(aa) * 0.006, np.zeros_like(aa)], 1)
-        v, f = tube(ring, 0.0028, 0.0028, segs=6, caps=(False, False), side=(0, 0, 1))
-        gold.add(v, f, 'spine')
+
     # giày chiến đấu: cổ giày + 3 đai ngang + đế dày
     for tag in 'LR':
         A = J['A' + tag]
@@ -380,7 +376,7 @@ def gear(J, C):
         sd = np.sign(A[0])
         v, f = box(np.array([A[0] + sd * 0.006, A[1] - 0.07 * k, 0.009]), np.array([1, 0, 0]), np.array([0, 1, 0]), np.array([0, 0, 1]), 0.046 * k, 0.122 * k, 0.009)
         leather.add(v, f, 'shin_' + tag)
-    parts += [leather.part('leather_gear'), metal.part('metal_gear'), gold.part('gold_gear'), epa.part('black_epaulette'), red.part('red_collar')]
+    parts += [leather.part('leather_gear'), metal.part('metal_gear'), gold.part('gold_gear'), red.part('red_collar')]
     return parts
 
 
@@ -484,6 +480,8 @@ def extra_patched(C, name):
         return mat('leather', (0.02, 0.019, 0.02), 0.32, cull=False)
     if name.startswith('gold'):
         return mat('gold', (0.86, 0.64, 0.3), 0.28, metal=1.0, cull=False)
+    if name.startswith('metal_frame'):
+        return mat('frame_dark', (0.07, 0.07, 0.08), 0.3, metal=1.0, cull=False)
     if name.startswith('metal') or name.startswith('silver'):
         return mat('silver', (0.62, 0.62, 0.64), 0.3, metal=1.0, cull=False)
     m = _orig_extra(C, name)
@@ -547,13 +545,312 @@ def preview(cid, rig, out_dir, keys=None):
     bpy.data.objects.remove(fl)
 
 
-paint.preview = preview
+
+
+# ---------------------------------------------------------------- đầu kiểu anime
+import body as _body
+import head as _head
+from geo import gauss
+_orig_build_head = _body.build_head
+ANIME = {'on': False}
+
+
+def anime_head(P):
+    """Đầu anime: sọ tròn, hàm thon chữ V, cằm nhọn, mũi nhỏ, mặt trước phẳng để vẽ mắt."""
+    if not ANIME['on']:
+        return _orig_build_head(P)
+    s = P.get('scale', 1.0)
+    U, faces = _head.quad_sphere(34)
+    c = np.array([0.0, 0.006, 0.014])
+    r = np.array([0.073, 0.088, 0.106])
+    V = c + U * r
+    x, y, z = V[:, 0], V[:, 1], V[:, 2]
+    fw = smooth(0.15, -0.55, U[:, 1])          # 1 = phía trước mặt
+    t = smooth(-0.012, -0.092, z)               # 0 ngang gò má → 1 gần cằm
+    x = x * (1 - 0.22 * t - 0.3 * t ** 2 * fw)
+    z = z - 0.008 * t ** 2 * fw
+    y = y - 0.006 * t * fw
+    # mặt trước hơi phẳng, gò má cao
+    y = y + 0.006 * fw * smooth(0.02, -0.03, z) * (1 - t) * np.exp(-(x / 0.05) ** 2)
+    # mũi nhỏ, sống mũi thẳng
+    zn = np.clip((-0.008 - z) / 0.04, 0, 1)
+    nose = (0.0015 + 0.006 * zn ** 1.6) * np.exp(-(x / (0.0045 + 0.003 * zn)) ** 2) * (z > -0.05) * smooth(-0.052, -0.044, z)
+    y = y - nose * fw
+    # cung mày + hốc mắt nông
+    for sx in (-1, 1):
+        y = y - 0.0025 * fw * gauss(x, z, sx * 0.03, 0.016, 0.02, 0.005)
+        y = y + 0.0018 * fw * gauss(x, z, sx * 0.031, -0.004, 0.012, 0.007)
+    # môi rất nhẹ
+    y = y - 0.0012 * fw * gauss(x, z, 0, -0.072, 0.01, 0.004)
+    V = np.stack([x, y, z], 1) * s
+    L = {'eye': (0.031 * s, -0.004 * s), 'mouth': -0.07 * s, 'eyeR': 0.0122 * s, 'scale': s}
+    cand = np.where(V[:, 1] < 0, (V[:, 0] - 0.031 * s) ** 2 + (V[:, 2] + 0.004 * s) ** 2, 1e9)
+    L['eyeY'] = float(V[np.argmin(cand), 1])
+    return V, faces, {'smile': V.copy()}, L
+
+
+_body.build_head = anime_head
+build.make_eyes = lambda C, J, rig: None
+paint.HEAD_UV = 4.2
+_orig_face = paint.face
+
+
+def anime_face(C, J, P, N, pid, col, isHead, front, mid, fine):
+    """Vẽ mặt anime lên da: mắt dài sắc, tròng nâu đen, viền mi dày, mày thẳng xếch, mũi một nét, miệng một nét."""
+    if not ANIME['on']:
+        return _orig_face(C, J, P, N, pid, col, isHead, front, mid, fine)
+    s, hC = J['s'], J['hC']
+    x, y, z = P[:, 0], P[:, 1], P[:, 2] - hC
+    H = isHead & (y < 0.0) & (N[:, 1] < -0.15)
+    ink = np.array([0.035, 0.025, 0.03])
+    skin = np.array(C['skin'])
+    col = np.where(H[:, None], mix_(col, skin, 0.6), col)
+    ex0, ez = 0.031 * s, -0.004 * s
+    for sx in (-1, 1):
+        ex = sx * ex0
+        u = (x - ex) / (0.0138 * s) * sx           # -1 khoé trong → +1 đuôi mắt
+        uc = np.clip(u, -1, 1)
+        arc = np.sqrt(np.clip(1 - uc ** 2, 0, 1))
+        zu = ez + 0.0060 * s * arc ** 0.8 + 0.0014 * s * uc
+        zl = ez - 0.0042 * s * arc + 0.0010 * s * uc
+        inside = H & (np.abs(u) < 1) & (z < zu) & (z > zl)
+        # lòng trắng, bóng mi phủ ở trên
+        scl = np.array([0.95, 0.94, 0.93]) * (1 - 0.35 * smooth(zu - 0.0025 * s, zu, z))[:, None]
+        col = np.where(inside[:, None], scl, col)
+        # tròng mắt
+        ic = np.array([ex + sx * 0.0006 * s, ez + 0.0006 * s])
+        di = np.sqrt(((x - ic[0]) / (0.0056 * s)) ** 2 + ((z - ic[1]) / (0.0068 * s)) ** 2)
+        iris = inside & (di < 1)
+        g = np.clip((z - (ic[1] - 0.0068 * s)) / (0.0136 * s), 0, 1)
+        icol = mix_(np.array([0.36, 0.25, 0.19]), np.array([0.07, 0.05, 0.05]), g ** 0.7)
+        icol = mix_(icol, ink, smooth(0.8, 1.0, di))       # viền tròng
+        icol = mix_(icol, np.array([0.02, 0.015, 0.015]), smooth(0.45, 0.35, di))  # con ngươi
+        col = np.where(iris[:, None], icol, col)
+        # đốm sáng
+        for hx, hz, hr in ((0.0022, 0.0028, 0.0013), (-0.0018, -0.0026, 0.0007)):
+            hl = inside & (((x - ic[0] - sx * hx * s) ** 2 + (z - ic[1] - hz * s) ** 2) < (hr * s) ** 2)
+            col[hl] = np.array([1.0, 1.0, 1.0])
+        # viền mi trên dày, đuôi mi vểnh
+        th = (0.0011 + 0.0017 * smooth(-0.4, 0.9, u)) * s
+        lash = H & (u > -1.08) & (u < 1.12) & (z > zu - 0.0005 * s) & (z < zu + th)
+        col[lash] = ink
+        tail = H & (u > 0.85) & (u < 1.35) & (np.abs(z - (zu + (u - 0.85) * 0.006 * s + 0.0008 * s)) < 0.0007 * s)
+        col[tail] = ink
+        # mi dưới mảnh ở nửa ngoài
+        lo = H & (u > 0.1) & (u < 1.02) & (np.abs(z - zl) < 0.00045 * s)
+        col = np.where(lo[:, None], mix_(col, ink, 0.75), col)
+        # nếp mí đôi
+        cr = H & (u > -0.5) & (u < 0.95) & (np.abs(z - (zu + 0.0034 * s + 0.0006 * s * uc)) < 0.00035 * s)
+        col = np.where(cr[:, None], col * 0.72, col)
+        # lông mày thẳng, xếch nhẹ ra ngoài (vẻ điềm tĩnh, nghiêm)
+        ub = (sx * x - 0.009 * s) / (0.03 * s)
+        zb = ez + 0.0145 * s + 0.0035 * s * np.clip(ub, 0, 1.2) - 0.001 * s * np.clip(ub - 0.9, 0, 1) * 4
+        bth = 0.0024 * s * (1.15 - 0.55 * np.clip(ub, 0, 1))
+        bm = H & (ub > -0.02) & (ub < 1.15) & (np.abs(z - zb) < bth / 2)
+        col[bm] = np.array(C['hairCol']) * 1.2 + 0.02
+    # mũi: một nét bóng dưới chóp + bóng sống mũi một bên
+    tip = H & (np.abs(z + 0.0478 * s) < 0.0006 * s) & (np.abs(x - 0.001 * s) < 0.0032 * s)
+    col = np.where(tip[:, None], mix_(col, skin * 0.55, 0.9), col)
+    side = H & gauss(x, z, -0.0045 * s, -0.035 * s, 0.0016 * s, 0.009 * s).astype(bool) & (gauss(x, z, -0.0045 * s, -0.035 * s, 0.0016 * s, 0.009 * s) > 0.5)
+    col = np.where(side[:, None], col * 0.88, col)
+    # miệng: một nét mảnh, hơi trễ ở hai khoé
+    mz = -0.0695 * s + 0.0012 * s * (x / (0.011 * s)) ** 2 * -1
+    mouth = H & (np.abs(x) < 0.0105 * s) & (np.abs(z - mz) < 0.00055 * s * (1 - 0.5 * (np.abs(x) / (0.0105 * s)) ** 2))
+    col = np.where(mouth[:, None], mix_(col, np.array([0.42, 0.2, 0.2]), 0.9), col)
+    lip = H & (np.abs(x) < 0.005 * s) & (np.abs(z + 0.0745 * s) < 0.0005 * s)
+    col = np.where(lip[:, None], col * 0.86, col)
+    # má hồng rất nhạt
+    for sx in (-1, 1):
+        b = gauss(x, z, sx * 0.04 * s, -0.03 * s, 0.01 * s, 0.006 * s) * H
+        col = mix_(col, col * np.array([1.0, 0.86, 0.84]), b * 0.5)
+    return col
+
+
+def mix_(a, b, t):
+    t = np.asarray(t, float)
+    if t.ndim:
+        t = t[:, None]
+    return a * (1 - t) + b * t
+
+
+paint.face = anime_face
+_orig_texture = paint.texture
+
+
+def texture_soft_ao(C, J, P, N, pid, A):
+    # tô kiểu hoạt hình: AO nhẹ để da và vải không bị lấm tấm
+    return _orig_texture(C, J, P, N, pid, 0.72 + 0.28 * np.asarray(A) if ANIME['on'] else A)
+
+
+paint.texture = texture_soft_ao
+
+
+# ---------------------------------------------------------------- tô kiểu hoạt hình + viền
+def toon_materials():
+    """Đổi mọi vật liệu sang cel shading (Toon BSDF + ánh sáng nền), trả về hàm hoàn tác."""
+    saved = []
+    for m in list(bpy.data.materials):
+        if not m.use_nodes or m.name.startswith(('outline', 'lens', 'floor')):
+            continue
+        nt = m.node_tree
+        b = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        out = next((n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+        if not b or not out:
+            continue
+        link = next((l for l in nt.links if l.to_node == out and l.to_socket.name == 'Surface'), None)
+        src = b.inputs['Base Color'].links[0].from_socket if b.inputs['Base Color'].links else None
+        colv = tuple(b.inputs['Base Color'].default_value)
+        metal = b.inputs['Metallic'].default_value > 0.5
+        rough = b.inputs['Roughness'].default_value
+        toon = nt.nodes.new('ShaderNodeBsdfToon'); toon.component = 'DIFFUSE'
+        toon.inputs['Size'].default_value = 0.62
+        toon.inputs['Smooth'].default_value = 0.02
+        em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 0.55
+        add = nt.nodes.new('ShaderNodeAddShader')
+        for sock in (toon.inputs['Color'], em.inputs['Color']):
+            if src:
+                nt.links.new(src, sock)
+            else:
+                sock.default_value = colv
+        nt.links.new(toon.outputs[0], add.inputs[0])
+        nt.links.new(em.outputs[0], add.inputs[1])
+        last = add
+        if metal or rough < 0.45:
+            gl = nt.nodes.new('ShaderNodeBsdfToon'); gl.component = 'GLOSSY'
+            gl.inputs['Size'].default_value = 0.18
+            gl.inputs['Smooth'].default_value = 0.05
+            gl.inputs['Color'].default_value = (1, 0.95, 0.8, 1) if metal else (0.35, 0.35, 0.38, 1)
+            add2 = nt.nodes.new('ShaderNodeAddShader')
+            nt.links.new(add.outputs[0], add2.inputs[0])
+            nt.links.new(gl.outputs[0], add2.inputs[1])
+            last = add2
+        old = link.from_socket if link else None
+        nt.links.new(last.outputs[0], out.inputs['Surface'])
+        saved.append((m, old, out))
+
+    def undo():
+        for m, old, out in saved:
+            if old:
+                m.node_tree.links.new(old, out.inputs['Surface'])
+    return undo
+
+
+def outline_material():
+    m = bpy.data.materials.get('outline') or bpy.data.materials.new('outline')
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    geo = nt.nodes.new('ShaderNodeNewGeometry')
+    em = nt.nodes.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (0.012, 0.01, 0.012, 1)
+    tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+    mx = nt.nodes.new('ShaderNodeMixShader')
+    nt.links.new(geo.outputs['Backfacing'], mx.inputs['Fac'])
+    nt.links.new(em.outputs[0], mx.inputs[1])
+    nt.links.new(tr.outputs[0], mx.inputs[2])
+    nt.links.new(mx.outputs[0], out.inputs['Surface'])
+    m.use_backface_culling = True
+    return m
+
+
+def add_outlines():
+    """Viền đen kiểu vẽ tay (vỏ lật pháp tuyến). Chỉ là modifier: không vào file .glb."""
+    om = outline_material()
+    mods = []
+    for ob in list(bpy.context.scene.objects):
+        if ob.type != 'MESH' or ob.name.startswith(('lens', 'metal_frame', 'Plane')):
+            continue
+        thick = 0.0014 if ob.name.endswith('_head') else (0.0016 if 'gold' in ob.name or 'metal' in ob.name else 0.0022)
+        if om.name not in [m.name for m in ob.data.materials if m]:
+            ob.data.materials.append(om)
+        idx = [m.name if m else '' for m in ob.data.materials].index(om.name)
+        md = ob.modifiers.new('outline', 'SOLIDIFY')
+        md.thickness = thick
+        md.offset = 1.0
+        md.use_flip_normals = True
+        md.use_rim = False
+        md.material_offset = idx
+        mods.append((ob, md))
+
+    def undo():
+        for ob, md in mods:
+            ob.modifiers.remove(md)
+            i = [m.name if m else '' for m in ob.data.materials].index('outline')
+            ob.data.materials.pop(index=i)
+    return undo
+
+
+def toon_preview(cid, rig, out_dir, keys=None):
+    os.makedirs(out_dir, exist_ok=True)
+    u1 = toon_materials()
+    u2 = add_outlines()
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = 24
+    sc.cycles.use_denoising = True
+    sc.render.film_transparent = True
+    sc.view_settings.view_transform = 'Standard'
+    w = sc.world or bpy.data.worlds.new('w')
+    sc.world = w
+    w.use_nodes = True
+    w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
+    w.node_tree.nodes['Background'].inputs[1].default_value = 0.05
+    h = 1.78
+    sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = 3.2; sun.angle = 0.02
+    so = bpy.data.objects.new('sun', sun); sc.collection.objects.link(so)
+    so.rotation_euler = (math.radians(52), 0, math.radians(-28))
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    sc.render.resolution_x, sc.render.resolution_y = 560, 1000
+    tgt = Vector((0, 0, h * 0.5))
+    for name, ang in (('truoc', 0), ('nghieng', 90), ('sau', 180), ('ba-phan-tu', 30)):
+        a = math.radians(ang)
+        cpos = Vector((math.sin(a) * 4.6, -math.cos(a) * 4.6, h * 0.52))
+        cam.location = cpos
+        cam.rotation_euler = (tgt - cpos).to_track_quat('-Z', 'Y').to_euler()
+        cam.data.lens = 50
+        sc.render.filepath = os.path.join(out_dir, f'{cid}-{name}.png')
+        bpy.ops.render.render(write_still=True)
+    sc.render.resolution_x, sc.render.resolution_y = 800, 800
+    for name, ang, d, lens in (('mat', 0, 0.7, 70), ('mat-nghieng', 28, 0.7, 70)):
+        a = math.radians(ang)
+        t2 = Vector((0, 0, h - 0.12))
+        cpos = Vector((math.sin(a) * d, -math.cos(a) * d, h - 0.1))
+        cam.location = cpos
+        cam.rotation_euler = (t2 - cpos).to_track_quat('-Z', 'Y').to_euler()
+        cam.data.lens = lens
+        sc.render.filepath = os.path.join(out_dir, f'{cid}-{name}.png')
+        bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(so)
+    bpy.data.objects.remove(cam)
+    sc.render.film_transparent = False
+    u2()
+    u1()
+
+
+paint.preview = toon_preview
 
 if __name__ == '__main__':
     args = sys.argv[1:]
     out = args[args.index('--out') + 1] if '--out' in args else 'out'
     prev = args[args.index('--preview') + 1] if '--preview' in args else None
-    if '--blend' in args:
-        os.environ['CADEM_BLEND'] = args[args.index('--blend') + 1]
-        os.makedirs(os.environ['CADEM_BLEND'], exist_ok=True)
+    ANIME['on'] = '--real' not in args
+    blend = args[args.index('--blend') + 1] if '--blend' in args else None
     build.build_char('khenh', out, prev)
+    if blend:
+        # file .blend: để sẵn tô kiểu hoạt hình + viền, đèn mặt trời, camera
+        os.makedirs(blend, exist_ok=True)
+        toon_materials()
+        add_outlines()
+        sc = bpy.context.scene
+        sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = 3.2
+        so = bpy.data.objects.new('sun', sun); sc.collection.objects.link(so)
+        so.rotation_euler = (math.radians(52), 0, math.radians(-28))
+        cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam)
+        cam.location = (1.4, -4.2, 0.95)
+        cam.rotation_euler = (Vector((0, 0, 0.9)) - Vector(cam.location)).to_track_quat('-Z', 'Y').to_euler()
+        sc.camera = cam
+        sc.render.engine = 'CYCLES'
+        bpy.ops.file.pack_all()
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(blend, 'khenh.blend'), compress=True)
