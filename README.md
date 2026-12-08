@@ -98,7 +98,14 @@ Mở `/trungsinh.html`. Bạn sống lại đúng **30 giây trước khi đại
 
 Hình ảnh 3D low-poly nhìn chéo (Three.js từ CDN): tường phía trước nhân vật tự hạ thấp như nhà búp bê, đèn hành lang chập chờn, đèn pin ban đêm, thành phố cháy bên dưới.
 
-Điều khiển: WASD đi, chuột để nhìn, click hoặc Space để đánh, E để lục đồ hay leo lên trực thăng, phím 1–6 để ăn, uống, băng bó hoặc đóng ván chặn cửa (zombie phải đập vỡ mới vào được). Sau khi dịch bùng thì đánh được cả người khác; ai chết sẽ rơi hết đồ thành đống cho người khác nhặt.
+Điều khiển: WASD đi, Shift chạy (nhanh nhưng ồn), giữ Q đi rón rén (chậm mà im), chuột để nhìn, click hoặc Space để đánh, E để lục đồ hay leo lên trực thăng, phím 1–6 để ăn, uống, băng bó, đóng ván chặn cửa, cầm vũ khí trong túi hoặc ném bom xăng về phía chuột, C để chế tạo, F để mời hoặc nhận liên minh, B để phản bội. Sau khi dịch bùng thì đánh được cả người ngoài liên minh; ai chết sẽ rơi hết đồ thành đống cho người khác nhặt.
+
+- **Lục rương:** mở tủ ra là một lưới ô, mỗi món hiện đúng kích thước nhưng bị che đen, có kính lúp xoay. Đồ hiện ra lần lượt, đồ càng xịn chờ càng lâu (mì 0,6 giây, rìu 2,6 giây). Két sắt phải cạy 8 giây (ồn) nếu không nhớ mật mã.
+- **Tiếng động:** zombie chỉ nhìn thấy ở gần; xa hơn thì chúng nghe tiếng chạy, tiếng đánh, đập cửa, nổ bom rồi tìm tới. Vòng tròn dưới chân cho biết mình đang ồn tới đâu.
+- **Chế tạo:** ống nước + dao = giáo (đánh xa), chai rỗng + mảnh vải = bom xăng (vùng lửa 6 giây), mảnh vải + chai nước = băng gạc.
+- **Sự kiện mỗi đêm** (không trùng nhau): mất điện, cháy hành lang một tầng, zombie khổng lồ phá cửa nhanh, đài phát thanh báo thùng tiếp tế, cúp nước.
+- **Liên minh và phản bội:** tối đa 3 người một nhóm, đồng minh không đánh trúng nhau, nhưng trực thăng chỉ 2 chỗ. Hàng xóm máy hung hăng sẽ trở mặt trên sân thượng.
+- **Ký ức trùng sinh:** mỗi lần chết bạn nhớ thêm một điều (mật mã két sắt, biết trước sự kiện đêm, biết ai hung hăng, nhớ thêm chỗ cất đồ, có sẵn băng gạc). Ký ức lưu trong trình duyệt và mang sang các trận sau.
 
 **Chơi cùng bạn bè:** nhập cùng **mã toà nhà** (tối đa 6 người), chủ phòng bấm bắt đầu. Chỗ còn trống có hàng xóm do máy điều khiển (biết lục đồ, trốn và chặn cửa ban đêm, kẻ hung hăng sẽ đánh người yếu). Server giữ zombie, máu và đồ đạc (`trungsinh/sim.js`, mạng `ts:*` trong `trungsinh/server.js`); mọi thông số chơi nằm ở `trungsinh/config.js`. Khi chạy thử có thể đặt `TS_TIME_SCALE=8` cho thời gian trôi nhanh và `TS_GOD=1` để người chơi thật không chết.
 

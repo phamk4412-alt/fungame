@@ -1,6 +1,7 @@
 // Mạng cho "Trùng Sinh: 30 Giây": tin nhắn WebSocket có type bắt đầu bằng "ts:".
-//   Client gửi: ts:join {room, name, id, color}; ts:start; ts:s {f, x, y, a} (~15 lần/giây)
-//               ts:atk {a}; ts:loot; ts:use {slot}; ts:board
+//   Client gửi: ts:join {room, name, id, color, mem}; ts:start; ts:s {f, x, y, a, m} (~15 lần/giây, m = kiểu đi)
+//               ts:atk {a}; ts:open; ts:take {cid, u}; ts:close; ts:use {slot, tx, ty}; ts:craft {r};
+//               ts:ally {target}; ts:betray; ts:board
 //   Server gửi: ts:welcome {id, room, host, map}; ts:map {map}; ts:snap {...}; ts:me {...};
 //               ts:ev {list}; ts:fix {f, x, y}; ts:error {message}
 // Server chạy mô phỏng 20 lần/giây: zombie, người chơi máy, máu, đồ đạc. Người chơi tự đi, server kiểm tra.
@@ -72,7 +73,7 @@ function handle(ws, msg) {
     }
     let id = String(msg.id || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40) || crypto.randomUUID();
     if (room.clients.has(id)) id = crypto.randomUUID();
-    if (!room.game.addHuman(id, cleanName(msg.name), cleanColor(msg.color))) {
+    if (!room.game.addHuman(id, cleanName(msg.name), cleanColor(msg.color), Array.isArray(msg.mem) ? msg.mem.slice(0, 10).map(String) : [])) {
       send(ws, { type: 'ts:error', message: 'Phòng đã đủ người.' });
       return;
     }
@@ -90,7 +91,7 @@ function handle(ws, msg) {
       if (hostOf(room) === id) g.start();
       break;
     case 'ts:s':
-      if (!g.setPos(id, msg.f, msg.x, msg.y, msg.a)) {
+      if (!g.setPos(id, msg.f, msg.x, msg.y, msg.a, msg.m)) {
         const s = g.survivors.get(id);
         if (s && s.alive && !s.boarded && g.phase !== 'lobby') send(ws, { type: 'ts:fix', f: s.f, x: s.x, y: s.y });
       }
@@ -98,11 +99,27 @@ function handle(ws, msg) {
     case 'ts:atk':
       g.attack(id, msg.a);
       break;
+    case 'ts:open':
     case 'ts:loot':
-      g.loot(id);
+      g.open(id);
+      break;
+    case 'ts:take':
+      g.take(id, typeof msg.cid === 'string' ? msg.cid.slice(0, 40) : Number(msg.cid), Number(msg.u));
+      break;
+    case 'ts:close':
+      g.closeBox(id);
       break;
     case 'ts:use':
-      g.use(id, Number(msg.slot) | 0);
+      g.use(id, Number(msg.slot) | 0, Number(msg.tx), Number(msg.ty));
+      break;
+    case 'ts:craft':
+      g.craft(id, String(msg.r || ''));
+      break;
+    case 'ts:ally':
+      g.ally(id, String(msg.target || '').slice(0, 40));
+      break;
+    case 'ts:betray':
+      g.betray(id);
       break;
     case 'ts:board':
       g.board(id);
