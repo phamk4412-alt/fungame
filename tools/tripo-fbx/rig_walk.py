@@ -46,9 +46,6 @@ for i, n in enumerate(names):
     u = np.clip(((co - a) @ ab) / (ab @ ab), 0, 1)
     d = np.linalg.norm(co - (a + u[:, None] * ab), axis=1)
     W[:, i] = np.clip(1 - d / r, 0, 1) ** 2 * w
-    if n[:-2] in ('thigh', 'shin', 'foot'):   # không để chân này kéo theo ống quần chân kia
-        sgn = 1 if n.endswith('_L') else -1
-        W[:, i] *= np.clip((co[:, 0] * sgn + 0.01) / 0.03, 0, 1)
 none = W.sum(1) < 1e-6
 # đỉnh không gần xương nào: phần thấp (đế giày, gót) theo xương gần nhất; phần cao (áo choàng) theo thân
 low = none & (co[:, 2] < 0.35)
@@ -61,7 +58,49 @@ if low.any():
     W[np.nonzero(low)[0], D.argmin(1)] = 1
 W[none & ~low & (co[:, 2] >= 0.95), names.index('spine')] = 1
 W[none & ~low & (co[:, 2] < 0.95), names.index('hips')] = 1
+# mảnh rời (vỏ kiếm, dây, vạt áo) phần lớn theo thân thì cả mảnh theo thân: không bị chân kéo dãn
+import scipy.sparse as _sp, scipy.sparse.csgraph as _cg
+_e = np.zeros(len(me.data.edges) * 2, np.int64); me.data.edges.foreach_get('vertices', _e); _e = _e.reshape(-1, 2)
+_k, _lab = _cg.connected_components(_sp.coo_matrix((np.ones(len(_e)), (_e[:, 0], _e[:, 1])), shape=(nv, nv)), directed=False)
+core = [names.index(b) for b in ('hips', 'spine', 'neck', 'head')]
+Wn = W / W.sum(1, keepdims=True)
+coreshare = Wn[:, core].sum(1)
+for c in range(_k):
+    m = _lab == c
+    if m.sum() < 5000 and coreshare[m].mean() > 0.6:
+        z = co[m, 2].mean()
+        W[m] = 0
+        W[m, names.index('spine' if z >= 0.95 else 'hips')] = 1
+# mỗi đỉnh chỉ thuộc MỘT chi (tay trái/phải, chân trái/phải): tránh tay dính đùi, hai ống quần dính nhau
+CH = {'armL': ['upperarm_L', 'forearm_L'], 'armR': ['upperarm_R', 'forearm_R'],
+      'legL': ['thigh_L', 'shin_L', 'foot_L'], 'legR': ['thigh_R', 'shin_R', 'foot_R']}
+ci = {c: [names.index(b) for b in bs] for c, bs in CH.items()}
+tot = np.stack([W[:, ix].sum(1) for ix in ci.values()], 1)
+win = tot.argmax(1)
+has = tot.max(1) > 0
+for k, ix in enumerate(ci.values()):
+    lose = has & (win != k)
+    W[np.ix_(lose, ix)] = 0
+owner = np.where(has, win, -1)
+# thanh vỏ kiếm treo sau hông phải: đi theo hông, cắt khỏi ống quần
+Wc = W / W.sum(1, keepdims=True)
+rod = ((co[:, 0] < -0.1) & (co[:, 1] > 0.17) & (co[:, 2] > 0.3) & (co[:, 2] < 0.85)) | ((Wc[:, core].sum(1) > 0.5) & (co[:, 2] < 0.7))
+print('rod verts', rod.sum())
+W[rod] = 0
+W[rod, names.index('hips')] = 1
+owner[rod] = 99
 W /= W.sum(1, keepdims=True)
+# xoá các mặt nối hai chi khác nhau (màng do Tripo dính liền hai ống quần / tay với đùi)
+import bmesh
+bm = bmesh.new(); bm.from_mesh(me.data); bm.faces.ensure_lookup_table()
+bad = []
+for f in bm.faces:
+    o = {owner[v.index] for v in f.verts} - {-1}
+    if len(o) > 1:
+        bad.append(f)
+bmesh.ops.delete(bm, geom=bad, context='FACES_ONLY')
+bm.to_mesh(me.data); bm.free()
+print('removed bridge faces', len(bad))
 for i, n in enumerate(names):
     vg = me.vertex_groups.new(name=n)
     for j in np.nonzero(W[:, i] > 0.01)[0]:
