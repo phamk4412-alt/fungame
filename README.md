@@ -92,6 +92,23 @@ Mở ở `/cadem/`. Bạn là Hải, người cha đơn thân nợ 182 triệu, 
 
 **Chơi nhiều người:** nhập tên và **mã phòng** ở màn hình đầu; ai cùng mã phòng thì bay chung một bầu trời (tối đa 12 người/phòng), thấy tên và khoảng cách của nhau, khóa mục tiêu rồi bắn tên lửa. Mỗi phát trúng mất 55 máu; bị bắn hạ hoặc đâm vào núi/mặt nước là chết, 4 giây sau hồi sinh. Góc trái hiện bảng điểm (hạ/chết) và tin tức trận. Khi phòng chỉ có mình bạn sẽ có 2 máy bay tập bắn (DRONE) bay cùng. Mạng chạy qua WebSocket của `server.js` với tin nhắn `pt:*` (`patrol/server.js`); mở file trực tiếp không có server thì vẫn chơi được với drone.
 
+## Trùng Sinh: 30 Giây (sinh tồn zombie trong chung cư)
+
+Mở `/trungsinh.html`. Bạn sống lại đúng **30 giây trước khi đại dịch zombie bùng phát** trong một chung cư 4 tầng, và nhớ được một chỗ cất đồ quý từ kiếp trước. Sống qua **5 ngày đêm**: ban ngày lục tủ lạnh, tủ bếp, tủ quần áo, thùng đồ nghề; ban đêm điện chập chờn, zombie nhanh hơn và lùng sang các tầng có người. Đồ ăn cạn dần, đói thì mất máu. Sau đêm thứ 5, trực thăng cứu hộ đáp xuống sân thượng nhưng **chỉ có 2 chỗ**, nên ai cũng phải tranh giành.
+
+Hình ảnh 3D low-poly nhìn chéo (Three.js từ CDN): tường phía trước nhân vật tự hạ thấp như nhà búp bê, đèn hành lang chập chờn, đèn pin ban đêm, thành phố cháy bên dưới.
+
+Điều khiển: WASD đi, Shift chạy (nhanh nhưng ồn), giữ Q đi rón rén (chậm mà im), chuột để nhìn, click hoặc Space để đánh, E để lục đồ hay leo lên trực thăng, phím 1–6 để ăn, uống, băng bó, đóng ván chặn cửa, cầm vũ khí trong túi hoặc ném bom xăng về phía chuột, C để chế tạo, F để mời hoặc nhận liên minh, B để phản bội. Sau khi dịch bùng thì đánh được cả người ngoài liên minh; ai chết sẽ rơi hết đồ thành đống cho người khác nhặt.
+
+- **Lục rương:** mở tủ ra là một lưới ô, mỗi món hiện đúng kích thước nhưng bị che đen, có kính lúp xoay. Đồ hiện ra lần lượt, đồ càng xịn chờ càng lâu (mì 0,6 giây, rìu 2,6 giây). Két sắt phải cạy 8 giây (ồn) nếu không nhớ mật mã.
+- **Tiếng động:** zombie chỉ nhìn thấy ở gần; xa hơn thì chúng nghe tiếng chạy, tiếng đánh, đập cửa, nổ bom rồi tìm tới. Vòng tròn dưới chân cho biết mình đang ồn tới đâu.
+- **Chế tạo:** ống nước + dao = giáo (đánh xa), chai rỗng + mảnh vải = bom xăng (vùng lửa 6 giây), mảnh vải + chai nước = băng gạc.
+- **Sự kiện mỗi đêm** (không trùng nhau): mất điện, cháy hành lang một tầng, zombie khổng lồ phá cửa nhanh, đài phát thanh báo thùng tiếp tế, cúp nước.
+- **Liên minh và phản bội:** tối đa 3 người một nhóm, đồng minh không đánh trúng nhau, nhưng trực thăng chỉ 2 chỗ. Hàng xóm máy hung hăng sẽ trở mặt trên sân thượng.
+- **Ký ức trùng sinh:** mỗi lần chết bạn nhớ thêm một điều (mật mã két sắt, biết trước sự kiện đêm, biết ai hung hăng, nhớ thêm chỗ cất đồ, có sẵn băng gạc). Ký ức lưu trong trình duyệt và mang sang các trận sau.
+
+**Chơi cùng bạn bè:** nhập cùng **mã toà nhà** (tối đa 6 người), chủ phòng bấm bắt đầu. Chỗ còn trống có hàng xóm do máy điều khiển (biết lục đồ, trốn và chặn cửa ban đêm, kẻ hung hăng sẽ đánh người yếu). Server giữ zombie, máu và đồ đạc (`trungsinh/sim.js`, mạng `ts:*` trong `trungsinh/server.js`); mọi thông số chơi nằm ở `trungsinh/config.js`. Khi chạy thử có thể đặt `TS_TIME_SCALE=8` cho thời gian trôi nhanh và `TS_GOD=1` để người chơi thật không chết.
+
 ## Lá Chắn Ngôn Từ (5 giây trước nút Gửi)
 
 Gameshow chống bạo lực mạng cho sân khấu: laptop nối máy chiếu, mở `/lachan/` (hoặc mở thẳng file `public/lachan/index.html`, không cần server, không cần Wi-Fi). Giao diện mô phỏng mạng xã hội của Minh Anh, một sinh viên bị "bóc phốt" sai sự thật; các đội giữ thanh **Chỉ số Tinh thần** không về 0.
@@ -220,6 +237,7 @@ Gói miễn phí sẽ "ngủ" khi không có ai vào, lần đầu mở có th�
 | `fish/api.js` | API `/api/fish/`: đăng ký, quăng câu, kéo cá, bán, mua, bạn bè cùng hồ, xếp hạng |
 | `public/fish.html`, `public/fish/` | Giao diện Câu cá 3D: cảnh hồ (`world.js`), cá, người, cần, dây (`models.js`), hiệu ứng, âm thanh, vòng chơi (`main.js`) |
 | `public/` | Giao diện (HTML, CSS, JS), Câu Cá 3D ở `fish.html` (Three.js tải từ CDN) |
+| `trungsinh/`, `public/trungsinh.html`, `public/trungsinh/` | Trùng Sinh: 30 Giây: mô phỏng (`sim.js`), thông số (`config.js`), mạng (`server.js`), hình ảnh 3D (`game.js`) |
 | `test.js`, `fish/test.js` | Kiểm thử: `npm test` mô phỏng 2000 ván Poker, 2000 ván Xì dách và luật Câu cá 3D |
 
 Muốn đổi số chip ban đầu, mức blind hay thời gian mỗi lượt, sửa các hằng số ở đầu file `game.js`.

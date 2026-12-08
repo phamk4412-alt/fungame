@@ -9,6 +9,7 @@ const { XiDachTable } = require('./xidach');
 const fishApi = require('./fish/api');
 const lachanArena = require('./lachan/server');
 const patrolNet = require('./patrol/server');
+const trungSinhNet = require('./trungsinh/server');
 
 const GAMES = { poker: Table, xidach: XiDachTable };
 
@@ -105,6 +106,12 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // Trùng Sinh: 30 Giây — sinh tồn zombie trong chung cư (ts:*)
+    if (typeof msg.type === 'string' && msg.type.startsWith('ts:')) {
+      trungSinhNet.handle(ws, msg);
+      return;
+    }
+
     if (msg.type === 'join') {
       const code = cleanCode(msg.room) || crypto.randomBytes(3).toString('hex').toUpperCase();
       const room = getRoom(code, msg.game);
@@ -158,6 +165,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     lachanArena.close(ws);
     patrolNet.close(ws);
+    trungSinhNet.close(ws);
     const room = ws.room;
     if (!room) return;
     room.clients.delete(ws);
