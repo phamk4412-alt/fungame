@@ -8,17 +8,20 @@
 local UI = {}
 
 UI.Colors = {
-	Bg = Color3.fromRGB(18, 20, 32),
-	Panel = Color3.fromRGB(22, 36, 78),
-	Panel2 = Color3.fromRGB(34, 54, 108),
-	Accent = Color3.fromRGB(120, 210, 255),
-	Gold = Color3.fromRGB(255, 205, 80),
-	Text = Color3.fromRGB(240, 240, 248),
-	Muted = Color3.fromRGB(160, 165, 190),
-	Good = Color3.fromRGB(90, 210, 120),
-	Bad = Color3.fromRGB(240, 90, 90),
-	Button = Color3.fromRGB(48, 112, 230),
-	Button2 = Color3.fromRGB(70, 84, 130),
+	-- Bảng màu "đá tối + viền vàng ngà": nền than xanh rêu trong mờ,
+	-- viền vàng kim nhạt, chữ màu kem. Tránh xanh dương rực.
+	Bg = Color3.fromRGB(14, 16, 14),
+	Panel = Color3.fromRGB(24, 28, 26),
+	Panel2 = Color3.fromRGB(38, 42, 38),
+	Accent = Color3.fromRGB(236, 214, 150),
+	Gold = Color3.fromRGB(222, 190, 112),
+	Trim = Color3.fromRGB(196, 164, 96),
+	Text = Color3.fromRGB(242, 236, 220),
+	Muted = Color3.fromRGB(168, 162, 146),
+	Good = Color3.fromRGB(96, 176, 112),
+	Bad = Color3.fromRGB(196, 72, 64),
+	Button = Color3.fromRGB(52, 58, 50),
+	Button2 = Color3.fromRGB(40, 42, 40),
 }
 
 --- Tạo Instance với bảng thuộc tính; children là danh sách Instance con.
@@ -79,7 +82,7 @@ function UI.button(props, onClick)
 	local p = {
 		AutoButtonColor = true,
 		BackgroundColor3 = UI.Colors.Button,
-		Font = Enum.Font.GothamBold,
+		Font = Enum.Font.Merriweather,
 		TextColor3 = UI.Colors.Text,
 		TextSize = 18,
 		TextWrapped = true,
@@ -87,7 +90,14 @@ function UI.button(props, onClick)
 	for k, v in pairs(props) do
 		p[k] = v
 	end
-	local b = UI.new("TextButton", p, { UI.corner(8) })
+	local b = UI.new("TextButton", p, {
+		UI.corner(6),
+		UI.stroke(UI.Colors.Trim, 1.5, 0.15),
+		UI.new("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 150)),
+		}),
+	})
 	if onClick then
 		b.Activated:Connect(onClick)
 	end

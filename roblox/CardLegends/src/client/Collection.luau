@@ -63,7 +63,7 @@ function Collection.new(gui, request, hud)
 	end)
 	self.packBtn = UI.button({
 		Position = UDim2.fromOffset(0, 422), Size = UDim2.new(1, 0, 0, 60),
-		Text = "🎁 Mở gói thẻ (" .. Config.Pack.Price .. " vàng)", BackgroundColor3 = Color3.fromRGB(190, 130, 30), Parent = side,
+		Text = "🎁 Mở gói thẻ (" .. Config.Pack.Price .. " vàng)", BackgroundColor3 = Color3.fromRGB(150, 112, 44), Parent = side,
 	}, function()
 		self:openPack()
 	end)

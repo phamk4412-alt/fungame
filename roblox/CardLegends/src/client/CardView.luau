@@ -130,14 +130,14 @@ function CardView.create(cardId, opts)
 			Position = UDim2.fromScale(0.5, 0.38),
 			Size = UDim2.fromOffset(70 * s, 22 * s),
 			BackgroundTransparency = 0.15,
-			BackgroundColor3 = Color3.fromRGB(40, 90, 180),
+			BackgroundColor3 = Color3.fromRGB(70, 64, 44),
 			Text = "THẾ THỦ",
 			Font = Enum.Font.GothamBlack,
 			TextScaled = true,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Parent = btn,
 		}, { UI.corner(4) })
-		btn.BackgroundColor3 = Color3.fromRGB(26, 40, 70)
+		btn.BackgroundColor3 = Color3.fromRGB(34, 34, 30)
 	end
 	if opts.note then
 		UI.label({
@@ -169,14 +169,14 @@ function CardView.back(size)
 	local btn = UI.new("TextButton", {
 		Name = "CardBack",
 		Size = UDim2.fromOffset(size.X, size.Y),
-		BackgroundColor3 = Color3.fromRGB(50, 40, 90),
+		BackgroundColor3 = Color3.fromRGB(40, 30, 24),
 		AutoButtonColor = false,
 		Text = "",
 	}, {
 		UI.corner(8),
 		UI.stroke(Color3.fromRGB(200, 170, 90), 2),
 		UI.new("UIGradient", {
-			Color = ColorSequence.new(Color3.fromRGB(90, 70, 160), Color3.fromRGB(30, 20, 60)),
+			Color = ColorSequence.new(Color3.fromRGB(86, 58, 40), Color3.fromRGB(26, 20, 16)),
 			Rotation = 45,
 		}),
 	})

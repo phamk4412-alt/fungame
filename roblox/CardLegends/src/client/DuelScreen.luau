@@ -49,9 +49,9 @@ function DuelScreen.new(gui, remotes)
 	}, {
 		UI.new("UIGradient", {
 			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 70, 150)),
-				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 28, 66)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 90, 140)),
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 36, 30)),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 14, 12)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(34, 30, 22)),
 			}),
 			Rotation = 90,
 		}),
@@ -62,8 +62,8 @@ function DuelScreen.new(gui, remotes)
 	-- Sân (nền)
 	UI.new("Frame", {
 		Name = "Mat", Position = UDim2.fromOffset(268, 70), Size = UDim2.fromOffset(732, 360),
-		BackgroundColor3 = Color3.fromRGB(30, 60, 120), BackgroundTransparency = 0.3, Parent = cv,
-	}, { UI.corner(16), UI.stroke(Color3.fromRGB(232, 190, 90), 2.5, 0.1) })
+		BackgroundColor3 = Color3.fromRGB(28, 32, 28), BackgroundTransparency = 0.25, Parent = cv,
+	}, { UI.corner(10), UI.stroke(Color3.fromRGB(196, 164, 96), 2, 0.2) })
 
 	-- Thông tin 2 bên
 	local function infoPanel(y, isMe)
@@ -127,7 +127,7 @@ function DuelScreen.new(gui, remotes)
 		Position = UDim2.fromOffset(290, 222), Size = UDim2.fromOffset(700, 58), BackgroundTransparency = 1, Parent = cv,
 	})
 	self.phaseLabel = UI.label({
-		Size = UDim2.new(0.5, 0, 0, 30), Font = Enum.Font.GothamBlack, TextSize = 24, Parent = bar,
+		Size = UDim2.new(0.5, 0, 0, 30), Font = Enum.Font.Merriweather, TextSize = 24, Parent = bar,
 	})
 	self.timerLabel = UI.label({
 		Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0.5, -8, 0, 30), Font = Enum.Font.GothamBold, TextSize = 20,
@@ -182,7 +182,7 @@ function DuelScreen.new(gui, remotes)
 	local function phaseBtn(text, color, fn)
 		return UI.button({ Size = UDim2.fromOffset(170, 54), Text = text, BackgroundColor3 = color, Parent = phaseBar }, fn)
 	end
-	self.btnBattle = phaseBtn("⚔ Chiến Đấu", Color3.fromRGB(200, 80, 60), function()
+	self.btnBattle = phaseBtn("⚔ Chiến Đấu", Color3.fromRGB(128, 52, 40), function()
 		self:send({ type = "ToBattle" })
 	end)
 	self.btnMain2 = phaseBtn("Pha Chính 2", C.Button2, function()
@@ -481,7 +481,7 @@ function DuelScreen:renderDetail()
 				return
 			end
 			for _, pos in ipairs({ "ATK", "DEF" }) do
-				self:actionButton(pos == "ATK" and "Triệu hồi thế Công" or "Triệu hồi thế Thủ", pos == "ATK" and Color3.fromRGB(200, 90, 60) or Color3.fromRGB(60, 110, 200), function()
+				self:actionButton(pos == "ATK" and "Triệu hồi thế Công" or "Triệu hồi thế Thủ", pos == "ATK" and Color3.fromRGB(128, 58, 42) or Color3.fromRGB(46, 70, 96), function()
 					if needTribute then
 						if not hasMonster(v.me) then
 							self:showDetail(self.sel.id, "Cần 1 quái vật trên sân để hiến tế.")
@@ -497,7 +497,7 @@ function DuelScreen:renderDetail()
 			end
 		elseif d.Type == "Trap" then
 			if hasFree(v.me.spells) then
-				self:actionButton("Úp bẫy xuống sân", Color3.fromRGB(120, 80, 170), function()
+				self:actionButton("Úp bẫy xuống sân", Color3.fromRGB(78, 58, 96), function()
 					self:send({ type = "SetTrap", uid = uid })
 				end)
 			end
@@ -508,7 +508,7 @@ function DuelScreen:renderDetail()
 			elseif d.EffectId == "EQUIP_ATK" then
 				need = "myMonster"
 			end
-			self:actionButton("Kích hoạt", Color3.fromRGB(60, 160, 120), function()
+			self:actionButton("Kích hoạt", Color3.fromRGB(48, 100, 76), function()
 				if need then
 					self.pending = { type = "Activate", uid = uid, id = d.CardId, need = need }
 					self.sel = nil
@@ -522,7 +522,7 @@ function DuelScreen:renderDetail()
 		local m = v.me.monsters[self.sel.slot]
 		self:showDetail(m and m.id, "Đang chọn tấn công.")
 		if not hasMonster(v.opp) then
-			self:actionButton("Tấn công trực tiếp!", Color3.fromRGB(210, 70, 50), function()
+			self:actionButton("Tấn công trực tiếp!", Color3.fromRGB(140, 48, 36), function()
 				self:send({ type = "Attack", slot = self.sel.slot })
 			end)
 		end
@@ -600,7 +600,7 @@ function DuelScreen:ended(result, onClose)
 	UI.autoScale(box)
 	UI.label({
 		Size = UDim2.new(1, 0, 0, 64), Text = result.won and "CHIẾN THẮNG!" or "THẤT BẠI",
-		Font = Enum.Font.GothamBlack, TextSize = 50, TextColor3 = result.won and C.Gold or C.Bad,
+		Font = Enum.Font.Merriweather, TextSize = 50, TextColor3 = result.won and C.Gold or C.Bad,
 		TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 52, Parent = box,
 	})
 	local r = result.rewards or {}
