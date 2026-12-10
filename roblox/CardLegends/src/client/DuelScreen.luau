@@ -13,6 +13,7 @@ local CardData = require(Shared:WaitForChild("CardData"))
 local Config = require(Shared:WaitForChild("Config"))
 local UI = require(script.Parent.UI)
 local CardView = require(script.Parent.CardView)
+local Board3D = require(script.Parent.Board3D)
 
 local DuelScreen = {}
 DuelScreen.__index = DuelScreen
@@ -41,29 +42,45 @@ function DuelScreen.new(gui, remotes)
 	self.root = UI.new("Frame", {
 		Name = "Duel",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = 0.05,
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 1, -- bàn đấu 3D nằm phía sau giao diện
 		Visible = false,
 		ZIndex = 10,
 		Parent = gui,
 	}, {
+		-- tối nhẹ hai mép trái/phải để bảng thông tin dễ đọc
 		UI.new("UIGradient", {
-			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 36, 30)),
-				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 14, 12)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(34, 30, 22)),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.35),
+				NumberSequenceKeypoint.new(0.22, 1),
+				NumberSequenceKeypoint.new(0.78, 1),
+				NumberSequenceKeypoint.new(1, 0.35),
 			}),
-			Rotation = 90,
 		}),
 	})
+	self.root.BackgroundTransparency = 0
 	local cv = UI.canvas(self.root, "Canvas", 11)
 	self.canvas = cv
 
 	-- Sân (nền)
-	UI.new("Frame", {
-		Name = "Mat", Position = UDim2.fromOffset(268, 70), Size = UDim2.fromOffset(732, 360),
-		BackgroundColor3 = Color3.fromRGB(28, 32, 28), BackgroundTransparency = 0.25, Parent = cv,
-	}, { UI.corner(10), UI.stroke(Color3.fromRGB(196, 164, 96), 2, 0.2) })
+	-- Bàn đấu 3D trên sàn Đấu Trường (Board3D). Bấm vào ô trên bàn = bấm ô trên sân.
+	self.board = Board3D.new(function(isMe, kind, slot)
+		local v = self.view
+		if not v then
+			return
+		end
+		local side = isMe and v.me or v.opp
+		if kind == "monsters" then
+			self:onMonsterClick(isMe, slot, side.monsters[slot])
+		else
+			local sp = side.spells[slot]
+			if sp and not sp.hidden then
+				self:showDetail(sp.id, sp.ready and "Bẫy đã úp — sẽ tự bật khi đối thủ tấn công." or "Bẫy vừa úp — từ lượt sau mới bật được.")
+			elseif sp then
+				self:showDetail(nil, "Lá bài úp của đối thủ.")
+			end
+		end
+	end)
 
 	-- Thông tin 2 bên
 	local function infoPanel(y, isMe)
@@ -104,18 +121,18 @@ function DuelScreen.new(gui, remotes)
 		for i = 1, Config.Duel.MonsterSlots do
 			monsters[i] = UI.new("Frame", {
 				Position = UDim2.fromOffset(290 + (i - 1) * 108, y), Size = UDim2.fromOffset(FIELD.X, FIELD.Y),
-				BackgroundTransparency = 1, Parent = cv,
+				BackgroundTransparency = 1, Visible = false, Parent = cv,
 			})
 		end
 		for i = 1, Config.Duel.SpellSlots do
 			spells[i] = UI.new("Frame", {
 				Position = UDim2.fromOffset(640 + (i - 1) * 80, y + (isMe and FIELD.Y - SPELL.Y or 0)), Size = UDim2.fromOffset(SPELL.X, SPELL.Y),
-				BackgroundTransparency = 1, Parent = cv,
+				BackgroundTransparency = 1, Visible = false, Parent = cv,
 			})
 		end
 		local pile = UI.label({
-			Position = UDim2.fromOffset(888, y + (isMe and 0 or FIELD.Y - 60)), Size = UDim2.fromOffset(104, 60),
-			TextSize = 13, TextColor3 = C.Muted, TextXAlignment = Enum.TextXAlignment.Center, Parent = cv,
+			Position = UDim2.fromOffset(12, isMe and 434 or 166), Size = UDim2.fromOffset(244, 20),
+			TextSize = 13, TextColor3 = C.Muted, TextXAlignment = Enum.TextXAlignment.Left, Parent = cv,
 		})
 		return { monsters = monsters, spells = spells, pile = pile }
 	end
@@ -124,22 +141,29 @@ function DuelScreen.new(gui, remotes)
 
 	-- Thanh pha ở giữa
 	local bar = UI.new("Frame", {
-		Position = UDim2.fromOffset(290, 222), Size = UDim2.fromOffset(700, 58), BackgroundTransparency = 1, Parent = cv,
+		Position = UDim2.fromOffset(290, 66), Size = UDim2.fromOffset(700, 58), BackgroundTransparency = 1, Parent = cv,
+	}, {
+		UI.new("UIGradient", { Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.3), NumberSequenceKeypoint.new(0.85, 0.3), NumberSequenceKeypoint.new(1, 1),
+		}) }),
+		UI.padding(4),
 	})
+	bar.BackgroundTransparency = 0
+	bar.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
 	self.phaseLabel = UI.label({
-		Size = UDim2.new(0.5, 0, 0, 30), Font = Enum.Font.Merriweather, TextSize = 24, Parent = bar,
+		Position = UDim2.fromOffset(90, 0), Size = UDim2.new(0.5, 0, 0, 30), Font = Enum.Font.Merriweather, TextSize = 24, Parent = bar,
 	})
 	self.timerLabel = UI.label({
-		Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0.5, -8, 0, 30), Font = Enum.Font.GothamBold, TextSize = 20,
+		Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0.5, -90, 0, 30), Font = Enum.Font.GothamBold, TextSize = 20,
 		TextXAlignment = Enum.TextXAlignment.Right, Parent = bar,
 	})
 	self.hintLabel = UI.label({
-		Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 24), TextSize = 16, TextColor3 = C.Gold, Parent = bar,
+		Position = UDim2.fromOffset(90, 30), Size = UDim2.new(1, -180, 0, 24), TextSize = 16, TextColor3 = C.Gold, Parent = bar,
 	})
 
 	-- Nhật ký trận
 	local logFrame = UI.new("Frame", {
-		Position = UDim2.fromOffset(12, 172), Size = UDim2.fromOffset(244, 156), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.2, Parent = cv,
+		Position = UDim2.fromOffset(12, 190), Size = UDim2.fromOffset(244, 140), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, Parent = cv,
 	}, { UI.corner(10), UI.padding(8) })
 	self.logLabel = UI.label({
 		Size = UDim2.fromScale(1, 1), TextSize = 13, TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(210, 215, 235),
@@ -307,51 +331,26 @@ end
 
 function DuelScreen:renderZones()
 	local v = self.view
-	for _, pair in ipairs({ { v.opp, self.oppZone, false }, { v.me, self.meZone, true } }) do
-		local side, zone, isMe = pair[1], pair[2], pair[3]
-		for i, holder in ipairs(zone.monsters) do
-			clear(holder)
-			local m = side.monsters[i]
-			local gui
-			if m then
-				gui = CardView.create(m.id, { size = FIELD, atk = m.atk, position = m.position, dim = isMe and m.attacked })
-			else
-				gui = CardView.slot(FIELD, "Quái vật")
-			end
-			place(holder, gui)
-			if isMe then
-				if self.sel and self.sel.kind == "attacker" and self.sel.slot == i then
-					self:highlight(gui, C.Bad)
-				elseif self.pending and (self.pending.need == "tribute" or self.pending.need == "myMonster") and m then
-					self:highlight(gui, C.Gold)
-				end
-			elseif self.pending and self.pending.need == "oppMonster" and m then
-				self:highlight(gui, C.Bad)
-			elseif self.sel and self.sel.kind == "attacker" and m then
-				self:highlight(gui, C.Bad)
-			end
-			gui.Activated:Connect(function()
-				self:onMonsterClick(isMe, i, m)
-			end)
+	local hl = { me = { monsters = {}, spells = {} }, opp = { monsters = {}, spells = {} } }
+	for i, m in ipairs(v.me.monsters) do
+		if self.sel and self.sel.kind == "attacker" and self.sel.slot == i then
+			hl.me.monsters[i] = C.Bad
+		elseif self.sel and self.sel.kind == "mine" and self.sel.slot == i then
+			hl.me.monsters[i] = C.Gold
+		elseif self.pending and (self.pending.need == "tribute" or self.pending.need == "myMonster") and m then
+			hl.me.monsters[i] = C.Gold
 		end
-		for i, holder in ipairs(zone.spells) do
-			clear(holder)
-			local s = side.spells[i]
-			local gui
-			if s and s.hidden then
-				gui = CardView.back(SPELL)
-			elseif s then
-				gui = CardView.create(s.id, { size = SPELL, note = s.ready and "SẴN" or "ÚP" })
-				gui.Activated:Connect(function()
-					self:showDetail(s.id, s.ready and "Bẫy đã úp — sẽ tự bật khi đối thủ tấn công." or "Bẫy vừa úp — từ lượt sau mới bật được.")
-				end)
-			else
-				gui = CardView.slot(SPELL, "Phép/Bẫy")
-			end
-			place(holder, gui)
+	end
+	for i, m in ipairs(v.opp.monsters) do
+		if m and ((self.pending and self.pending.need == "oppMonster") or (self.sel and self.sel.kind == "attacker")) then
+			hl.opp.monsters[i] = C.Bad
 		end
+	end
+	self.board:render(v, hl)
+	for _, pair in ipairs({ { v.opp, self.oppZone }, { v.me, self.meZone } }) do
+		local side, zone = pair[1], pair[2]
 		local top = side.graveTop and CardData.get(side.graveTop)
-		zone.pile.Text = ("📚 Deck: %d\n💀 Mộ: %d%s"):format(side.deckCount, side.graveCount, top and ("\n(" .. top.Name .. ")") or "")
+		zone.pile.Text = ("📚 Deck %d   💀 Mộ %d%s"):format(side.deckCount, side.graveCount, top and (" (" .. top.Name .. ")") or "")
 	end
 	-- tay bài đối thủ
 	clear(self.oppHand)
@@ -629,6 +628,7 @@ function DuelScreen:ended(result, onClose)
 		self.result.Visible = false
 		self.root.Visible = false
 		self.view = nil
+		self.board:close()
 		if onClose then
 			onClose()
 		end
