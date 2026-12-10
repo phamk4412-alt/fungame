@@ -233,8 +233,8 @@ function WorldBuilder.build(parent, R, lighting)
 		local m = model("Tower", p)
 		column(m, "TowerBase", base, radius * 1.12, 1.6, c(PALETTE.marbleShade), Enum.Material.Marble)
 		column(m, "TowerBody", base, radius, height, c(PALETTE.marble), Enum.Material.Marble)
-		column(m, "TowerTrim", base + Vector3.new(0, height - 1.2, 0), radius * 1.1, 1.2, c(PALETTE.gold), Enum.Material.Metal)
-		column(m, "TowerBand", base + Vector3.new(0, height * 0.5, 0), radius * 1.04, 0.6, c(PALETTE.gold), Enum.Material.Metal)
+		column(m, "TowerTrim", base + Vector3.new(0, height - 1.2, 0), radius * 1.1, 1.2, c(PALETTE.gold), Enum.Material.SmoothPlastic)
+		column(m, "TowerBand", base + Vector3.new(0, height * 0.5, 0), radius * 1.04, 0.6, c(PALETTE.gold), Enum.Material.SmoothPlastic)
 		for k = 0, 3 do
 			local a = k / 4 * math.pi * 2
 			part(m, {
@@ -309,7 +309,7 @@ function WorldBuilder.build(parent, R, lighting)
 	})
 
 	-- Quảng trường đá trắng viền vàng
-	disc(ground, "PlazaGoldRing", Vector3.new(0, 0.12, 0), 31, 0.24, c(PALETTE.gold), Enum.Material.Metal)
+	disc(ground, "PlazaGoldRing", Vector3.new(0, 0.12, 0), 31, 0.24, c(PALETTE.gold), Enum.Material.SmoothPlastic)
 	disc(ground, "Plaza", Vector3.new(0, 0.2, 0), 30, 0.3, c(PALETTE.path), Enum.Material.Pavement)
 	disc(ground, "PlazaInner", Vector3.new(0, 0.3, 0), 16, 0.3, c(PALETTE.marble), Enum.Material.Marble)
 	disc(ground, "PlazaInlay", Vector3.new(0, 0.38, 0), 13, 0.2, c(PALETTE.crystal), Enum.Material.Neon).Transparency = 0.55
@@ -323,7 +323,7 @@ function WorldBuilder.build(parent, R, lighting)
 	for _, x in ipairs({ -6.4, 6.4 }) do
 		part(ground, {
 			Name = "RoadEdge", Size = Vector3.new(0.8, 0.5, 86), CFrame = CFrame.new(x, 0.25, -72),
-			Color = c(PALETTE.gold), Material = Enum.Material.Metal,
+			Color = c(PALETTE.gold), Material = Enum.Material.SmoothPlastic,
 		})
 	end
 	part(ground, {
@@ -338,7 +338,7 @@ function WorldBuilder.build(parent, R, lighting)
 			local m = model("LampPost", ground)
 			column(m, "LampBase", Vector3.new(x, 0, z), 0.9, 0.8, c(PALETTE.marbleShade), Enum.Material.Marble)
 			column(m, "LampPole", Vector3.new(x, 0.8, z), 0.35, 8, c(PALETTE.marble), Enum.Material.Marble)
-			column(m, "LampCap", Vector3.new(x, 8.8, z), 0.8, 0.4, c(PALETTE.gold), Enum.Material.Metal)
+			column(m, "LampCap", Vector3.new(x, 8.8, z), 0.8, 0.4, c(PALETTE.gold), Enum.Material.SmoothPlastic)
 			local cr = part(m, {
 				Name = "LampCrystal", Size = Vector3.new(1, 2, 1), CFrame = CFrame.new(x, 10.2, z) * CFrame.Angles(0, rad(45), 0),
 				Color = c(PALETTE.crystal), Material = Enum.Material.Neon,
@@ -357,7 +357,7 @@ function WorldBuilder.build(parent, R, lighting)
 	-- ================= TƯỢNG TINH THẠCH =================
 	local mon = folder("CrystalMonument")
 	column(mon, "Pedestal", Vector3.new(0, 0.4, 0), 7, 1.4, c(PALETTE.marbleShade), Enum.Material.Marble)
-	column(mon, "PedestalTrim", Vector3.new(0, 1.8, 0), 6.2, 0.4, c(PALETTE.gold), Enum.Material.Metal)
+	column(mon, "PedestalTrim", Vector3.new(0, 1.8, 0), 6.2, 0.4, c(PALETTE.gold), Enum.Material.SmoothPlastic)
 	column(mon, "Pedestal2", Vector3.new(0, 2.2, 0), 5.4, 1.4, c(PALETTE.marble), Enum.Material.Marble)
 	column(mon, "Pedestal3", Vector3.new(0, 3.6, 0), 3.2, 1.2, c(PALETTE.marble), Enum.Material.Marble)
 	local core = part(mon, {
@@ -388,7 +388,7 @@ function WorldBuilder.build(parent, R, lighting)
 		local pos = Vector3.new(math.sin(a) * 24, 0, math.cos(a) * 24)
 		if math.abs(math.cos(a)) < 0.95 then
 			column(mon, "PlazaPillar", pos, 1, 9, c(PALETTE.marble), Enum.Material.Marble)
-			column(mon, "PlazaPillarCap", pos + Vector3.new(0, 9, 0), 1.3, 0.6, c(PALETTE.gold), Enum.Material.Metal)
+			column(mon, "PlazaPillarCap", pos + Vector3.new(0, 9, 0), 1.3, 0.6, c(PALETTE.gold), Enum.Material.SmoothPlastic)
 			local cr = part(mon, {
 				Name = "PillarCrystal", Size = Vector3.new(0.9, 1.8, 0.9), CFrame = CFrame.new(pos + Vector3.new(0, 10.8, 0)) * CFrame.Angles(0, rad(45), 0),
 				Color = c(PALETTE.crystal), Material = Enum.Material.Neon,
@@ -410,8 +410,8 @@ function WorldBuilder.build(parent, R, lighting)
 		end
 		part(h, { Name = "Foundation", Size = Vector3.new(W + 2, 1.2, D + 2), CFrame = at(0, 0.6, 0), Color = c(PALETTE.marbleShade), Material = Enum.Material.Marble })
 		part(h, { Name = "Walls", Size = Vector3.new(W, H, D), CFrame = at(0, 1.2 + H / 2, 0), Color = c(PALETTE.marble), Material = Enum.Material.Plaster })
-		part(h, { Name = "Trim", Size = Vector3.new(W + 0.4, 0.5, D + 0.4), CFrame = at(0, 1.45, 0), Color = c(PALETTE.gold), Material = Enum.Material.Metal })
-		part(h, { Name = "Trim", Size = Vector3.new(W + 0.4, 0.5, D + 0.4), CFrame = at(0, 1.2 + H, 0), Color = c(PALETTE.gold), Material = Enum.Material.Metal })
+		part(h, { Name = "Trim", Size = Vector3.new(W + 0.4, 0.5, D + 0.4), CFrame = at(0, 1.45, 0), Color = c(PALETTE.gold), Material = Enum.Material.SmoothPlastic })
+		part(h, { Name = "Trim", Size = Vector3.new(W + 0.4, 0.5, D + 0.4), CFrame = at(0, 1.2 + H, 0), Color = c(PALETTE.gold), Material = Enum.Material.SmoothPlastic })
 		for _, sx in ipairs({ -1, 1 }) do
 			for _, sz in ipairs({ -1, 1 }) do
 				part(h, { Name = "Corner", Size = Vector3.new(1.2, H, 1.2), CFrame = at(sx * W / 2, 1.2 + H / 2, sz * D / 2), Color = c(PALETTE.marbleShade), Material = Enum.Material.Marble })
@@ -429,7 +429,7 @@ function WorldBuilder.build(parent, R, lighting)
 			})
 		end
 		local ridgeY = 1.2 + H + math.tan(ang) * half + 0.2
-		part(h, { Name = "Ridge", Size = Vector3.new(W + 3, 0.7, 0.7), CFrame = at(0, ridgeY, 0), Color = c(PALETTE.gold), Material = Enum.Material.Metal })
+		part(h, { Name = "Ridge", Size = Vector3.new(W + 3, 0.7, 0.7), CFrame = at(0, ridgeY, 0), Color = c(PALETTE.gold), Material = Enum.Material.SmoothPlastic })
 		local gableH = math.tan(ang) * (D / 2)
 		for _, sx in ipairs({ -1, 1 }) do
 			for _, sz in ipairs({ -1, 1 }) do
@@ -445,7 +445,7 @@ function WorldBuilder.build(parent, R, lighting)
 			})
 		end
 		part(h, { Name = "Door", Size = Vector3.new(3.6, 6.4, 0.4), CFrame = at(0, 4.4, D / 2 + 0.15), Color = rgb(110, 80, 60), Material = Enum.Material.Wood })
-		part(h, { Name = "DoorFrame", Size = Vector3.new(4.6, 0.6, 0.6), CFrame = at(0, 7.8, D / 2 + 0.2), Color = c(PALETTE.gold), Material = Enum.Material.Metal })
+		part(h, { Name = "DoorFrame", Size = Vector3.new(4.6, 0.6, 0.6), CFrame = at(0, 7.8, D / 2 + 0.2), Color = c(PALETTE.gold), Material = Enum.Material.SmoothPlastic })
 		part(h, { Name = "Step", Size = Vector3.new(6, 0.6, 2.4), CFrame = at(0, 0.3, D / 2 + 2), Color = c(PALETTE.marbleShade), Material = Enum.Material.Marble })
 		for _, sx in ipairs({ -5, 5 }) do
 			local w = part(h, { Name = "Window", Size = Vector3.new(2.8, 3, 0.3), CFrame = at(sx, 6.8, D / 2 + 0.1), Color = rgb(255, 236, 170), Material = Enum.Material.Neon })
@@ -628,7 +628,7 @@ function WorldBuilder.build(parent, R, lighting)
 	part(castle, { Name = "CastleHill", Shape = Enum.PartType.Ball, Size = Vector3.new(220, 220, 220), CFrame = CFrame.new(cc - Vector3.new(0, 80, 0)), Color = c(PALETTE.grass), Material = Enum.Material.Grass })
 	local top = cc + Vector3.new(0, 28, 0)
 	part(castle, { Name = "CastleWall", Size = Vector3.new(120, 26, 70), CFrame = CFrame.new(top + Vector3.new(0, 13, 0)), Color = c(PALETTE.marble), Material = Enum.Material.Marble })
-	part(castle, { Name = "CastleTrim", Size = Vector3.new(122, 2, 72), CFrame = CFrame.new(top + Vector3.new(0, 26, 0)), Color = c(PALETTE.gold), Material = Enum.Material.Metal })
+	part(castle, { Name = "CastleTrim", Size = Vector3.new(122, 2, 72), CFrame = CFrame.new(top + Vector3.new(0, 26, 0)), Color = c(PALETTE.gold), Material = Enum.Material.SmoothPlastic })
 	part(castle, { Name = "Keep", Size = Vector3.new(50, 40, 40), CFrame = CFrame.new(top + Vector3.new(0, 46, -6)), Color = c(PALETTE.marble), Material = Enum.Material.Marble })
 	arch(castle, CFrame.new(top + Vector3.new(0, 0, 36)), 24, 18, 5, false)
 	local portal = part(castle, {
@@ -655,7 +655,7 @@ function WorldBuilder.build(parent, R, lighting)
 	-- ================= ĐẤU TRƯỜNG =================
 	local arena = folder("Arena")
 	local ac = v3(L.ArenaCenter)
-	disc(arena, "ArenaGoldEdge", ac + Vector3.new(0, 0.3, 0), 35, 0.6, c(PALETTE.gold), Enum.Material.Metal)
+	disc(arena, "ArenaGoldEdge", ac + Vector3.new(0, 0.3, 0), 35, 0.6, c(PALETTE.gold), Enum.Material.SmoothPlastic)
 	disc(arena, "ArenaFloor", ac + Vector3.new(0, 0.45, 0), 34, 0.6, rgb(176, 190, 220), Enum.Material.Marble)
 	disc(arena, "ArenaRing", ac + Vector3.new(0, 0.6, 0), 22, 0.4, rgb(92, 128, 205), Enum.Material.Marble)
 	disc(arena, "ArenaRingInner", ac + Vector3.new(0, 0.65, 0), 20.5, 0.4, rgb(150, 172, 220), Enum.Material.Marble)
@@ -680,7 +680,7 @@ function WorldBuilder.build(parent, R, lighting)
 		local a = (i + 0.5) / 12 * math.pi * 2
 		local pos = ac + Vector3.new(math.sin(a) * 36, 0, math.cos(a) * 36)
 		column(arena, "Pillar", pos, 1.4, 15, c(PALETTE.marble), Enum.Material.Marble)
-		column(arena, "PillarTrim", pos + Vector3.new(0, 12, 0), 1.6, 0.6, c(PALETTE.gold), Enum.Material.Metal)
+		column(arena, "PillarTrim", pos + Vector3.new(0, 12, 0), 1.6, 0.6, c(PALETTE.gold), Enum.Material.SmoothPlastic)
 		part(arena, {
 			Name = "Banner", Size = Vector3.new(3.2, 7, 0.2),
 			CFrame = CFrame.lookAt(pos + Vector3.new(0, 8.5, 0), ac + Vector3.new(0, 8.5, 0)) * CFrame.new(0, 0, -1.5),
@@ -691,7 +691,7 @@ function WorldBuilder.build(parent, R, lighting)
 			CFrame = CFrame.lookAt(pos + Vector3.new(0, 9, 0), ac + Vector3.new(0, 9, 0)) * CFrame.new(0, 0, -1.65) * CFrame.Angles(0, 0, rad(45)),
 			Color = c(PALETTE.gold), Material = Enum.Material.Neon,
 		})
-		local brazier = column(arena, "Brazier", pos + Vector3.new(0, 15, 0), 1.9, 1, c(PALETTE.gold), Enum.Material.Metal)
+		local brazier = column(arena, "Brazier", pos + Vector3.new(0, 15, 0), 1.9, 1, c(PALETTE.gold), Enum.Material.SmoothPlastic)
 		local flame = Instance.new("Fire")
 		flame.Size = 5
 		flame.Heat = 8
@@ -711,7 +711,7 @@ function WorldBuilder.build(parent, R, lighting)
 	local pads = folder("DuelPads")
 	for key, label in pairs({ PadA = "A", PadB = "B" }) do
 		local col = key == "PadA" and rgb(90, 180, 255) or rgb(255, 120, 150)
-		disc(pads, key .. "Rim", v3(L[key], 0.65), 3.7, 0.4, c(PALETTE.gold), Enum.Material.Metal)
+		disc(pads, key .. "Rim", v3(L[key], 0.65), 3.7, 0.4, c(PALETTE.gold), Enum.Material.SmoothPlastic)
 		local pad = disc(pads, key, v3(L[key], 0.8), 3.2, 0.5, col, Enum.Material.Neon)
 		pad.Transparency = 0.15
 		light(pad, col, 14, 1.8)
@@ -735,14 +735,14 @@ function WorldBuilder.build(parent, R, lighting)
 		root.Transparency = 1
 		root.CanCollide = false
 		piece("Torso", Vector3.new(2, 2, 1), Vector3.new(0, 3, 0), colors.robe, Enum.Material.Fabric)
-		piece("Belt", Vector3.new(2.1, 0.35, 1.1), Vector3.new(0, 2.2, 0), c(PALETTE.gold), Enum.Material.Metal)
+		piece("Belt", Vector3.new(2.1, 0.35, 1.1), Vector3.new(0, 2.2, 0), c(PALETTE.gold), Enum.Material.SmoothPlastic)
 		piece("Robe", Vector3.new(2.3, 1.6, 1.3), Vector3.new(0, 1.3, 0), colors.robe, Enum.Material.Fabric)
 		piece("Left Leg", Vector3.new(1, 2, 1), Vector3.new(-0.5, 1, 0), colors.pants)
 		piece("Right Leg", Vector3.new(1, 2, 1), Vector3.new(0.5, 1, 0), colors.pants)
 		piece("Left Arm", Vector3.new(1, 2, 1), Vector3.new(-1.5, 3, 0), colors.robe, Enum.Material.Fabric)
 		piece("Right Arm", Vector3.new(1, 2, 1), Vector3.new(1.5, 3, 0), colors.robe, Enum.Material.Fabric)
 		for _, sx in ipairs({ -1, 1 }) do
-			piece("Pauldron", Vector3.new(1.3, 0.5, 1.3), Vector3.new(sx * 1.5, 4.1, 0), c(PALETTE.gold), Enum.Material.Metal)
+			piece("Pauldron", Vector3.new(1.3, 0.5, 1.3), Vector3.new(sx * 1.5, 4.1, 0), c(PALETTE.gold), Enum.Material.SmoothPlastic)
 		end
 		piece("Head", Vector3.new(1.3, 1.3, 1.3), Vector3.new(0, 4.7, 0), rgb(255, 222, 196), nil, Enum.PartType.Ball)
 		piece("Hair", Vector3.new(1.5, 0.7, 1.5), Vector3.new(0, 5.25, 0.08), colors.hair)
@@ -760,14 +760,14 @@ function WorldBuilder.build(parent, R, lighting)
 		end
 		if colors.staff then
 			piece("Staff", Vector3.new(0.3, 6.2, 0.3), Vector3.new(2.1, 3.1, -0.3), rgb(245, 240, 230), Enum.Material.Marble)
-			piece("StaffRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(2.1, 6.1, -0.3), c(PALETTE.gold), Enum.Material.Metal)
+			piece("StaffRing", Vector3.new(1.1, 0.25, 1.1), Vector3.new(2.1, 6.1, -0.3), c(PALETTE.gold), Enum.Material.SmoothPlastic)
 			local orb = piece("StaffOrb", Vector3.new(1, 1, 1), Vector3.new(2.1, 6.6, -0.3), colors.staff, Enum.Material.Neon, Enum.PartType.Ball)
 			light(orb, colors.staff, 12, 1.4)
 			sparkles(orb, colors.staff, 6, 0.25)
 		end
 		if colors.sword then
 			piece("Blade", Vector3.new(0.25, 4.2, 0.6), Vector3.new(1.6, 2.2, -0.7), colors.sword, Enum.Material.Neon)
-			piece("Guard", Vector3.new(0.4, 0.3, 1.4), Vector3.new(1.6, 4.4, -0.7), c(PALETTE.gold), Enum.Material.Metal)
+			piece("Guard", Vector3.new(0.4, 0.3, 1.4), Vector3.new(1.6, 4.4, -0.7), c(PALETTE.gold), Enum.Material.SmoothPlastic)
 		end
 		local hum = Instance.new("Humanoid")
 		hum.DisplayName = displayName
@@ -831,7 +831,7 @@ function WorldBuilder.build(parent, R, lighting)
 			part(m, {
 				Name = "WingTip", Size = Vector3.new(0.8, 0.18, 0.5) * s,
 				CFrame = CFrame.new(o + Vector3.new(sx * 2.5, 0.95, 0.2) * s) * CFrame.Angles(0, 0, rad(sx * 35)),
-				Color = c(PALETTE.gold), Material = Enum.Material.Metal, CanCollide = false,
+				Color = c(PALETTE.gold), Material = Enum.Material.SmoothPlastic, CanCollide = false,
 			})
 		end
 		local gem = part(m, {
@@ -939,9 +939,9 @@ function WorldBuilder.applyLighting(lighting, R)
 	lighting.Ambient = rgb(90, 100, 128)
 	lighting.OutdoorAmbient = rgb(128, 142, 170)
 	lighting.ColorShift_Top = rgb(255, 245, 225)
-	lighting.ColorShift_Bottom = rgb(170, 200, 255)
+	lighting.ColorShift_Bottom = rgb(120, 130, 150)
 	lighting.EnvironmentDiffuseScale = 1
-	lighting.EnvironmentSpecularScale = 1
+	lighting.EnvironmentSpecularScale = 0.35
 	lighting.ExposureCompensation = -0.25
 	lighting.GlobalShadows = true
 	for _, n in ipairs({ "CL_Atmosphere", "CL_Bloom", "CL_Color", "CL_SunRays", "CL_Sky" }) do
@@ -1046,6 +1046,25 @@ function WorldBuilder.buildTerrain(world, terrain)
 		local p = world.Ground:FindFirstChild(name)
 		if p then
 			p:Destroy()
+		end
+	end
+
+	-- vách đá sau thác: thay khối đá giả bằng địa hình đá thật, đỉnh phủ cỏ
+	local cliffX = lc.X + 40
+	terrain:FillBlock(CFrame.new(cliffX + 14, 21, lc.Z), Vector3.new(30, 46, 76), M.Rock)
+	terrain:FillBlock(CFrame.new(cliffX + 14, 45, lc.Z), Vector3.new(30, 4, 76), M.Grass)
+	for k = -2, 2 do
+		terrain:FillBall(Vector3.new(cliffX + 4, 8 + math.abs(k) * 4, lc.Z + k * 16), 9 + (k % 2) * 3, M.Rock)
+		terrain:FillBall(Vector3.new(cliffX + 30, 44, lc.Z + k * 16), 12, M.Grass)
+	end
+	-- chừa mặt vách phẳng ngay sau dòng thác
+	terrain:FillBlock(CFrame.new(cliffX - 1, 24, lc.Z), Vector3.new(4, 44, 16), M.Air)
+	local lakeFolder = world:FindFirstChild("Lake")
+	if lakeFolder then
+		for _, p in ipairs(lakeFolder:GetChildren()) do
+			if p.Name == "Cliff" or p.Name == "CliffTop" or p.Name == "CliffStep" then
+				p:Destroy()
+			end
 		end
 	end
 	terrain:SetAttribute("CL_TerrainBuilt", true)
