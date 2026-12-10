@@ -52,8 +52,10 @@ const HEROES = [
 
 // ---------- Cảnh ----------
 const canvas = $('#c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // hậu kỳ tự làm mượt, khử răng cưa của canvas vô ích
+// độ phân giải: màn lớn thì vẽ ít điểm ảnh hơn; tự hạ thêm nếu máy chạy không nổi
+let pr = Math.min(devicePixelRatio, innerWidth > 1600 ? 1 : 1.25);
+renderer.setPixelRatio(pr);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
@@ -1115,9 +1117,16 @@ addEventListener('resize', resize); resize();
 
 // ---------- Vòng lặp ----------
 const clock = new THREE.Clock();
+let slowT = 0, fastT = 0;
+function adapt(real) { // giữ khung hình: chậm hơn ~40 hình/giây trong 1,5 giây thì giảm độ phân giải
+  if (real > 1 / 40) { slowT += real; fastT = 0; } else { fastT += real; slowT = Math.max(0, slowT - real * .5); }
+  if (slowT > 1.5 && pr > .55) { pr = Math.max(.55, pr * .8); renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize(); slowT = 0; if (pr < .8) { key.castShadow = false; } }
+}
 function frame(fixed) {
   const step = typeof fixed === 'number';
-  const rdt = step ? fixed : Math.min(clock.getDelta(), 1 / 20); rtime += rdt;
+  const real = step ? fixed : clock.getDelta();
+  if (!step && !window.__manual && window.__ready && !document.hidden) adapt(real);
+  const rdt = step ? fixed : Math.min(real, 1 / 20); rtime += rdt;
   const dt = rdt * (rtime < stopUntil ? .04 : timeScale);
   gtime += dt;
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= gtime) { const t = timers[i]; timers.splice(i, 1); t.r(); }
