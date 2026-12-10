@@ -24,6 +24,7 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.jpg': 'image/jpeg',
   '.json': 'application/json; charset=utf-8',
+  '.glb': 'model/gltf-binary',
 };
 
 const server = http.createServer((req, res) => {
