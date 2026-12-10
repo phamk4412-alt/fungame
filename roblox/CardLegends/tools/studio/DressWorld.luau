@@ -338,7 +338,7 @@ for _, x in ipairs({ -40, 40 }) do
 end
 
 -- Lâu đài ở xa làm nền
-place("Castle", ground(Vector3.new(-170, 0, -340)) - Vector3.new(0, 6, 0), 25, 1.3)
+place("Castle", ground(Vector3.new(-190, 0, -390)) - Vector3.new(0, 4, 0), 25, 0.75)
 
 -- ===== 4. Ánh sáng tự nhiên =====
 Lighting.ClockTime = 15.6
