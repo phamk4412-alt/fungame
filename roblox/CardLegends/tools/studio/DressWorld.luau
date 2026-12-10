@@ -148,6 +148,38 @@ end
 -- Góc xoay thêm để mặt tiền của từng loại model quay đúng hướng (đo bằng mắt trong Studio)
 local FRONT = { Cottage = 0, StoneHouse = 0, Tavern = 0, Smithy = 0, MarketStall = 0, Windmill = 0, Watchtower = 0 }
 
+--- Đặt pivot của model mẫu ở tâm đáy theo hộp bao thẳng trục thế giới.
+--- (GetBoundingBox xoay theo PrimaryPart; mesh nhập từ FBX hay bị xoay nên đáy sai.)
+local function normalize(m)
+	if m:GetAttribute("CL_PivotFixed") then
+		return
+	end
+	local minV = Vector3.new(math.huge, math.huge, math.huge)
+	local maxV = -minV
+	for _, d in ipairs(m:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 1 then
+			local h = d.Size / 2
+			for _, sx in ipairs({ -1, 1 }) do
+				for _, sy in ipairs({ -1, 1 }) do
+					for _, sz in ipairs({ -1, 1 }) do
+						local c = d.CFrame * Vector3.new(h.X * sx, h.Y * sy, h.Z * sz)
+						minV = minV:Min(c)
+						maxV = maxV:Max(c)
+					end
+				end
+			end
+		end
+	end
+	local mid = (minV + maxV) / 2
+	m.WorldPivot = CFrame.new(mid.X, minV.Y, mid.Z)
+	m:SetAttribute("CL_PivotFixed", true)
+end
+for _, m in ipairs(lib:GetChildren()) do
+	if m:IsA("Model") and not m.Name:find("Rig$") then
+		normalize(m)
+	end
+end
+
 local function place(name, pos, yaw, scale, parent)
 	local tpl = lib:FindFirstChild(name)
 	if not tpl then
