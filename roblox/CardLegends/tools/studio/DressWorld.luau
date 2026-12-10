@@ -88,6 +88,49 @@ for _, bb in ipairs(world:GetDescendants()) do
 	end
 end
 
+-- Núi: trường độ cao bằng noise trong vành 200..640 studs quanh làng (xoá vành cũ trước)
+if terrain:GetAttribute("CL_MountainsV") ~= 3 then
+	terrain:SetAttribute("CL_MountainsV", 3)
+	local C0 = Vector3.new(0, 0, -120)
+	local CELL = 12
+	local function fbm(x, z)
+		local v, amp, f = 0, 1, 1 / 260
+		for _ = 1, 4 do
+			v += amp * math.noise(x * f, z * f, 7.3)
+			amp *= 0.5
+			f *= 2.1
+		end
+		return v
+	end
+	for x = -640, 640, CELL do
+		for z = -760, 520, CELL do
+			local r = (Vector3.new(x, 0, z) - C0).Magnitude
+			if r > 200 and r < 640 then
+				terrain:FillBlock(CFrame.new(x, 150, z), Vector3.new(CELL, 300, CELL), Enum.Material.Air)
+				local t = math.clamp((r - 230) / 190, 0, 1)
+				t = t * t * (3 - 2 * t)
+				local h = t * (70 + 150 * (fbm(x, z) * 0.5 + 0.5)) + 2
+				local top = h > 85 and Enum.Material.Rock or Enum.Material.Grass
+				if h > 10 then
+					terrain:FillBlock(CFrame.new(x, (h - 8 - 12) / 2, z), Vector3.new(CELL, h - 8 + 12, CELL), Enum.Material.Rock)
+					terrain:FillBall(Vector3.new(x, h - 8, z), CELL * 0.85, top)
+				else
+					terrain:FillBlock(CFrame.new(x, -6, z), Vector3.new(CELL, 12, CELL), Enum.Material.Grass)
+				end
+			end
+		end
+	end
+end
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Include
+rayParams.FilterDescendantsInstances = { terrain }
+--- Độ cao mặt đất Terrain tại (x, z), để cây/đá nằm đúng trên sườn đồi
+local function ground(p)
+	local hit = workspace:Raycast(Vector3.new(p.X, 500, p.Z), Vector3.new(0, -600, 0), rayParams)
+	return Vector3.new(p.X, hit and hit.Position.Y or p.Y, p.Z), hit and hit.Material
+end
+
 -- ===== 3. Đặt model =====
 local dressing = Instance.new("Folder")
 dressing.Name = "Dressing"
@@ -208,19 +251,20 @@ for i = 1, 20 do
 end
 local placed = 0
 local tries = 0
-while placed < 85 and tries < 2000 do
+while placed < 120 and tries < 3000 do
 	tries += 1
 	local a = rr(0, math.pi * 2)
-	local r = rr(72, 260)
+	local r = rr(72, 330)
 	local p = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-	if not blocked(p) then
+	local g, gm = ground(p)
+	if not blocked(p) and gm ~= Enum.Material.Water and gm ~= Enum.Material.Rock then
 		local name = trees[math.floor(rr(1, 19.99))] -- bỏ Tree_20 (quá cao)
-		place(name, p - Vector3.new(0, 0.5, 0), rr(0, 360), rr(0.5, 0.75))
+		place(name, g - Vector3.new(0, 0.5, 0), rr(0, 360), rr(0.5, 0.75))
 		placed += 1
 		if rnd() < 0.5 then
 			local q = p + Vector3.new(rr(-12, 12), 0, rr(-12, 12))
 			if not blocked(q) then
-				place("Bush_0" .. math.floor(rr(1, 3.99)), q, rr(0, 360), rr(0.7, 1.1))
+				place("Bush_0" .. math.floor(rr(1, 3.99)), ground(q), rr(0, 360), rr(0.7, 1.1))
 			end
 		end
 	end
@@ -239,7 +283,7 @@ end
 for i = 1, 16 do
 	local a = rr(0, math.pi * 2)
 	local p = Vector3.new(112, 0, -40) + Vector3.new(math.cos(a), 0, math.sin(a)) * rr(36, 48)
-	place("Mossy_Rock_" .. math.floor(rr(1, 32.99)), p - Vector3.new(0, 0.6, 0), rr(0, 360), rr(1.2, 2.4))
+	place("Mossy_Rock_" .. math.floor(rr(1, 32.99)), ground(p) - Vector3.new(0, 0.6, 0), rr(0, 360), rr(1.2, 2.4))
 end
 for i = 1, 26 do
 	local a = rr(0, math.pi * 2)
@@ -248,7 +292,7 @@ for i = 1, 26 do
 	if not blocked(p) then
 		local group = rnd() < 0.4
 		local name = (group and "Mossy_Rock_Group_" .. math.floor(rr(1, 14.99))) or ("Plain_Rock_" .. math.floor(rr(1, 32.99)))
-		place(name, p - Vector3.new(0, 0.8, 0), rr(0, 360), group and rr(1.6, 2.6) or rr(1.4, 3))
+		place(name, ground(p) - Vector3.new(0, 0.8, 0), rr(0, 360), group and rr(1.6, 2.6) or rr(1.4, 3))
 	end
 end
 -- Đá lớn hai bên cổng đấu trường
@@ -305,40 +349,6 @@ terrain.WaterColor = Color3.fromRGB(36, 92, 104)
 terrain.WaterTransparency = 0.4
 terrain.WaterReflectance = 0.5
 terrain.GrassLength = 0.7
-
--- Núi: trường độ cao bằng noise trong vành 300..620 studs quanh làng (xoá vành cũ trước)
-if terrain:GetAttribute("CL_MountainsV") ~= 2 then
-	terrain:SetAttribute("CL_MountainsV", 2)
-	local C0 = Vector3.new(0, 0, -120)
-	local CELL = 12
-	local function fbm(x, z)
-		local v, amp, f = 0, 1, 1 / 260
-		for _ = 1, 4 do
-			v += amp * math.noise(x * f, z * f, 7.3)
-			amp *= 0.5
-			f *= 2.1
-		end
-		return v
-	end
-	for x = -640, 640, CELL do
-		for z = -760, 520, CELL do
-			local r = (Vector3.new(x, 0, z) - C0).Magnitude
-			if r > 300 and r < 640 then
-				terrain:FillBlock(CFrame.new(x, 150, z), Vector3.new(CELL, 300, CELL), Enum.Material.Air)
-				local t = math.clamp((r - 300) / 150, 0, 1)
-				t = t * t * (3 - 2 * t)
-				local h = t * (70 + 150 * (fbm(x, z) * 0.5 + 0.5)) + 2
-				local top = h > 85 and Enum.Material.Rock or Enum.Material.Grass
-				if h > 10 then
-					terrain:FillBlock(CFrame.new(x, (h - 8 - 12) / 2, z), Vector3.new(CELL, h - 8 + 12, CELL), Enum.Material.Rock)
-					terrain:FillBall(Vector3.new(x, h - 8, z), CELL * 0.85, top)
-				else
-					terrain:FillBlock(CFrame.new(x, -6, z), Vector3.new(CELL, 12, CELL), Enum.Material.Grass)
-				end
-			end
-		end
-	end
-end
 
 -- Cỏ mọc xuyên mặt quảng trường/đường: đổi cỏ dưới các mặt đá thành Pavement (không có cỏ)
 local function noGrass(cf, size)
