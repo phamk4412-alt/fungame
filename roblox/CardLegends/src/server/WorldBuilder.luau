@@ -36,7 +36,7 @@ local PALETTE = {
 	roofDark = { 38, 66, 150 },
 	crystal = { 90, 205, 255 },
 	crystalDeep = { 60, 130, 255 },
-	grass = { 112, 196, 74 },
+	grass = { 96, 172, 64 },
 	moss = { 96, 170, 70 },
 	path = { 226, 222, 210 },
 	trunk = { 120, 86, 60 },
@@ -530,11 +530,15 @@ function WorldBuilder.build(parent, R, lighting)
 		if d > 31 and not inLake and not (math.abs(x) < 7 and z < 0 and z > -116) and math.sqrt(x * x + (z + 150) ^ 2) > 36 then
 			local col = flowerCols[math.floor(rnd() * #flowerCols) + 1]
 			part(flowers, {
-				Name = "Flower", Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), CFrame = CFrame.new(x, 0.7, z),
+				Name = "Flower", Shape = Enum.PartType.Ball, Size = Vector3.new(1.2, 1.2, 1.2), CFrame = CFrame.new(x, 1.3, z),
 				Color = col, Material = rnd() < 0.25 and Enum.Material.Neon or Enum.Material.SmoothPlastic, CanCollide = false, CastShadow = false,
 			})
 			part(flowers, {
-				Name = "FlowerCenter", Shape = Enum.PartType.Ball, Size = Vector3.new(0.4, 0.4, 0.4), CFrame = CFrame.new(x, 1.05, z),
+				Name = "FlowerStem", Size = Vector3.new(0.15, 1.3, 0.15), CFrame = CFrame.new(x, 0.65, z),
+				Color = rgb(70, 150, 60), CanCollide = false, CastShadow = false,
+			})
+			part(flowers, {
+				Name = "FlowerCenter", Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.5, 0.5), CFrame = CFrame.new(x, 1.75, z),
 				Color = rgb(255, 230, 120), CanCollide = false, CastShadow = false,
 			})
 		end
@@ -652,8 +656,9 @@ function WorldBuilder.build(parent, R, lighting)
 	local arena = folder("Arena")
 	local ac = v3(L.ArenaCenter)
 	disc(arena, "ArenaGoldEdge", ac + Vector3.new(0, 0.3, 0), 35, 0.6, c(PALETTE.gold), Enum.Material.Metal)
-	disc(arena, "ArenaFloor", ac + Vector3.new(0, 0.45, 0), 34, 0.6, c(PALETTE.marble), Enum.Material.Marble)
-	disc(arena, "ArenaRing", ac + Vector3.new(0, 0.6, 0), 22, 0.4, c(PALETTE.marbleShade), Enum.Material.Marble)
+	disc(arena, "ArenaFloor", ac + Vector3.new(0, 0.45, 0), 34, 0.6, rgb(176, 190, 220), Enum.Material.Marble)
+	disc(arena, "ArenaRing", ac + Vector3.new(0, 0.6, 0), 22, 0.4, rgb(92, 128, 205), Enum.Material.Marble)
+	disc(arena, "ArenaRingInner", ac + Vector3.new(0, 0.65, 0), 20.5, 0.4, rgb(150, 172, 220), Enum.Material.Marble)
 	disc(arena, "ArenaSeal", ac + Vector3.new(0, 0.7, 0), 8, 0.3, c(PALETTE.crystal), Enum.Material.Neon).Transparency = 0.35
 	disc(arena, "ArenaSealInner", ac + Vector3.new(0, 0.75, 0), 6.5, 0.3, c(PALETTE.marble), Enum.Material.Marble)
 	local seg = 32
@@ -930,14 +935,14 @@ function WorldBuilder.applyLighting(lighting, R)
 	local rgb = R.Color3.fromRGB
 	lighting.ClockTime = 14.2
 	lighting.GeographicLatitude = 30
-	lighting.Brightness = 3.2
+	lighting.Brightness = 2.8
 	lighting.Ambient = rgb(120, 135, 170)
 	lighting.OutdoorAmbient = rgb(165, 185, 220)
 	lighting.ColorShift_Top = rgb(255, 245, 225)
 	lighting.ColorShift_Bottom = rgb(170, 200, 255)
 	lighting.EnvironmentDiffuseScale = 1
 	lighting.EnvironmentSpecularScale = 1
-	lighting.ExposureCompensation = 0.15
+	lighting.ExposureCompensation = -0.1
 	lighting.GlobalShadows = true
 	for _, n in ipairs({ "CL_Atmosphere", "CL_Bloom", "CL_Color", "CL_SunRays", "CL_Sky" }) do
 		local old = lighting:FindFirstChild(n)
@@ -962,7 +967,7 @@ function WorldBuilder.applyLighting(lighting, R)
 	bloom.Parent = lighting
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Name = "CL_Color"
-	cc.Saturation = 0.32
+	cc.Saturation = 0.2
 	cc.Contrast = 0.1
 	cc.Brightness = 0.02
 	cc.TintColor = rgb(245, 250, 255)
@@ -986,9 +991,10 @@ function WorldBuilder.buildTerrain(world, terrain)
 	local L = WorldBuilder.Layout
 	local M = Enum.Material
 	terrain.Decoration = true
-	terrain.GrassLength = 0.9
-	terrain:SetMaterialColor(M.Grass, Color3.fromRGB(118, 200, 74))
-	terrain:SetMaterialColor(M.LeafyGrass, Color3.fromRGB(100, 186, 70))
+	terrain.GrassLength = 0.55
+	terrain:SetMaterialColor(M.Grass, Color3.fromRGB(92, 168, 62))
+	terrain:SetMaterialColor(M.LeafyGrass, Color3.fromRGB(80, 156, 58))
+	terrain:SetMaterialColor(M.Pavement, Color3.fromRGB(214, 210, 198))
 	terrain:SetMaterialColor(M.Rock, Color3.fromRGB(196, 200, 214))
 	terrain:SetMaterialColor(M.Sand, Color3.fromRGB(236, 228, 196))
 	terrain.WaterColor = Color3.fromRGB(70, 190, 255)
@@ -1009,6 +1015,12 @@ function WorldBuilder.buildTerrain(world, terrain)
 		local size = 40 + rnd() * 60
 		terrain:FillBall(Vector3.new(math.sin(a) * r, -size * 0.55, math.cos(a) * r - 120), size, rnd() < 0.8 and M.Grass or M.LeafyGrass)
 	end
+	-- nền đá (không mọc cỏ) dưới quảng trường, đường đi và đấu trường để cỏ không trùm lên
+	terrain:FillCylinder(CFrame.new(0, -1, 0), 2, 32, M.Pavement)
+	terrain:FillCylinder(CFrame.new(L.Spawn[1], -1, L.Spawn[3]), 2, 7, M.Pavement)
+	terrain:FillBlock(CFrame.new(0, -1, -72), Vector3.new(14, 2, 90), M.Pavement)
+	terrain:FillCylinder(CFrame.new(L.ArenaCenter[1], -1, L.ArenaCenter[3]), 2, 50, M.Pavement)
+	terrain:FillBlock(CFrame.new(58, -1, -20) * CFrame.Angles(0, math.rad(-18), 0), Vector3.new(62, 2, 8), M.Pavement)
 	local lc = Vector3.new(L.Lake[1], 0, L.Lake[3])
 	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -6, 0)), 4, 37, M.Sand)
 	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -1.5, 0)), 7, 33, M.Air)
