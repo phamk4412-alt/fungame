@@ -1114,6 +1114,7 @@ function resize() {
   [P, S, H].forEach((p) => (p.mat.uniforms.uScale.value = sc));
 }
 addEventListener('resize', resize); resize();
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); const d = document.getElementById('diag'); if (d) d.insertAdjacentHTML('beforeend', '<div style="color:#ff6b6b;font-size:13px">Card đồ hoạ bị quá tải (mất ngữ cảnh WebGL). Hãy tải lại trang.</div>'); });
 
 // ---------- Vòng lặp ----------
 const clock = new THREE.Clock();
@@ -1153,15 +1154,32 @@ const lbar = $('#bar1'), lt = $('#lt');
 const prog = {};
 // mô hình lưu dạng tài sản của trang (Artifact); chạy ở máy khác thì đọc ./models/
 const BLOB = { khenh: '/_blob/771dc0ce1e636ccf785c4d6f2371d507', hoang: '/_blob/192d8bce8abb731c6245646eb2fa9b81', nam: '/_blob/559fec4781f477e4796f3deb1e17ebf4', khai: '/_blob/3846f0827052d41d2237f3fab025664b', nhan: '/_blob/76487052025f3e451a332c1023c14a64', ken: '/_blob/2910a66c2dcd749bc632ba824ec25539' };
+const errs = [];
 const total = () => Object.values(prog).reduce((a, b) => a + b, 0) / HEROES.length;
 Promise.all(HEROES.map((h) => new Promise((res) => {
   const urls = [`./models/${h.id}.glb`, BLOB[h.id]]; // trên web game: ./models; trong Artifact: tài sản /_blob
   const tryLoad = (j) => loader.load(urls[j], (g) => { models[h.id] = prepModel(g, h.h, h.color); rigs[h.id] = new Rig(g.scene, { free: h.free, main: h.main, lim: LIMS[h.id] }); prog[h.id] = 1; lbar.style.width = total() * 100 + '%'; lt.textContent = `Đã tải ${h.name}`; res(); },
     (e) => { if (e.total) { prog[h.id] = e.loaded / e.total; lbar.style.width = total() * 100 + '%'; } },
-    () => { if (j + 1 < urls.length) tryLoad(j + 1); else { prog[h.id] = 1; lt.textContent = `Không tải được ${h.name}`; res(); } });
+    (err) => { errs.push(`${h.name} (${urls[j]}): ${err && err.message ? err.message : err}`); console.error(err);
+      if (j + 1 < urls.length) tryLoad(j + 1); else { prog[h.id] = 1; lt.textContent = `Không tải được ${h.name}`; res(); } });
   tryLoad(0);
 }))).then(() => {
   setHero(0);
+  // bảng chẩn đoán nhỏ góc dưới trái: card đồ hoạ, số mô hình tải được, khung hình/giây, lỗi nếu có
+  const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  const ok = Object.keys(models).length, soft = /swiftshader|llvmpipe|software|basic render/i.test(gpu);
+  const box = document.createElement('div'); box.id = 'diag';
+  box.style.cssText = 'position:fixed;left:12px;bottom:8px;z-index:6;font:11px/1.4 system-ui;color:#c9a;opacity:.75;max-width:22vw;pointer-events:none';
+  document.body.appendChild(box);
+  const warn = [];
+  if (ok < HEROES.length) warn.push(`Chỉ tải được ${ok}/${HEROES.length} nhân vật. ${errs.slice(0, 3).join(' | ')}`);
+  if (soft) warn.push('Trình duyệt đang vẽ bằng CPU (chưa bật tăng tốc phần cứng) nên sẽ rất giật: vào chrome://settings/system bật "Dùng tính năng tăng tốc đồ hoạ khi có", rồi khởi động lại Chrome.');
+  let fps = 60, last = performance.now(), cnt = 0;
+  (function tick() { cnt++; const now = performance.now(); if (now - last > 1000) { fps = Math.round(cnt * 1000 / (now - last)); cnt = 0; last = now;
+    box.innerHTML = `GPU: ${gpu} · ${ok}/${HEROES.length} nhân vật · ${fps} hình/giây · độ nét ${pr.toFixed(2)}` + warn.map((w) => `<div style="color:#ff6b6b;font-size:13px;opacity:1">${w}</div>`).join(''); }
+    requestAnimationFrame(tick); })();
+  if (warn.length) box.style.opacity = 1;
   $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 700);
   window.__ready = true;
 });
