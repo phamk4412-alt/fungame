@@ -12,8 +12,8 @@ loại đấu bài cổ điển.
 
 ## Cách 1: Mở thẳng file `.rbxlx` (nhanh nhất)
 
-1. Tải file `roblox/CardLegends/CardLegends.rbxlx` về máy (hoặc lấy bản đã chép sẵn vào
-   thư mục `Downloads\CardLegends` trên máy bạn).
+1. Tải file `roblox/CardLegends/CardLegends.rbxlx` về máy (trên máy Windows của bạn đã có sẵn
+   bản chép ở `Downloads\CardLegends.rbxlx`).
 2. Nháy đúp file, hoặc trong Roblox Studio chọn **File → Open from File…** rồi chọn file.
 3. Bấm **Play** (F5). Nhân vật xuất hiện ở quảng trường Làng Khởi Nguyên.
 
