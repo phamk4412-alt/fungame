@@ -19,6 +19,9 @@ local UI = require(script.Parent.UI)
 local Hud = require(script.Parent.Hud)
 local Collection = require(script.Parent.Collection)
 local DuelScreen = require(script.Parent.DuelScreen)
+local Ambient = require(script.Parent.Ambient)
+
+task.spawn(Ambient.start)
 
 local gui = UI.new("ScreenGui", {
 	Name = "CardLegendsUI",

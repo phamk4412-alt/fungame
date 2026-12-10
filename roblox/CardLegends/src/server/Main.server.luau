@@ -40,8 +40,11 @@ if not world then
 	world = WorldBuilder.build(workspace, {
 		Instance = Instance, Vector3 = Vector3, CFrame = CFrame, Color3 = Color3, Enum = Enum, UDim2 = UDim2,
 		ColorSequence = ColorSequence, NumberSequence = NumberSequence, NumberRange = NumberRange,
+		Vector2 = Vector2, NumberSequenceKeypoint = NumberSequenceKeypoint,
 	}, Lighting)
 end
+-- Địa hình thật (cỏ lay theo gió, hồ nước, đồi, mây động) chỉ tạo được khi game chạy
+WorldBuilder.buildTerrain(world, workspace.Terrain)
 
 -- ===== Dịch vụ =====
 DataService.init({ Config = Config, CardData = CardData, Engine = Engine, Remotes = Remotes })

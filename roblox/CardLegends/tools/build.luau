@@ -20,6 +20,7 @@ WorldBuilder.build(workspace, {
 	Instance = roblox.Instance, Vector3 = roblox.Vector3, CFrame = roblox.CFrame, Color3 = roblox.Color3,
 	Enum = roblox.Enum, UDim2 = roblox.UDim2, ColorSequence = roblox.ColorSequence,
 	NumberSequence = roblox.NumberSequence, NumberRange = roblox.NumberRange,
+	Vector2 = roblox.Vector2, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 }, lighting)
 
 -- Bỏ Baseplate mặc định nếu có (làng có mặt đất riêng)
@@ -29,5 +30,5 @@ if bp then
 end
 
 local count = #workspace:GetDescendants()
-fs.writeFile("CardLegends.rbxlx", roblox.serializePlace(game))
+fs.writeFile("CardLegends.rbxlx", roblox.serializePlace(game, true))
 print(("Đã tạo CardLegends.rbxlx (%d đối tượng trong Workspace)"):format(count))

@@ -41,17 +41,17 @@ function DuelScreen.new(gui, remotes)
 	self.root = UI.new("Frame", {
 		Name = "Duel",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(10, 12, 22),
-		BackgroundTransparency = 0.08,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.05,
 		Visible = false,
 		ZIndex = 10,
 		Parent = gui,
 	}, {
 		UI.new("UIGradient", {
 			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 30, 50)),
-				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(20, 24, 40)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 45, 70)),
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 70, 150)),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 28, 66)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 90, 140)),
 			}),
 			Rotation = 90,
 		}),
@@ -62,8 +62,8 @@ function DuelScreen.new(gui, remotes)
 	-- Sân (nền)
 	UI.new("Frame", {
 		Name = "Mat", Position = UDim2.fromOffset(268, 70), Size = UDim2.fromOffset(732, 360),
-		BackgroundColor3 = Color3.fromRGB(35, 45, 60), BackgroundTransparency = 0.25, Parent = cv,
-	}, { UI.corner(16), UI.stroke(Color3.fromRGB(110, 140, 190), 2, 0.4) })
+		BackgroundColor3 = Color3.fromRGB(30, 60, 120), BackgroundTransparency = 0.3, Parent = cv,
+	}, { UI.corner(16), UI.stroke(Color3.fromRGB(232, 190, 90), 2.5, 0.1) })
 
 	-- Thông tin 2 bên
 	local function infoPanel(y, isMe)
@@ -351,7 +351,7 @@ function DuelScreen:renderZones()
 			place(holder, gui)
 		end
 		local top = side.graveTop and CardData.get(side.graveTop)
-		zone.pile.Text = ("📚 Deck: %d\n🪦 Mộ: %d%s"):format(side.deckCount, side.graveCount, top and ("\n(" .. top.Name .. ")") or "")
+		zone.pile.Text = ("📚 Deck: %d\n💀 Mộ: %d%s"):format(side.deckCount, side.graveCount, top and ("\n(" .. top.Name .. ")") or "")
 	end
 	-- tay bài đối thủ
 	clear(self.oppHand)

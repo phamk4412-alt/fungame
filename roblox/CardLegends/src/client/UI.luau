@@ -9,16 +9,16 @@ local UI = {}
 
 UI.Colors = {
 	Bg = Color3.fromRGB(18, 20, 32),
-	Panel = Color3.fromRGB(30, 34, 52),
-	Panel2 = Color3.fromRGB(42, 47, 72),
+	Panel = Color3.fromRGB(22, 36, 78),
+	Panel2 = Color3.fromRGB(34, 54, 108),
 	Accent = Color3.fromRGB(120, 210, 255),
 	Gold = Color3.fromRGB(255, 205, 80),
 	Text = Color3.fromRGB(240, 240, 248),
 	Muted = Color3.fromRGB(160, 165, 190),
 	Good = Color3.fromRGB(90, 210, 120),
 	Bad = Color3.fromRGB(240, 90, 90),
-	Button = Color3.fromRGB(70, 110, 200),
-	Button2 = Color3.fromRGB(80, 85, 110),
+	Button = Color3.fromRGB(48, 112, 230),
+	Button2 = Color3.fromRGB(70, 84, 130),
 }
 
 --- Tạo Instance với bảng thuộc tính; children là danh sách Instance con.
