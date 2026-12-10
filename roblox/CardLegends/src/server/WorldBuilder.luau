@@ -1027,6 +1027,21 @@ function WorldBuilder.buildTerrain(world, terrain)
 	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -1, 0)), 8, 33, M.Air)
 	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -4.5, 0)), 5, 33, M.Water)
 
+	-- FillCylinder làm ô voxel lớp trên cùng đầy 100% (mặt đất nhô lên y = 2). San phẳng lại:
+	-- ô ở lớp -4..0 mà phía trên là không khí thì đặt độ đầy 0.5 để mặt đất nằm đúng y = 0.
+	local region = Region3.new(Vector3.new(-600, -4, -752), Vector3.new(600, 4, 452)):ExpandToGrid(4)
+	local mats, occs = terrain:ReadVoxels(region, 4)
+	for x = 1, #mats do
+		local mx, ox = mats[x], occs[x]
+		for z = 1, #mx[1] do
+			local m = mx[1][z]
+			if m ~= M.Air and m ~= M.Water and mx[2][z] == M.Air then
+				ox[1][z] = 0.5
+			end
+		end
+	end
+	terrain:WriteVoxels(region, 4, mats, occs)
+
 	for _, name in ipairs({ "Grass", "LakeFallback" }) do
 		local p = world.Ground:FindFirstChild(name)
 		if p then
