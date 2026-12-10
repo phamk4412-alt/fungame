@@ -187,20 +187,20 @@ local houses = {
 	{ "Cottage", Vector3.new(74, 0, 34) },
 }
 for _, h in ipairs(houses) do
-	place(h[1], h[2], facing(h[2], CENTER), 2.3)
+	place(h[1], ground(h[2]) - Vector3.new(0, 0.4, 0), facing(h[2], CENTER), 2.3)
 end
 
 -- Sạp chợ ở rìa quảng trường
 for i, a in ipairs({ 140, 165, 195 }) do
 	local r = 36
 	local p = Vector3.new(math.cos(math.rad(a)) * r, 0, math.sin(math.rad(a)) * r)
-	place("MarketStall", p, facing(p, CENTER), 1.7)
+	place("MarketStall", ground(p), facing(p, CENTER), 1.7)
 end
 
 -- Cối xay gió, tháp canh, xe cỏ, bù nhìn
-place("Windmill", Vector3.new(-120, 0, 70), 30, 2.6)
-place("Scarecrow", Vector3.new(-100, 0, 92), 10, 1.6)
-place("HayCart", Vector3.new(-96, 0, 60), 70, 1.8)
+place("Windmill", ground(Vector3.new(-120, 0, 70)) - Vector3.new(0, 0.5, 0), 30, 2.6)
+place("Scarecrow", ground(Vector3.new(-100, 0, 92)), 10, 1.6)
+place("HayCart", ground(Vector3.new(-96, 0, 60)), 70, 1.8)
 
 -- Đèn đường: dọc đường lên đấu trường và quanh quảng trường
 for z = -36, -108, -16 do
@@ -222,6 +222,11 @@ end
 local function blocked(p)
 	if p.Magnitude < 70 then
 		return true
+	end
+	for _, h in ipairs(houses) do
+		if (p - h[2]).Magnitude < 22 then
+			return true
+		end
 	end
 	if math.abs(p.X) < 26 and p.Z < 0 and p.Z > -125 then
 		return true
