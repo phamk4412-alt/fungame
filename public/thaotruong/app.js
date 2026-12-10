@@ -427,7 +427,7 @@ function skinBox(m) { m.updateMatrixWorld(true); m.traverse((o) => { if (o.isSki
 function prepModel(gltf, h, hcolor) {
   const m = gltf.scene;
   const rimU = { uRim: { value: .2 }, uRimC: { value: new THREE.Color(hcolor) } };
-  m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; const mt = o.material; if (mt) { mt.envMapIntensity = .7; o.userData.mat = mt;
+  m.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; const mt = o.material; if (mt) { mt.envMapIntensity = .7; o.userData.mat = mt;
     // viền sáng fresnel theo màu nhân vật
     mt.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, rimU);
       sh.fragmentShader = 'uniform float uRim;uniform vec3 uRimC;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
@@ -439,6 +439,55 @@ function prepModel(gltf, h, hcolor) {
   const wrap = new THREE.Group(); wrap.add(m); wrap.rotation.y = Math.PI; // nhìn về phía hình nộm
   wrap.userData.rim = rimU.uRim;
   return wrap;
+}
+// lỗi biên dịch shader trên máy thật (ví dụ ANGLE/Direct3D) được ghi lại thay vì chỉ in ra console
+const shaderErrs = [];
+renderer.debug.onShaderError = (gl, prog, vs, fs) => {
+  const log = (gl.getProgramInfoLog(prog) || '') + (gl.getShaderInfoLog(vs) || '') + (gl.getShaderInfoLog(fs) || '');
+  shaderErrs.push(log.trim().slice(0, 300)); console.error('THREE shader error', log);
+};
+// đếm số điểm ảnh nhân vật vẽ ra khi chỉ vẽ mình nó
+const probeRT = new THREE.WebGLRenderTarget(96, 96), probeBuf = new Uint8Array(96 * 96 * 4);
+function coverage(wrap) {
+  const vis = [], bg = scene.background, fog = scene.fog;
+  scene.children.forEach((o) => { vis.push(o.visible); o.visible = o === hero; });
+  if (!wrap.parent) hero.add(wrap);
+  const was = hero.children.map((c) => c.visible); hero.children.forEach((c) => { c.visible = c === wrap; });
+  scene.background = null; scene.fog = null;
+  const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  renderer.setClearColor(0, 0); renderer.setRenderTarget(probeRT); renderer.clear(); renderer.render(scene, camera);
+  renderer.readRenderTargetPixels(probeRT, 0, 0, 96, 96, probeBuf); renderer.setRenderTarget(null); renderer.setClearColor(cc, ca);
+  scene.background = bg; scene.fog = fog;
+  scene.children.forEach((o, i) => { o.visible = vis[i]; }); hero.children.forEach((c, i) => { c.visible = was[i]; });
+  let n = 0; for (let i = 3; i < probeBuf.length; i += 4) if (probeBuf[i]) n++;
+  return n;
+}
+function swapMats(wrap, make) {
+  wrap.traverse((o) => { if (o.isMesh) { const old = o.userData.mat || o.material; o.material = make(old); o.material.needsUpdate = true; o.userData.mat = o.material; } });
+}
+// các bậc lùi: bỏ viền sáng, rồi vật liệu chuẩn mới, rồi vật liệu không ánh sáng
+const STEPS = [
+  ['bỏ viền sáng', (w) => swapMats(w, (m) => { const c = m.clone(); c.onBeforeCompile = () => {}; c.customProgramCacheKey = () => 'norim'; return c; })],
+  ['vật liệu chuẩn', (w) => swapMats(w, (m) => new THREE.MeshStandardMaterial({ map: m.map || null, color: m.color || 0xffffff, roughness: .8, metalness: 0 }))],
+  ['vật liệu Lambert', (w) => swapMats(w, (m) => new THREE.MeshLambertMaterial({ map: m.map || null, color: m.color || 0xffffff }))],
+  ['vật liệu cơ bản', (w) => swapMats(w, (m) => new THREE.MeshBasicMaterial({ map: m.map || null, color: m.color || 0xffffff }))],
+];
+function heal() {
+  const fix = [], saveRot = hero.rotation.y, savePos = hero.position.clone();
+  hero.position.copy(HOME); hero.rotation.y = 0; hero.updateMatrixWorld(true);
+  for (const h of HEROES) {
+    const w = models[h.id]; if (!w) continue;
+    const inner = w.children[0]; if (inner.userData.sy) inner.scale.setScalar(inner.userData.sy);
+    coverage(w); // lần vẽ đầu chỉ để biên dịch và nạp xương
+    let n = coverage(w), k = 0;
+    while (n === 0 && k < STEPS.length) { STEPS[k][1](w); n = coverage(w); k++; }
+    if (k) fix.push(`${h.name}: ${n ? STEPS[k - 1][0] : 'vẫn không thấy'}`);
+    w.userData.px = n;
+  }
+  hero.position.copy(savePos); hero.rotation.y = saveRot;
+  if (shaderErrs.length) fix.push('lỗi shader: ' + shaderErrs[0].slice(0, 120));
+  window.__heal = { fix, px: Object.fromEntries(HEROES.map((h) => [h.id, models[h.id] && models[h.id].userData.px])), shaderErrs };
+  return fix;
 }
 let rimFlare = 0;
 const rimFx = (a) => { rimFlare = Math.max(rimFlare, a); };
@@ -1146,7 +1195,7 @@ function frame(fixed) {
   if (punch.uniforms.uWave.value > 0) { punch.uniforms.uWave.value += rdt * 1.6; if (punch.uniforms.uWave.value > 1) punch.uniforms.uWave.value = 0; }
   placeCam();
   composer.render();
-  if (!step && !window.__manual) requestAnimationFrame(frame);
+  if (!step && !window.__manual) requestAnimationFrame(() => frame()); // rAF truyền mốc thời gian (số): không được coi là bước tay
 }
 
 // ---------- Tải mô hình ----------
@@ -1175,10 +1224,14 @@ Promise.all(HEROES.map((h) => new Promise((res) => {
   const warn = [];
   if (ok < HEROES.length) warn.push(`Chỉ tải được ${ok}/${HEROES.length} nhân vật. ${errs.slice(0, 3).join(' | ')}`);
   if (soft) warn.push('Trình duyệt đang vẽ bằng CPU (chưa bật tăng tốc phần cứng) nên sẽ rất giật: vào chrome://settings/system bật "Dùng tính năng tăng tốc đồ hoạ khi có", rồi khởi động lại Chrome.');
-  let fps = 60, last = performance.now(), cnt = 0;
+  let fps = 60, last = performance.now(), cnt = 0, drawn = '';
   (function tick() { cnt++; const now = performance.now(); if (now - last > 1000) { fps = Math.round(cnt * 1000 / (now - last)); cnt = 0; last = now;
-    box.innerHTML = `GPU: ${gpu} · ${ok}/${HEROES.length} nhân vật · ${fps} hình/giây · độ nét ${pr.toFixed(2)}` + warn.map((w) => `<div style="color:#ff6b6b;font-size:13px;opacity:1">${w}</div>`).join(''); }
+    box.innerHTML = `GPU: ${gpu} · ${ok}/${HEROES.length} nhân vật · ${fps} hình/giây · độ nét ${pr.toFixed(2)}${drawn}` + warn.map((w) => `<div style="color:#ff6b6b;font-size:13px;opacity:1">${w}</div>`).join(''); }
     requestAnimationFrame(tick); })();
+  // tự kiểm tra: vẽ riêng từng nhân vật vào ảnh nhỏ, nếu không ra điểm ảnh nào thì đổi vật liệu đơn giản hơn
+  setTimeout(() => { const fix = heal(); const px = window.__heal.px, n = Object.values(px).filter((v) => v > 0).length;
+    drawn = ` · vẽ được ${n}/${HEROES.length}`;
+    if (fix.length) { warn.push('Đã tự sửa hiển thị: ' + fix.join(', ')); box.style.opacity = 1; } }, 900);
   if (warn.length) box.style.opacity = 1;
   $('#load').style.opacity = 0; setTimeout(() => $('#load').remove(), 700);
   window.__ready = true;
@@ -1186,5 +1239,5 @@ Promise.all(HEROES.map((h) => new Promise((res) => {
 setHero(0);
 frame();
 window.__frame = frame;
-window.__dbg = { cam, A, R, hero };
+window.__dbg = { cam, A, R, hero, heal, models };
 window.__skill = { cast, setHero, get busy() { return busy; }, get t() { return gtime; } };
