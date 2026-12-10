@@ -1053,8 +1053,8 @@ function WorldBuilder.buildTerrain(world, terrain)
 	local cliffX = lc.X + 40
 	terrain:FillBlock(CFrame.new(cliffX + 14, 21, lc.Z), Vector3.new(30, 46, 76), M.Rock)
 	terrain:FillBlock(CFrame.new(cliffX + 14, 45, lc.Z), Vector3.new(30, 4, 76), M.Grass)
-	for k = -2, 2 do
-		terrain:FillBall(Vector3.new(cliffX + 4, 8 + math.abs(k) * 4, lc.Z + k * 16), 9 + (k % 2) * 3, M.Rock)
+	for _, k in ipairs({ -2, -1, 1, 2 }) do
+		terrain:FillBall(Vector3.new(cliffX + 4, 8 + math.abs(k) * 4, lc.Z + k * 18), 9 + (k % 2) * 3, M.Rock)
 		terrain:FillBall(Vector3.new(cliffX + 30, 44, lc.Z + k * 16), 12, M.Grass)
 	end
 	-- chừa mặt vách phẳng ngay sau dòng thác
