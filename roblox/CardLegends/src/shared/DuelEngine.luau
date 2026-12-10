@@ -31,9 +31,15 @@ local function other(p)
 	return p == 1 and 2 or 1
 end
 
-local function log(state, text, kind)
+--[[
+	Ghi nhật ký. fx (tuỳ chọn) là dữ liệu cho hiệu ứng hình ảnh phía client, ví dụ
+	{ t = "attack", p = 1, slot = 2, target = 1 }. p là người chơi tuyệt đối (1/2);
+	viewFor đổi thành mine = true/false theo người xem.
+]]
+local function log(state, text, kind, fx)
 	table.insert(state.log, { text = text, kind = kind or "info", turn = state.turn })
-	table.insert(state.events, { text = text, kind = kind or "info" })
+	state.eventSeq = (state.eventSeq or 0) + 1
+	table.insert(state.events, { text = text, kind = kind or "info", fx = fx, seq = state.eventSeq })
 	if #state.log > 60 then
 		table.remove(state.log, 1)
 	end
@@ -101,16 +107,17 @@ local function setWinner(state, p, reason)
 	state.winReason = reason
 	state.phase = "Over"
 	local name = state.players[p].name
+	state.events = state.events or {}
 	if reason == "LP" then
-		log(state, name .. " chiến thắng! LP đối thủ về 0.", "win")
+		log(state, name .. " chiến thắng! LP đối thủ về 0.", "win", { t = "win", p = p })
 	elseif reason == "DECK_OUT" then
-		log(state, name .. " chiến thắng! Đối thủ hết bài để rút.", "win")
+		log(state, name .. " chiến thắng! Đối thủ hết bài để rút.", "win", { t = "win", p = p })
 	elseif reason == "SURRENDER" then
-		log(state, name .. " chiến thắng! Đối thủ đầu hàng.", "win")
+		log(state, name .. " chiến thắng! Đối thủ đầu hàng.", "win", { t = "win", p = p })
 	elseif reason == "LEFT" then
-		log(state, name .. " chiến thắng! Đối thủ đã rời trận.", "win")
+		log(state, name .. " chiến thắng! Đối thủ đã rời trận.", "win", { t = "win", p = p })
 	else
-		log(state, name .. " chiến thắng!", "win")
+		log(state, name .. " chiến thắng!", "win", { t = "win", p = p })
 	end
 end
 
@@ -132,7 +139,7 @@ local function damage(state, p, amount)
 	end
 	local pl = state.players[p]
 	pl.lp = math.max(0, pl.lp - amount)
-	log(state, pl.name .. " mất " .. amount .. " LP (còn " .. pl.lp .. ").", "damage")
+	log(state, pl.name .. " mất " .. amount .. " LP (còn " .. pl.lp .. ").", "damage", { t = "damage", p = p, amount = amount, lp = pl.lp })
 end
 
 local function draw(state, p, n)
@@ -160,13 +167,13 @@ local function destroyMonster(state, p, slot)
 	end
 	pl.monsters[slot] = EMPTY
 	toGrave(state, mon.uid)
-	log(state, def(state, mon.uid).Name .. " của " .. pl.name .. " bị tiêu diệt.", "destroy")
+	log(state, def(state, mon.uid).Name .. " của " .. pl.name .. " bị tiêu diệt.", "destroy", { t = "destroy", p = p, slot = slot, id = state.cards[mon.uid].cardId })
 end
 
 local function onBattleKill(state, killerOwner, killerUid)
 	local d = def(state, killerUid)
 	if d.EffectId == "BURN_ON_BATTLE_KILL" then
-		log(state, d.Name .. " phun lửa đen!", "effect")
+		log(state, d.Name .. " phun lửa đen!", "effect", { t = "burn", p = killerOwner, id = d.CardId })
 		damage(state, other(killerOwner), d.EffectValue or 0)
 	end
 end
@@ -192,7 +199,7 @@ local function startTurn(state, p)
 	-- Standby Phase: chưa có thẻ nào có hiệu ứng đầu lượt ở bản này; giữ pha để mở rộng sau.
 	state.phase = "Standby"
 	state.phase = "Main1"
-	log(state, "Lượt " .. state.turn .. ": " .. pl.name .. ".", "turn")
+	log(state, "Lượt " .. state.turn .. ": " .. pl.name .. ".", "turn", { t = "turn", p = p })
 end
 
 --[[
@@ -287,7 +294,7 @@ function handlers.Summon(state, p, a)
 		local victim = pl.monsters[t]
 		pl.monsters[t] = EMPTY
 		toGrave(state, victim.uid)
-		log(state, pl.name .. " hiến tế " .. def(state, victim.uid).Name .. ".", "tribute")
+		log(state, pl.name .. " hiến tế " .. def(state, victim.uid).Name .. ".", "tribute", { t = "tribute", p = p, slot = t, id = state.cards[victim.uid].cardId })
 	end
 	local slot = freeSlot(pl.monsters)
 	if not slot then
@@ -303,10 +310,10 @@ function handlers.Summon(state, p, a)
 		atkBonus = 0,
 	}
 	pl.normalSummoned = true
-	log(state, pl.name .. " triệu hồi " .. d.Name .. (a.position == "ATK" and " ở thế Công." or " ở thế Thủ."), "summon")
+	log(state, pl.name .. " triệu hồi " .. d.Name .. (a.position == "ATK" and " ở thế Công." or " ở thế Thủ."), "summon", { t = "summon", p = p, slot = slot, id = d.CardId, rare = d.Rarity })
 	if d.EffectId == "HEAL_ON_SUMMON" then
 		pl.lp += d.EffectValue or 0
-		log(state, d.Name .. ": " .. pl.name .. " hồi " .. (d.EffectValue or 0) .. " LP (còn " .. pl.lp .. ").", "effect")
+		log(state, d.Name .. ": " .. pl.name .. " hồi " .. (d.EffectValue or 0) .. " LP (còn " .. pl.lp .. ").", "effect", { t = "heal", p = p, slot = slot, amount = d.EffectValue or 0, lp = pl.lp })
 	end
 	return true
 end
@@ -331,7 +338,7 @@ function handlers.Activate(state, p, a)
 		end
 		table.remove(pl.hand, hi)
 		toGrave(state, a.uid)
-		log(state, pl.name .. " kích hoạt " .. d.Name .. ".", "spell")
+		log(state, pl.name .. " kích hoạt " .. d.Name .. ".", "spell", { t = "spell", p = p, id = d.CardId })
 		draw(state, p, d.EffectValue)
 	elseif eff == "DESTROY_TARGET_MAX_ATK" then
 		local opp = state.players[other(p)]
@@ -345,7 +352,7 @@ function handlers.Activate(state, p, a)
 		end
 		table.remove(pl.hand, hi)
 		toGrave(state, a.uid)
-		log(state, pl.name .. " kích hoạt " .. d.Name .. ".", "spell")
+		log(state, pl.name .. " kích hoạt " .. d.Name .. ".", "spell", { t = "spell", p = p, id = d.CardId, targetSide = other(p), target = t })
 		destroyMonster(state, other(p), t)
 	elseif eff == "EQUIP_ATK" then
 		local t = a.target
@@ -356,7 +363,7 @@ function handlers.Activate(state, p, a)
 		table.remove(pl.hand, hi)
 		toGrave(state, a.uid)
 		mon.atkBonus = (mon.atkBonus or 0) + d.EffectValue
-		log(state, pl.name .. " trang bị " .. d.Name .. " cho " .. def(state, mon.uid).Name .. " (+" .. d.EffectValue .. " ATK).", "spell")
+		log(state, pl.name .. " trang bị " .. d.Name .. " cho " .. def(state, mon.uid).Name .. " (+" .. d.EffectValue .. " ATK).", "spell", { t = "equip", p = p, id = d.CardId, target = t, amount = d.EffectValue })
 	else
 		return false, "Thẻ này chưa có hiệu ứng."
 	end
@@ -381,7 +388,7 @@ function handlers.SetTrap(state, p, a)
 	end
 	table.remove(pl.hand, hi)
 	pl.spells[slot] = { uid = a.uid, setTurn = state.turn }
-	log(state, pl.name .. " úp 1 lá bài xuống sân.", "set")
+	log(state, pl.name .. " úp 1 lá bài xuống sân.", "set", { t = "set", p = p, slot = slot })
 	return true
 end
 
@@ -426,7 +433,7 @@ local function triggerTrap(state, defender)
 			if d.EffectId == "NEGATE_ATTACK_END_BATTLE" then
 				pl.spells[i] = EMPTY
 				toGrave(state, s.uid)
-				log(state, "Bẫy " .. d.Name .. " của " .. pl.name .. " bật lên! Đòn tấn công bị chặn.", "trap")
+				log(state, "Bẫy " .. d.Name .. " của " .. pl.name .. " bật lên! Đòn tấn công bị chặn.", "trap", { t = "trap", p = defender, slot = i, id = d.CardId })
 				return true
 			end
 		end
@@ -465,7 +472,7 @@ function handlers.Attack(state, p, a)
 
 	mon.attacked = true
 	local an = def(state, mon.uid).Name
-	log(state, an .. " tấn công " .. (target and def(state, target.uid).Name or "trực tiếp") .. "!", "attack")
+	log(state, an .. " tấn công " .. (target and def(state, target.uid).Name or "trực tiếp") .. "!", "attack", { t = "attack", p = p, slot = a.slot, target = target and a.target or nil, id = state.cards[mon.uid].cardId })
 
 	if triggerTrap(state, q) then
 		state.phase = "Main2"
@@ -498,9 +505,9 @@ function handlers.Attack(state, p, a)
 			onBattleKill(state, p, mon.uid)
 		elseif A < D then
 			damage(state, p, D - A)
-			log(state, "Thế Thủ quá vững, " .. an .. " bị dội lại.", "info")
+			log(state, "Thế Thủ quá vững, " .. an .. " bị dội lại.", "info", { t = "block", p = q, slot = a.target })
 		else
-			log(state, "Đòn đánh bị chặn đứng, không ai bị tiêu diệt.", "info")
+			log(state, "Đòn đánh bị chặn đứng, không ai bị tiêu diệt.", "info", { t = "block", p = q, slot = a.target })
 		end
 	end
 	return true
@@ -621,6 +628,28 @@ local function sideView(state, p, isOwner)
 	return v
 end
 
+--- Các hiệu ứng của thao tác vừa rồi, đổi p tuyệt đối thành mine theo người xem.
+local function fxFor(state, viewer)
+	local list = {}
+	for _, e in ipairs(state.events or {}) do
+		if e.fx then
+			local f = {}
+			for k, v in pairs(e.fx) do
+				if k ~= "p" and k ~= "targetSide" then
+					f[k] = v
+				end
+			end
+			f.seq = e.seq
+			f.mine = e.fx.p == viewer
+			if e.fx.targetSide then
+				f.targetMine = e.fx.targetSide == viewer
+			end
+			table.insert(list, f)
+		end
+	end
+	return list
+end
+
 --[[
 	Bản nhìn của người chơi p: thấy tay bài của mình, chỉ thấy SỐ lá trên tay đối thủ,
 	bẫy úp của đối thủ bị che. Đây là thứ duy nhất được gửi xuống client.
@@ -641,6 +670,7 @@ function Engine.viewFor(state, p)
 		me = sideView(state, p, true),
 		opp = sideView(state, other(p), false),
 		log = logTail,
+		fx = fxFor(state, p),
 	}
 end
 

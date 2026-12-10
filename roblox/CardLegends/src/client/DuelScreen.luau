@@ -306,24 +306,65 @@ function DuelScreen:update(view)
 	if not view.yourTurn then
 		self.sel, self.pending = nil, nil
 	end
-	self:renderInfo(self.oppInfo, view.opp)
-	self:renderInfo(self.meInfo, view.me)
-	self:renderZones()
+	-- bàn 3D diễn hiệu ứng trước; LP chỉ đổi đúng lúc đòn đánh trúng
+	local lpDelay = self:renderZones() or 0
+	self:renderInfo(self.oppInfo, view.opp, lpDelay)
+	self:renderInfo(self.meInfo, view.me, lpDelay)
 	self:renderHand()
 	self:renderPhase()
 	self:renderDetail()
 	self.logLabel.Text = table.concat(view.log, "\n")
 end
 
-function DuelScreen:renderInfo(info, side)
+function DuelScreen:renderInfo(info, side, delay)
 	info.name.Text = side.name
 	local lp = side.lp
-	info.lpText.Text = "LP " .. lp
-	info.lpFill.Size = UDim2.fromScale(math.clamp(lp / Config.Duel.StartingLP, 0, 1), 1)
-	if info.lastLP and lp ~= info.lastLP then
-		local flash = lp < info.lastLP and C.Bad or C.Good
-		info.frame.BackgroundColor3 = flash
-		TweenService:Create(info.frame, TweenInfo.new(0.6), { BackgroundColor3 = C.Panel }):Play()
+	info.token = (info.token or 0) + 1
+	local token = info.token
+	local function apply()
+		if info.token ~= token then
+			return
+		end
+		local from = info.shownLP or lp
+		info.lpFill:TweenSize(UDim2.fromScale(math.clamp(lp / Config.Duel.StartingLP, 0, 1), 1), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.6, true)
+		if from ~= lp then
+			local flash = lp < from and C.Bad or C.Good
+			info.frame.BackgroundColor3 = flash
+			TweenService:Create(info.frame, TweenInfo.new(0.6), { BackgroundColor3 = C.Panel }):Play()
+			-- số LP chạy dần, khung rung nhẹ
+			local nv = Instance.new("NumberValue")
+			nv.Value = from
+			nv.Changed:Connect(function(v)
+				if info.token == token then
+					info.lpText.Text = "LP " .. math.floor(v + 0.5)
+				end
+			end)
+			local tw = TweenService:Create(nv, TweenInfo.new(0.7, Enum.EasingStyle.Quad), { Value = lp })
+			tw.Completed:Connect(function()
+				nv:Destroy()
+				if info.token == token then
+					info.lpText.Text = "LP " .. lp
+				end
+			end)
+			tw:Play()
+			if lp < from then
+				info.basePos = info.basePos or info.frame.Position
+				local p0 = info.basePos
+				for i = 1, 6 do
+					task.delay(i * 0.04, function()
+						info.frame.Position = i == 6 and p0 or p0 + UDim2.fromOffset(math.random(-6, 6), math.random(-4, 4))
+					end)
+				end
+			end
+		else
+			info.lpText.Text = "LP " .. lp
+		end
+		info.shownLP = lp
+	end
+	if delay and delay > 0 and info.shownLP and info.shownLP ~= lp then
+		task.delay(delay, apply)
+	else
+		apply()
 	end
 	info.lastLP = lp
 	info.stats.Text = ("Tay %d · Deck %d · Mộ %d"):format(side.handCount, side.deckCount, side.graveCount)
@@ -346,7 +387,7 @@ function DuelScreen:renderZones()
 			hl.opp.monsters[i] = C.Bad
 		end
 	end
-	self.board:render(v, hl)
+	local lpDelay = self.board:render(v, hl)
 	for _, pair in ipairs({ { v.opp, self.oppZone }, { v.me, self.meZone } }) do
 		local side, zone = pair[1], pair[2]
 		local top = side.graveTop and CardData.get(side.graveTop)
@@ -357,6 +398,7 @@ function DuelScreen:renderZones()
 	for _ = 1, v.opp.handCount do
 		CardView.back(Vector2.new(38, 54)).Parent = self.oppHand
 	end
+	return lpDelay
 end
 
 function DuelScreen:renderHand()
