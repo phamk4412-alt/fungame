@@ -9,7 +9,7 @@ Hiện có 2 game, chọn khi tạo phòng mới:
 
 Vào phòng bằng link mời thì tự vào đúng game của phòng đó.
 
-Ngoài ra có **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) và **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`).
+Ngoài ra có **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
 
 ## Tính năng Poker
 
@@ -241,3 +241,11 @@ Gói miễn phí sẽ "ngủ" khi không có ai vào, lần đầu mở có th�
 | `test.js`, `fish/test.js` | Kiểm thử: `npm test` mô phỏng 2000 ván Poker, 2000 ván Xì dách và luật Câu cá 3D |
 
 Muốn đổi số chip ban đầu, mức blind hay thời gian mỗi lượt, sửa các hằng số ở đầu file `game.js`.
+
+## Thao Trường Kỹ Năng (`public/thaotruong/`)
+
+Trang thử chiêu cho đội 6 người (Khénh, Hoàng, N.Q.Nam, T.Q.Khải, L.H.Nhân, Ken). Phím 1–6 đổi người, Q · W · R tung chiêu, nút "Trình diễn tất cả" chạy lần lượt 18 chiêu.
+
+- `app.js`: cảnh, hiệu ứng, 18 chiêu; `anim.js`: điều khiển khung xương (tư thế, chạy, thở, bám sàn, giới hạn biên độ từng người trong `LIMS`).
+- `models/*.glb`: mô hình Tripo đã gắn xương. Áo khoác dính liền tay nên tay chỉ cử động nhẹ.
+- `lib/`: Three.js 0.160 chép sẵn (chỉ các file cần), chạy được không cần mạng.

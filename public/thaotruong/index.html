@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thao trường kỹ năng</title>
+<meta name="claude:search" content="Trang 3D xem thử 18 kỹ năng có hiệu ứng hình ảnh của một biệt đội 6 nhân vật mặc quân phục đen đỏ. Chọn nhân vật, bấm Q, W, R để tung chiêu vào ba hình nộm tập luyện trên sân tròn ban đêm. Giống màn luyện chiêu trong game hành động hoặc MOBA.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Be+Vietnam+Pro:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: tense, military, a briefing screen for a unit in black and crimson
+   IDEA: a night training ground seen through a tactical HUD
+   PICTURE: the full-bleed 3D arena itself; character and effects are the picture
+   COLOUR and TYPE: near-black field, crimson accent, brass for numbers; Saira Condensed caps-free titles, Be Vietnam Pro body
+   LAYOUT: canvas fills the screen, roster on the left edge, skill bar bottom centre, stacks to top strip on phones */
+:root{color-scheme:dark;--bg:#09080a;--ink:#eee8e6;--mut:#a59c9a;--red:#d8283a;--red2:#ff4a5a;--brass:#d9b26a;--panel:rgba(14,11,13,.78);--line:rgba(216,40,58,.38)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Be Vietnam Pro",system-ui,sans-serif;overflow:hidden;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.65))}
+h1,.nm,.sk b,.big{font-family:"Saira Condensed",sans-serif}
+header{position:fixed;left:18px;top:14px;right:18px;display:flex;align-items:flex-start;gap:16px;pointer-events:none}
+header h1{margin:0;font-size:34px;line-height:1.05;font-weight:800;letter-spacing:.01em}
+header p{margin:2px 0 0;color:var(--mut);font-size:13px}
+.tools{margin-left:auto;display:flex;gap:8px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:40px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--red2)}
+button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+button.on{background:var(--red);border-color:var(--red2)}
+#roster{position:fixed;left:18px;top:96px;display:flex;flex-direction:column;gap:6px;width:228px}
+.ch{display:grid;grid-template-columns:30px 1fr;gap:2px 10px;align-items:center;text-align:left;padding:8px 10px;min-height:56px}
+.ch i{grid-row:span 2;font-style:normal;font-family:"Saira Condensed";font-size:20px;color:var(--mut);text-align:center}
+.ch .nm{font-size:20px;line-height:1;font-weight:800}
+.ch small{color:var(--mut);font-size:12px;line-height:1.2}
+.ch.on i,.ch.on small{color:#fff}
+#bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;width:min(760px,calc(100vw - 32px))}
+#desc{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;width:100%;min-height:64px}
+#desc b{font-family:"Saira Condensed";font-size:20px;font-weight:800;color:var(--red2)}
+#desc span{color:var(--mut);font-size:14px;display:block}
+#skills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
+.sk{position:relative;overflow:hidden;text-align:left;padding:10px 12px 10px 54px;min-height:64px}
+.sk kbd{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--brass);color:var(--brass);border-radius:5px;font:800 20px "Saira Condensed"}
+.sk b{display:block;font-size:19px;font-weight:800;line-height:1.05}
+.sk small{color:var(--mut);font-size:12px}
+.sk .cd{position:absolute;inset:0;background:rgba(0,0,0,.62);transform-origin:left;transform:scaleX(0);pointer-events:none}
+.sk.ult{border-color:var(--brass)}
+#cutin{position:fixed;z-index:4;left:-10%;right:-10%;top:56%;height:clamp(110px,22vh,190px);opacity:0;pointer-events:none;transform:translateX(110%)}
+#cutin::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(0,0,0,.85) 15%,rgba(0,0,0,.85) 85%,transparent);transform:skewY(-4deg);border-top:3px solid var(--hc,#d8283a);border-bottom:3px solid var(--hc,#d8283a)}
+#cutin .lines{position:absolute;inset:0;transform:skewY(-4deg);background:repeating-linear-gradient(90deg,transparent 0 40px,color-mix(in srgb,var(--hc,#d8283a) 45%,transparent) 40px 44px,transparent 44px 120px);opacity:.7}
+#cutin .txt{position:absolute;left:28%;top:50%;transform:translateY(-50%) skewY(-4deg);display:flex;flex-direction:column}
+#cutin .who{font:800 clamp(16px,2.4vw,26px) "Saira Condensed",sans-serif;color:var(--hc,#d8283a);letter-spacing:.04em}
+#cutin .what{font:800 clamp(34px,6vw,76px)/1 "Saira Condensed",sans-serif;color:#fff;text-shadow:0 0 18px var(--hc,#d8283a),0 3px 0 #000}
+body.cine #roster,body.cine #bar,body.cine .hint,body.cine header{opacity:0;transition:opacity .15s}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:5;transition:opacity .6s}
+#load div{width:min(360px,80vw)}
+#load .big{font-size:28px;font-weight:800;display:block;margin-bottom:10px}
+#load em{display:block;height:4px;background:#2a1d20;border-radius:2px;overflow:hidden;margin:10px 0}
+#load em i{display:block;height:100%;width:0;background:var(--red)}
+#load small{color:var(--mut)}
+#nums{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.num{position:absolute;font:800 26px "Saira Condensed";color:#fff;text-shadow:0 0 8px var(--red),0 2px 0 #000;white-space:nowrap;transform:translate(-50%,-50%)}
+.num.crit{font-size:42px;color:#ffd27a;text-shadow:0 0 12px #ff3b2f,0 2px 0 #000}
+.num.buff{font-size:22px;color:#9dffb0;text-shadow:0 0 8px #1c9b4a,0 2px 0 #000}
+.num.info{font-size:20px;color:#ffcfd3;text-shadow:0 0 8px var(--red),0 2px 0 #000}
+.hint{position:fixed;right:18px;bottom:18px;color:var(--mut);font-size:12px;text-align:right;max-width:200px}
+@media(max-width:900px){.hint{display:none}}
+@media(max-width:700px){
+ header{left:12px;right:12px;top:10px;gap:8px}header h1{font-size:22px;white-space:nowrap}header p{display:none}.tools{gap:6px}.tools button{min-height:36px;padding:0 10px;font-size:13px}
+ #roster{left:0;right:0;top:104px;width:auto;flex-direction:row;overflow-x:auto;padding:0 12px 4px}
+ .ch{flex:none;width:150px;min-height:48px}.ch .nm{font-size:17px}.ch small{font-size:11px}
+ #desc span{font-size:12px}.sk{padding-left:40px}.sk kbd{width:26px;height:26px;font-size:16px;left:7px}.sk b{font-size:16px}.sk small{display:none}
+}
+@media (prefers-reduced-motion:reduce){#load{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vig"></div>
+<div id="flash"></div>
+<div id="nums"></div>
+<div id="cutin" aria-hidden="true"><div class="lines"></div><div class="txt"><span class="who"></span><b class="what"></b></div></div>
+<header>
+  <div><h1>Thao trường kỹ năng</h1><p>6 người, 18 chiêu. Chọn nhân vật rồi bấm Q, W, R.</p></div>
+  <div class="tools"><button id="auto">Trình diễn tất cả</button><button id="snd">Âm thanh: bật</button></div>
+</header>
+<nav id="roster"></nav>
+<div id="bar">
+  <div id="desc"><b>Chọn một chiêu</b><span>Rê chuột lên nút để xem mô tả. Kéo màn hình để xoay góc nhìn, lăn chuột để phóng to.</span></div>
+  <div id="skills"></div>
+</div>
+<div class="hint">Phím 1 đến 6 đổi nhân vật. Q, W, R tung chiêu. Kéo để xoay, lăn chuột để phóng to.</div>
+<div id="load"><div><span class="big">Đang tải biệt đội</span><em><i id="bar1"></i></em><small id="lt">Chuẩn bị sân tập…</small></div></div>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/jsm/"}}</script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
