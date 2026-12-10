@@ -1003,7 +1003,8 @@ function WorldBuilder.buildTerrain(world, terrain)
 	terrain.WaterWaveSize = 0.12
 	terrain.WaterWaveSpeed = 8
 
-	terrain:FillBlock(CFrame.new(0, -6, -150), Vector3.new(1200, 12, 1200), M.Grass)
+	-- FillBlock có mặt trên ở T thì bề mặt cỏ hiện ở T + 2, nên lấp tới -2 để mặt đất nằm ở y = 0
+	terrain:FillBlock(CFrame.new(0, -8, -150), Vector3.new(1200, 12, 1200), M.Grass)
 	local seed = 99
 	local function rnd()
 		seed = (seed * 1103515245 + 12345) % 2147483648
@@ -1011,20 +1012,20 @@ function WorldBuilder.buildTerrain(world, terrain)
 	end
 	for _ = 1, 40 do
 		local a = rnd() * math.pi * 2
-		local r = 240 + rnd() * 220
+		local r = 260 + rnd() * 220
 		local size = 40 + rnd() * 60
 		terrain:FillBall(Vector3.new(math.sin(a) * r, -size * 0.55, math.cos(a) * r - 120), size, rnd() < 0.8 and M.Grass or M.LeafyGrass)
 	end
 	-- nền đá (không mọc cỏ) dưới quảng trường, đường đi và đấu trường để cỏ không trùm lên
-	terrain:FillCylinder(CFrame.new(0, -1, 0), 2, 32, M.Pavement)
-	terrain:FillCylinder(CFrame.new(L.Spawn[1], -1, L.Spawn[3]), 2, 7, M.Pavement)
-	terrain:FillBlock(CFrame.new(0, -1, -72), Vector3.new(14, 2, 90), M.Pavement)
-	terrain:FillCylinder(CFrame.new(L.ArenaCenter[1], -1, L.ArenaCenter[3]), 2, 50, M.Pavement)
-	terrain:FillBlock(CFrame.new(58, -1, -20) * CFrame.Angles(0, math.rad(-18), 0), Vector3.new(62, 2, 8), M.Pavement)
+	terrain:FillCylinder(CFrame.new(0, -3, 0), 2, 32, M.Pavement)
+	terrain:FillCylinder(CFrame.new(L.Spawn[1], -3, L.Spawn[3]), 2, 7, M.Pavement)
+	terrain:FillBlock(CFrame.new(0, -3, -72), Vector3.new(14, 2, 90), M.Pavement)
+	terrain:FillCylinder(CFrame.new(L.ArenaCenter[1], -3, L.ArenaCenter[3]), 2, 50, M.Pavement)
+	terrain:FillBlock(CFrame.new(58, -3, -20) * CFrame.Angles(0, math.rad(-18), 0), Vector3.new(62, 2, 8), M.Pavement)
 	local lc = Vector3.new(L.Lake[1], 0, L.Lake[3])
-	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -6, 0)), 4, 37, M.Sand)
-	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -1.5, 0)), 7, 33, M.Air)
-	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -2.6, 0)), 4.8, 33, M.Water)
+	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -8, 0)), 4, 37, M.Sand)
+	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -1, 0)), 8, 33, M.Air)
+	terrain:FillCylinder(CFrame.new(lc + Vector3.new(0, -4.5, 0)), 5, 33, M.Water)
 
 	for _, name in ipairs({ "Grass", "LakeFallback" }) do
 		local p = world.Ground:FindFirstChild(name)
