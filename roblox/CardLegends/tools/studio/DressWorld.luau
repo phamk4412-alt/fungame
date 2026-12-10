@@ -265,7 +265,7 @@ Lighting.GeographicLatitude = 35
 Lighting.Brightness = 2.4
 Lighting.Ambient = Color3.fromRGB(62, 64, 72)
 Lighting.OutdoorAmbient = Color3.fromRGB(118, 118, 126)
-Lighting.ColorShift_Top = Color3.fromRGB(255, 236, 206)
+Lighting.ColorShift_Top = Color3.fromRGB(255, 244, 228)
 Lighting.ColorShift_Bottom = Color3.fromRGB(0, 0, 0)
 Lighting.EnvironmentDiffuseScale = 1
 Lighting.EnvironmentSpecularScale = 0.6
@@ -306,22 +306,74 @@ terrain.WaterTransparency = 0.4
 terrain.WaterReflectance = 0.5
 terrain.GrassLength = 0.7
 
-if not terrain:GetAttribute("CL_Mountains") then
-	terrain:SetAttribute("CL_Mountains", true)
-	local mseed = 77
-	local function mr(a, b)
-		mseed = (mseed * 1103515245 + 12345) % 2147483648
-		return a + (b - a) * (mseed / 2147483648)
+-- Núi: trường độ cao bằng noise trong vành 300..620 studs quanh làng (xoá vành cũ trước)
+if terrain:GetAttribute("CL_MountainsV") ~= 2 then
+	terrain:SetAttribute("CL_MountainsV", 2)
+	local C0 = Vector3.new(0, 0, -120)
+	local CELL = 12
+	local function fbm(x, z)
+		local v, amp, f = 0, 1, 1 / 260
+		for _ = 1, 4 do
+			v += amp * math.noise(x * f, z * f, 7.3)
+			amp *= 0.5
+			f *= 2.1
+		end
+		return v
 	end
-	for i = 0, 41 do
-		local a = math.rad(i * (360 / 42) + mr(-3, 3))
-		local r = mr(380, 470)
-		local c = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r - 120)
-		local h = mr(70, 150)
-		-- thân núi đá, sườn dưới phủ cỏ
-		terrain:FillBall(c + Vector3.new(0, h * 0.35, 0), h * 0.9, Enum.Material.Rock)
-		terrain:FillBall(c + Vector3.new(0, -h * 0.25, 0) + (CENTER - c).Unit * h * 0.35, h * 0.85, Enum.Material.Grass)
-		terrain:FillBall(c + Vector3.new(mr(-30, 30), h * 0.8, mr(-30, 30)), h * 0.42, Enum.Material.Rock)
+	for x = -640, 640, CELL do
+		for z = -760, 520, CELL do
+			local r = (Vector3.new(x, 0, z) - C0).Magnitude
+			if r > 300 and r < 640 then
+				terrain:FillBlock(CFrame.new(x, 150, z), Vector3.new(CELL, 300, CELL), Enum.Material.Air)
+				local t = math.clamp((r - 300) / 150, 0, 1)
+				t = t * t * (3 - 2 * t)
+				local h = t * (70 + 150 * (fbm(x, z) * 0.5 + 0.5)) + 2
+				local top = h > 85 and Enum.Material.Rock or Enum.Material.Grass
+				if h > 10 then
+					terrain:FillBlock(CFrame.new(x, (h - 8 - 12) / 2, z), Vector3.new(CELL, h - 8 + 12, CELL), Enum.Material.Rock)
+					terrain:FillBall(Vector3.new(x, h - 8, z), CELL * 0.85, top)
+				else
+					terrain:FillBlock(CFrame.new(x, -6, z), Vector3.new(CELL, 12, CELL), Enum.Material.Grass)
+				end
+			end
+		end
+	end
+end
+
+-- Cỏ mọc xuyên mặt quảng trường/đường: đổi cỏ dưới các mặt đá thành Pavement (không có cỏ)
+local function noGrass(cf, size)
+	local half = size / 2
+	local region = Region3.new(cf.Position - Vector3.new(half.X, 6, half.Z), cf.Position + Vector3.new(half.X, 2, half.Z)):ExpandToGrid(4)
+	terrain:ReplaceMaterial(region, 4, Enum.Material.Grass, Enum.Material.Pavement)
+	terrain:ReplaceMaterial(region, 4, Enum.Material.LeafyGrass, Enum.Material.Pavement)
+end
+noGrass(CFrame.new(0, 0, 0), Vector3.new(64, 0, 64))
+noGrass(CFrame.new(0, 0, -72), Vector3.new(16, 0, 88))
+noGrass(CFrame.new(0, 0, -150), Vector3.new(72, 0, 72))
+noGrass(CFrame.new(58, 0, -20), Vector3.new(62, 0, 10))
+
+-- Đấu trường: bỏ đá trắng/xanh, dùng đá xám ấm và cờ đỏ sậm
+for _, d in ipairs(world.Arena:GetDescendants()) do
+	if d:IsA("BasePart") then
+		if d.Material == Enum.Material.Marble then
+			local light = d.Color.R > 0.85
+			d.Material = (d.Name == "Stand" or d.Name == "Pillar" or d.Name == "ArchPillar") and Enum.Material.Cobblestone or Enum.Material.Slate
+			d.Color = light and Color3.fromRGB(150, 144, 134) or Color3.fromRGB(124, 118, 110)
+			if d.Name == "ArenaRing" then
+				d.Color = Color3.fromRGB(96, 58, 46)
+			elseif d.Name == "ArenaFloor" then
+				d.Material = Enum.Material.Cobblestone
+				d.Color = Color3.fromRGB(138, 130, 118)
+			end
+		elseif d.Name == "Banner" then
+			d.Color = d.Color.B > 0.9 and Color3.fromRGB(214, 200, 168) or Color3.fromRGB(122, 34, 30)
+		end
+	end
+end
+for _, d in ipairs(world.DuelPads:GetDescendants()) do
+	if d:IsA("BasePart") and (d.Material == Enum.Material.Marble or d.Material == Enum.Material.Glass) then
+		d.Material = Enum.Material.Slate
+		d.Color = Color3.fromRGB(118, 112, 104)
 	end
 end
 
