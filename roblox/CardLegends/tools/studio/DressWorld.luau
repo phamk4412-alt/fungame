@@ -201,8 +201,6 @@ end
 place("Windmill", Vector3.new(-120, 0, 70), 30, 2.6)
 place("Scarecrow", Vector3.new(-100, 0, 92), 10, 1.6)
 place("HayCart", Vector3.new(-96, 0, 60), 70, 1.8)
-place("Watchtower", Vector3.new(-26, 0, -118), facing(Vector3.new(-26, 0, -118), Vector3.new(0, 0, -100)), 2.2)
-place("Watchtower", Vector3.new(26, 0, -118), facing(Vector3.new(26, 0, -118), Vector3.new(0, 0, -100)), 2.2)
 
 -- Đèn đường: dọc đường lên đấu trường và quanh quảng trường
 for z = -36, -108, -16 do
@@ -378,6 +376,17 @@ for _, d in ipairs(world.Arena:GetDescendants()) do
 		elseif d.Name == "Banner" then
 			d.Color = d.Color.B > 0.9 and Color3.fromRGB(214, 200, 168) or Color3.fromRGB(122, 34, 30)
 		end
+	end
+end
+-- Lửa chậu than và đèn: màu lửa ấm thay vì xanh lam
+local WARM = Color3.fromRGB(255, 170, 96)
+for _, d in ipairs(world:GetDescendants()) do
+	if d:IsA("Fire") then
+		d.Color = Color3.fromRGB(255, 140, 60)
+		d.SecondaryColor = Color3.fromRGB(255, 70, 20)
+	elseif d:IsA("PointLight") and not d:IsDescendantOf(dressing) then
+		d.Color = WARM
+		d.Brightness = math.min(d.Brightness, 1.2)
 	end
 end
 for _, d in ipairs(world.DuelPads:GetDescendants()) do
