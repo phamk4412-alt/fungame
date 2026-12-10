@@ -1059,6 +1059,10 @@ function WorldBuilder.buildTerrain(world, terrain)
 	end
 	-- chừa mặt vách phẳng ngay sau dòng thác
 	terrain:FillBlock(CFrame.new(cliffX - 1, 24, lc.Z), Vector3.new(4, 44, 16), M.Air)
+	-- nối hồ tới chân thác
+	terrain:FillBlock(CFrame.new(cliffX - 10, -8, lc.Z), Vector3.new(24, 4, 22), M.Sand)
+	terrain:FillBlock(CFrame.new(cliffX - 10, -1, lc.Z), Vector3.new(24, 8, 22), M.Air)
+	terrain:FillBlock(CFrame.new(cliffX - 10, -4.5, lc.Z), Vector3.new(24, 5, 22), M.Water)
 	local lakeFolder = world:FindFirstChild("Lake")
 	if lakeFolder then
 		for _, p in ipairs(lakeFolder:GetChildren()) do
