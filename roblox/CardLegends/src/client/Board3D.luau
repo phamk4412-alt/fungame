@@ -598,12 +598,14 @@ end
 
 -- Lá bài lớn bay lên từ phía người kích hoạt, xoay rồi vỡ thành ánh sáng
 function Board3D:reveal(sideKey, cardId, from, color)
-	local base = from or (self.cf * CFrame.new(0, 2, sideKey == "me" and 12 or -12)).Position
+	local base = from or (self.cf * CFrame.new(0, 2, sideKey == "me" and 8 or -8)).Position
+	-- lá bài bay về giữa nửa sân của người kích hoạt, ngang tầm mắt camera
+	local goal = (self.cf * CFrame.new(0, 9, sideKey == "me" and 3 or -3)).Position
 	Fx.cardReveal(self.folder, CFrame.new(base), function()
 		return self:camPos()
 	end, function(size)
 		return CardView.create(cardId, { size = size })
-	end, color, 1.1)
+	end, color, 1.1, goal)
 	Fx.magicCircle(self.folder, CFrame.new(base.X, self.cf.Position.Y + 0.7, base.Z) * self.cf.Rotation, color, 6, 1.4)
 end
 

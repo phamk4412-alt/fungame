@@ -625,7 +625,7 @@ end
 
 --- Lá bài lớn hiện lên trong không gian 3D tại cf, xoay một vòng rồi vỡ thành ánh sáng.
 --- makeGui(size) trả về GuiObject mặt bài (CardView.create).
-function Fx.cardReveal(parent, cf, faceCamera, makeGui, color, t)
+function Fx.cardReveal(parent, cf, faceCamera, makeGui, color, t, toPos)
 	t = t or 1.1
 	local w, h = 5, 7
 	local card = part({ Size = Vector3.new(w, h, 0.05), CFrame = cf, Transparency = 1, Parent = parent })
@@ -650,9 +650,10 @@ function Fx.cardReveal(parent, cf, faceCamera, makeGui, color, t)
 	light.Brightness = 4
 	light.Parent = card
 	local base = cf.Position
+	local goal = toPos or (base + Vector3.new(0, 7, 0))
 	Fx.over(t, function(a)
 		local rise = 1 - (1 - math.min(1, a / 0.35)) ^ 3
-		local p = base + Vector3.new(0, rise * 7, 0)
+		local p = base:Lerp(goal, rise)
 		local spin = (1 - rise) * math.pi * 2
 		local look = faceCamera()
 		local c = CFrame.lookAt(p, Vector3.new(look.X, p.Y + (look.Y - p.Y) * 0.4, look.Z)) * CFrame.Angles(0, spin, 0)
