@@ -1,0 +1,23 @@
+{
+  "name": "CardLegends",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "CardLegends": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "CardLegends": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "CardLegends": {
+          "$path": "src/client"
+        }
+      }
+    }
+  }
+}
