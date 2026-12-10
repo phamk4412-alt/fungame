@@ -1,0 +1,2 @@
+-- Script rỗng mang tên "Health" thay cho script hồi máu mặc định của Roblox.
+-- Đấu trường không tự hồi máu: chỉ hồi bằng chiêu (ví dụ Tiếp Tế Khẩn Cấp của Khải).
