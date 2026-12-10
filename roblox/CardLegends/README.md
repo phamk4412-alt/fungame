@@ -17,6 +17,9 @@ loại đấu bài cổ điển.
 2. Nháy đúp file, hoặc trong Roblox Studio chọn **File → Open from File…** rồi chọn file.
 3. Bấm **Play** (F5). Nhân vật xuất hiện ở quảng trường Làng Khởi Nguyên.
 
+Ở chế độ Edit bạn đã thấy làng, đấu trường, lâu đài, đảo bay. **Cỏ lay theo gió, hồ nước và
+mây động là địa hình Terrain, được tạo khi bấm Play** (máy chủ tự dựng nếu place chưa có).
+
 Lúc này game chạy được ngay, nhưng **chưa lưu tiến trình** (góc dưới màn hình có băng cảnh
 báo màu cam). Muốn lưu, làm tiếp phần "Bật lưu dữ liệu" bên dưới.
 
@@ -105,8 +108,9 @@ roblox/CardLegends/
 │   │   ├── DataService.luau  DataStore: retry, autosave, lưu khi rời/tắt server
 │   │   ├── DuelService.luau  Quản lý trận, kiểm tra dữ liệu client, hết giờ, trao thưởng
 │   │   ├── DuelAI.luau       Đối thủ máy (đi qua đúng luật như người thật)
-│   │   └── WorldBuilder.luau Dựng làng + đấu trường + NPC bằng code
+│   │   └── WorldBuilder.luau Dựng làng, đấu trường, NPC, lâu đài, đảo bay, ánh sáng, Terrain
 │   └── client/   → StarterPlayer.StarterPlayerScripts.CardLegends
+│       ├── Ambient.luau      Tinh thể xoay, linh thú và chim bay (chỉ hiển thị)
 │       ├── Main.client.luau  Nối giao diện với RemoteEvent
 │       ├── DuelScreen.luau   Màn hình đấu bài
 │       ├── Collection.luau   Bộ sưu tập, sửa deck, mở gói
