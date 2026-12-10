@@ -179,6 +179,21 @@ function Board3D:build(view)
 	pe.Transparency = NumberSequence.new(0.3, 1)
 	pe.Parent = dust
 
+	-- ẩn bảng chữ "Bục A/B" của Đấu Trường để không che bàn
+	self.hiddenSigns = {}
+	local world = workspace:FindFirstChild("CardLegendsWorld")
+	for _, name in ipairs({ "Arena", "DuelPads" }) do
+		local folder = world and world:FindFirstChild(name)
+		if folder then
+			for _, g in ipairs(folder:GetDescendants()) do
+				if g:IsA("BillboardGui") and g.Enabled then
+					g.Enabled = false
+					table.insert(self.hiddenSigns, g)
+				end
+			end
+		end
+	end
+
 	self.active = true
 	self:bindInput()
 	self:bindCamera(center, dir)
@@ -957,7 +972,13 @@ end
 function Board3D:animate(dt)
 	self.t += dt
 	local cam = workspace.CurrentCamera
-	if self.camBase and self.camReadyAt and os.clock() > self.camReadyAt and cam.CameraType == Enum.CameraType.Scriptable then
+	if self.camBase and self.camReadyAt and os.clock() > self.camReadyAt then
+		-- script camera mặc định của Roblox đôi khi giành lại camera: giữ góc nhìn bàn đấu
+		if cam.CameraType ~= Enum.CameraType.Scriptable then
+			cam.CameraType = Enum.CameraType.Scriptable
+			cam.FieldOfView = 46
+			cam.CFrame = self.camBase
+		end
 		if self.shakeAmp > 0.01 then
 			local a = self.shakeAmp
 			cam.CFrame = self.camBase
@@ -991,6 +1012,12 @@ end
 
 function Board3D:destroy()
 	self.active = false
+	for _, g in ipairs(self.hiddenSigns or {}) do
+		if g.Parent then
+			g.Enabled = true
+		end
+	end
+	self.hiddenSigns = nil
 	if self.inputConn then
 		self.inputConn:Disconnect()
 		self.inputConn = nil
