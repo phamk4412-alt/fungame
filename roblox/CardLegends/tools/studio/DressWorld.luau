@@ -151,7 +151,7 @@ local FRONT = { Cottage = 0, StoneHouse = 0, Tavern = 0, Smithy = 0, MarketStall
 --- Đặt pivot của model mẫu ở tâm đáy theo hộp bao thẳng trục thế giới.
 --- (GetBoundingBox xoay theo PrimaryPart; mesh nhập từ FBX hay bị xoay nên đáy sai.)
 local function normalize(m)
-	if m:GetAttribute("CL_PivotFixed") then
+	if m:GetAttribute("CL_PivotFixed") == 2 then
 		return
 	end
 	local minV = Vector3.new(math.huge, math.huge, math.huge)
@@ -171,8 +171,10 @@ local function normalize(m)
 		end
 	end
 	local mid = (minV + maxV) / 2
+	-- Có PrimaryPart thì GetPivot dùng PrimaryPart và bỏ qua WorldPivot, nên bỏ PrimaryPart
+	m.PrimaryPart = nil
 	m.WorldPivot = CFrame.new(mid.X, minV.Y, mid.Z)
-	m:SetAttribute("CL_PivotFixed", true)
+	m:SetAttribute("CL_PivotFixed", 2)
 end
 for _, m in ipairs(lib:GetChildren()) do
 	if m:IsA("Model") and not m.Name:find("Rig$") then
@@ -318,7 +320,7 @@ end
 for i = 1, 16 do
 	local a = rr(0, math.pi * 2)
 	local p = Vector3.new(112, 0, -40) + Vector3.new(math.cos(a), 0, math.sin(a)) * rr(36, 48)
-	place("Mossy_Rock_" .. math.floor(rr(1, 32.99)), ground(p) - Vector3.new(0, 0.6, 0), rr(0, 360), rr(1.2, 2.4))
+	place("Mossy_Rock_" .. math.floor(rr(1, 32.99)), ground(p) - Vector3.new(0, 0.6, 0), rr(0, 360), rr(3, 6))
 end
 for i = 1, 26 do
 	local a = rr(0, math.pi * 2)
@@ -327,7 +329,7 @@ for i = 1, 26 do
 	if not blocked(p) then
 		local group = rnd() < 0.4
 		local name = (group and "Mossy_Rock_Group_" .. math.floor(rr(1, 14.99))) or ("Plain_Rock_" .. math.floor(rr(1, 32.99)))
-		place(name, ground(p) - Vector3.new(0, 0.8, 0), rr(0, 360), group and rr(1.6, 2.6) or rr(1.4, 3))
+		place(name, ground(p) - Vector3.new(0, 0.8, 0), rr(0, 360), group and rr(2.2, 3.4) or rr(3, 7))
 	end
 end
 -- Đá lớn hai bên cổng đấu trường
