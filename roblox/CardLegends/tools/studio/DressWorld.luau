@@ -1,0 +1,328 @@
+--!nocheck
+--[[
+	DressWorld — chạy trong Roblox Studio (chế độ Edit, command bar hoặc MCP execute_luau).
+
+	Thay đồ trang trí dựng bằng khối của WorldBuilder bằng model thật lấy từ
+	ServerStorage.CardLegendsAssets (nhà, cây, đá, đèn, lâu đài từ Creator Store,
+	đã xoá hết script bên trong). Thư viện model nằm trong file place, nên phải
+	lưu place (Ctrl+S) sau khi chạy.
+
+	Giữ nguyên phần chức năng: Spawn, NPC, sàn đấu, bục PvP, đường đi.
+	Chạy lại nhiều lần được: lần sau xoá thư mục Dressing cũ rồi đặt lại.
+]]
+
+local Lighting = game:GetService("Lighting")
+local ServerStorage = game:GetService("ServerStorage")
+
+local lib = ServerStorage:WaitForChild("CardLegendsAssets")
+local world = workspace:WaitForChild("CardLegendsWorld")
+local terrain = workspace.Terrain
+
+-- ===== 1. Xoá đồ trang trí cũ (khối, crystal neon, linh thú khối, đảo bay, chữ to) =====
+for _, name in ipairs({ "Houses", "Ruins", "Nature", "FloatingIslands", "Castle", "Spirits", "Motes", "CrystalMonument", "Dressing" }) do
+	local f = world:FindFirstChild(name)
+	if f then
+		f:Destroy()
+	end
+end
+for _, d in ipairs(world:GetDescendants()) do
+	if d.Name == "CrystalCluster" or d.Name == "LampPost" then
+		d:Destroy()
+	end
+end
+
+-- ===== 2. Vật liệu tự nhiên cho quảng trường, đường, sàn đấu =====
+local STONE = Color3.fromRGB(150, 144, 132)
+local STONE_DARK = Color3.fromRGB(104, 100, 94)
+local WOOD = Color3.fromRGB(92, 66, 44)
+for _, d in ipairs(world:GetDescendants()) do
+	if d:IsA("BasePart") then
+		if d.Material == Enum.Material.Neon then
+			-- bỏ neon: đổi thành đá tối, chỉ giữ lửa ở chậu than
+			if not d.Name:find("Fire") and not d.Name:find("Flame") then
+				d.Material = Enum.Material.Slate
+				d.Color = STONE_DARK
+			end
+		end
+		if d.Material == Enum.Material.SmoothPlastic and d.Color.R > 0.8 and d.Color.G > 0.6 and d.Color.B < 0.5 then
+			-- viền vàng nhựa -> đồng cũ
+			d.Material = Enum.Material.Slate
+			d.Color = Color3.fromRGB(120, 98, 66)
+		end
+	end
+end
+local G = world.Ground
+local function mat(name, m, c)
+	for _, p in ipairs(G:GetChildren()) do
+		if p.Name == name then
+			p.Material = m
+			p.Color = c
+		end
+	end
+end
+mat("Plaza", Enum.Material.Cobblestone, STONE)
+mat("PlazaGoldRing", Enum.Material.Slate, STONE_DARK)
+mat("PlazaInner", Enum.Material.Slate, Color3.fromRGB(128, 124, 116))
+mat("PlazaInlay", Enum.Material.Cobblestone, STONE_DARK)
+mat("PlazaInner2", Enum.Material.Slate, Color3.fromRGB(138, 132, 122))
+mat("RoadToArena", Enum.Material.Cobblestone, STONE)
+mat("RoadEdge", Enum.Material.Slate, STONE_DARK)
+mat("PathToLake", Enum.Material.Cobblestone, Color3.fromRGB(140, 132, 118))
+
+-- Biển tên to trên trời: thu nhỏ lại, chỉ hiện khi đến gần
+for _, bb in ipairs(world:GetDescendants()) do
+	if bb:IsA("BillboardGui") and bb.Name == "Sign" then
+		local isQuest = bb.Parent and bb.Parent.Name == "QuestMark"
+		if not isQuest then
+			bb.Size = UDim2.fromOffset(220, 44)
+			bb.MaxDistance = 70
+			for _, t in ipairs(bb:GetDescendants()) do
+				if t:IsA("TextLabel") then
+					t.TextScaled = true
+					t.Font = Enum.Font.Merriweather
+					t.TextColor3 = Color3.fromRGB(244, 232, 204)
+					t.TextStrokeTransparency = 0.5
+				end
+			end
+		end
+	end
+end
+
+-- ===== 3. Đặt model =====
+local dressing = Instance.new("Folder")
+dressing.Name = "Dressing"
+dressing.Parent = world
+
+local seed = 4412
+local function rnd()
+	seed = (seed * 1103515245 + 12345) % 2147483648
+	return seed / 2147483648
+end
+local function rr(a, b)
+	return a + (b - a) * rnd()
+end
+
+-- Góc xoay thêm để mặt tiền của từng loại model quay đúng hướng (đo bằng mắt trong Studio)
+local FRONT = { Cottage = 0, StoneHouse = 0, Tavern = 0, Smithy = 0, MarketStall = 0, Windmill = 0, Watchtower = 0 }
+
+local function place(name, pos, yaw, scale, parent)
+	local tpl = lib:FindFirstChild(name)
+	if not tpl then
+		warn("Thiếu model " .. name)
+		return nil
+	end
+	local m = tpl:Clone()
+	if scale and scale ~= 1 then
+		m:ScaleTo(scale)
+	end
+	m:PivotTo(CFrame.new(pos) * CFrame.Angles(0, math.rad((yaw or 0) + (FRONT[name] or 0)), 0))
+	m.Parent = parent or dressing
+	return m
+end
+
+local function facing(pos, target)
+	local d = target - pos
+	return math.deg(math.atan2(-d.X, -d.Z))
+end
+
+local CENTER = Vector3.new(0, 0, 0)
+
+-- Thanh kiếm trong đá ở giữa quảng trường (thay cột pha lê phát sáng)
+place("SwordStone", Vector3.new(0, 0.45, 0), 20, 2.4)
+
+-- Nhà quanh quảng trường, quay mặt vào giữa
+local houses = {
+	{ "Tavern", Vector3.new(-30, 0, -52) },
+	{ "StoneHouse", Vector3.new(-58, 0, -18) },
+	{ "Cottage", Vector3.new(-48, 0, 40) },
+	{ "Smithy", Vector3.new(44, 0, 44) },
+	{ "Cottage", Vector3.new(60, 0, -10) },
+	{ "StoneHouse", Vector3.new(32, 0, -54) },
+	{ "Cottage", Vector3.new(-14, 0, 62) },
+	{ "Tavern", Vector3.new(-82, 0, 16) },
+	{ "StoneHouse", Vector3.new(-76, 0, -56) },
+	{ "Cottage", Vector3.new(74, 0, 34) },
+}
+for _, h in ipairs(houses) do
+	place(h[1], h[2], facing(h[2], CENTER), 2.3)
+end
+
+-- Sạp chợ ở rìa quảng trường
+for i, a in ipairs({ 140, 165, 195 }) do
+	local r = 36
+	local p = Vector3.new(math.cos(math.rad(a)) * r, 0, math.sin(math.rad(a)) * r)
+	place("MarketStall", p, facing(p, CENTER), 1.7)
+end
+
+-- Cối xay gió, tháp canh, xe cỏ, bù nhìn
+place("Windmill", Vector3.new(-120, 0, 70), 30, 2.6)
+place("Scarecrow", Vector3.new(-100, 0, 92), 10, 1.6)
+place("HayCart", Vector3.new(-96, 0, 60), 70, 1.8)
+place("Watchtower", Vector3.new(-26, 0, -118), facing(Vector3.new(-26, 0, -118), Vector3.new(0, 0, -100)), 2.2)
+place("Watchtower", Vector3.new(26, 0, -118), facing(Vector3.new(26, 0, -118), Vector3.new(0, 0, -100)), 2.2)
+
+-- Đèn đường: dọc đường lên đấu trường và quanh quảng trường
+for z = -36, -108, -16 do
+	place("Lamp", Vector3.new(-8, 0.3, z), 90, 1.25)
+	place("Lamp", Vector3.new(8, 0.3, z), -90, 1.25)
+end
+for i = 0, 7 do
+	local a = math.rad(i * 45 + 22.5)
+	local p = Vector3.new(math.cos(a) * 29, 0.45, math.sin(a) * 29)
+	place("Lamp", p, facing(p, CENTER) + 180, 1.25)
+end
+for i = 0, 3 do
+	local a = math.rad(i * 90 + 45)
+	local p = Vector3.new(math.cos(a) * 22, 0.45, math.sin(a) * 22)
+	place("Bench", p, facing(p, CENTER), 1.3)
+end
+
+-- Cây và bụi: rải ngẫu nhiên (cố định) quanh làng, tránh đường, hồ, sàn đấu
+local function blocked(p)
+	if p.Magnitude < 70 then
+		return true
+	end
+	if math.abs(p.X) < 26 and p.Z < 0 and p.Z > -125 then
+		return true
+	end
+	if (p - Vector3.new(0, 0, -150)).Magnitude < 58 then
+		return true
+	end
+	if (p - Vector3.new(112, 0, -40)).Magnitude < 50 then
+		return true
+	end
+	if p.X > 20 and p.X < 90 and math.abs(p.Z + 20) < 10 then
+		return true
+	end
+	if (p - Vector3.new(-170, 0, -340)).Magnitude < 125 then
+		return true
+	end
+	if (p - Vector3.new(-120, 0, 70)).Magnitude < 30 then
+		return true
+	end
+	return false
+end
+local trees = {}
+for i = 1, 20 do
+	trees[i] = string.format("Tree_%02d", i)
+end
+local placed = 0
+local tries = 0
+while placed < 85 and tries < 2000 do
+	tries += 1
+	local a = rr(0, math.pi * 2)
+	local r = rr(72, 260)
+	local p = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+	if not blocked(p) then
+		local name = trees[math.floor(rr(1, 19.99))] -- bỏ Tree_20 (quá cao)
+		place(name, p - Vector3.new(0, 0.5, 0), rr(0, 360), rr(0.5, 0.75))
+		placed += 1
+		if rnd() < 0.5 then
+			local q = p + Vector3.new(rr(-12, 12), 0, rr(-12, 12))
+			if not blocked(q) then
+				place("Bush_0" .. math.floor(rr(1, 3.99)), q, rr(0, 360), rr(0.7, 1.1))
+			end
+		end
+	end
+end
+
+-- Bụi cây sát nhà cho đỡ trống
+for _, h in ipairs(houses) do
+	local side = h[2].Unit
+	for k = 1, 2 do
+		local q = h[2] + side * rr(10, 16) + Vector3.new(rr(-10, 10), 0, rr(-10, 10))
+		place("Bush_0" .. math.floor(rr(1, 3.99)), q, rr(0, 360), rr(0.5, 0.8))
+	end
+end
+
+-- Đá rêu quanh hồ và rải rác
+for i = 1, 16 do
+	local a = rr(0, math.pi * 2)
+	local p = Vector3.new(112, 0, -40) + Vector3.new(math.cos(a), 0, math.sin(a)) * rr(36, 48)
+	place("Mossy_Rock_" .. math.floor(rr(1, 32.99)), p - Vector3.new(0, 0.6, 0), rr(0, 360), rr(1.2, 2.4))
+end
+for i = 1, 26 do
+	local a = rr(0, math.pi * 2)
+	local r = rr(80, 240)
+	local p = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+	if not blocked(p) then
+		local group = rnd() < 0.4
+		local name = (group and "Mossy_Rock_Group_" .. math.floor(rr(1, 14.99))) or ("Plain_Rock_" .. math.floor(rr(1, 32.99)))
+		place(name, p - Vector3.new(0, 0.8, 0), rr(0, 360), group and rr(1.6, 2.6) or rr(1.4, 3))
+	end
+end
+-- Đá lớn hai bên cổng đấu trường
+for _, x in ipairs({ -40, 40 }) do
+	place("Mossy_Rock_Group_" .. (x < 0 and 3 or 7), Vector3.new(x, -0.8, -112), x < 0 and 40 or 220, 3.2)
+end
+
+-- Lâu đài ở xa làm nền
+place("Castle", Vector3.new(-170, -4, -340), 25, 1.3)
+
+-- ===== 4. Ánh sáng tự nhiên =====
+Lighting.ClockTime = 15.6
+Lighting.GeographicLatitude = 35
+Lighting.Brightness = 2.4
+Lighting.Ambient = Color3.fromRGB(62, 64, 72)
+Lighting.OutdoorAmbient = Color3.fromRGB(118, 118, 126)
+Lighting.ColorShift_Top = Color3.fromRGB(255, 236, 206)
+Lighting.ColorShift_Bottom = Color3.fromRGB(0, 0, 0)
+Lighting.EnvironmentDiffuseScale = 1
+Lighting.EnvironmentSpecularScale = 0.6
+Lighting.ExposureCompensation = 0
+Lighting.GlobalShadows = true
+Lighting.ShadowSoftness = 0.15
+for _, e in ipairs(Lighting:GetChildren()) do
+	if e:IsA("BloomEffect") then
+		e.Intensity = 0.25
+		e.Size = 24
+		e.Threshold = 2.4
+	elseif e:IsA("ColorCorrectionEffect") then
+		e.Saturation = 0.04
+		e.Contrast = 0.1
+		e.Brightness = 0
+		e.TintColor = Color3.fromRGB(255, 249, 240)
+	elseif e:IsA("SunRaysEffect") then
+		e.Intensity = 0.04
+		e.Spread = 0.6
+	elseif e:IsA("Atmosphere") then
+		e.Density = 0.32
+		e.Offset = 0.1
+		e.Color = Color3.fromRGB(198, 206, 214)
+		e.Decay = Color3.fromRGB(110, 120, 132)
+		e.Glare = 0.2
+		e.Haze = 1.4
+	end
+end
+
+-- ===== 5. Màu Terrain thật hơn, núi bao quanh =====
+terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(98, 128, 62))
+terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(86, 116, 56))
+terrain:SetMaterialColor(Enum.Material.Rock, Color3.fromRGB(116, 112, 106))
+terrain:SetMaterialColor(Enum.Material.Pavement, Color3.fromRGB(140, 134, 124))
+terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(104, 88, 66))
+terrain.WaterColor = Color3.fromRGB(36, 92, 104)
+terrain.WaterTransparency = 0.4
+terrain.WaterReflectance = 0.5
+terrain.GrassLength = 0.7
+
+if not terrain:GetAttribute("CL_Mountains") then
+	terrain:SetAttribute("CL_Mountains", true)
+	local mseed = 77
+	local function mr(a, b)
+		mseed = (mseed * 1103515245 + 12345) % 2147483648
+		return a + (b - a) * (mseed / 2147483648)
+	end
+	for i = 0, 41 do
+		local a = math.rad(i * (360 / 42) + mr(-3, 3))
+		local r = mr(380, 470)
+		local c = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r - 120)
+		local h = mr(70, 150)
+		-- thân núi đá, sườn dưới phủ cỏ
+		terrain:FillBall(c + Vector3.new(0, h * 0.35, 0), h * 0.9, Enum.Material.Rock)
+		terrain:FillBall(c + Vector3.new(0, -h * 0.25, 0) + (CENTER - c).Unit * h * 0.35, h * 0.85, Enum.Material.Grass)
+		terrain:FillBall(c + Vector3.new(mr(-30, 30), h * 0.8, mr(-30, 30)), h * 0.42, Enum.Material.Rock)
+	end
+end
+
+return "Dressing: " .. #dressing:GetChildren() .. " model"
