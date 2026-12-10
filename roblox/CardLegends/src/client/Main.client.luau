@@ -55,10 +55,19 @@ Remotes.Dialogue.OnClientEvent:Connect(function(data)
 	end
 end)
 
+-- Ẩn khung chat khi đang đấu để không che bảng thông tin
+local TextChatService = game:GetService("TextChatService")
+local function setChatVisible(v)
+	pcall(function()
+		TextChatService.ChatWindowConfiguration.Enabled = v
+	end)
+end
+
 Remotes.DuelUpdate.OnClientEvent:Connect(function(view)
 	if not duel:isOpen() then
 		collection:close()
 		hud:setVisible(false)
+		setChatVisible(false)
 	end
 	duel:update(view)
 end)
@@ -66,6 +75,7 @@ end)
 Remotes.DuelEnd.OnClientEvent:Connect(function(result)
 	duel:ended(result, function()
 		hud:setVisible(true)
+		setChatVisible(true)
 	end)
 end)
 

@@ -17,7 +17,7 @@ function Hud.new(gui, remotes, callbacks)
 
 	-- ===== Hồ sơ =====
 	local panel = UI.new("Frame", {
-		Name = "Profile", Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(250, 118),
+		Name = "Profile", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -12), Size = UDim2.fromOffset(250, 118),
 		BackgroundColor3 = C.Panel, BackgroundTransparency = 0.1, Parent = gui,
 	}, { UI.corner(12), UI.stroke(C.Accent, 1.5, 0.4), UI.padding(10) })
 	UI.autoScale(panel)
@@ -78,7 +78,7 @@ function Hud.new(gui, remotes, callbacks)
 
 	-- ===== Hướng dẫn =====
 	self.help = UI.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(720, 480),
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(720, 400),
 		BackgroundColor3 = C.Panel, Visible = false, ZIndex = 40, Parent = gui,
 	}, { UI.corner(14), UI.stroke(C.Accent, 2), UI.padding(18) })
 	UI.autoScale(self.help)

@@ -24,7 +24,7 @@ CardData.Rarities = {
 CardData.Elements = {
 	Fire = { Name = "Hỏa", Icon = "🔥", Color = { 230, 90, 50 } },
 	Water = { Name = "Thủy", Icon = "💧", Color = { 60, 140, 230 } },
-	Earth = { Name = "Thổ", Icon = "🪨", Color = { 140, 110, 70 } },
+	Earth = { Name = "Thổ", Icon = "🏔", Color = { 140, 110, 70 } },
 	Wind = { Name = "Phong", Icon = "🌪", Color = { 90, 200, 150 } },
 	Light = { Name = "Quang", Icon = "✨", Color = { 240, 220, 120 } },
 	Dark = { Name = "Ám", Icon = "🌑", Color = { 110, 70, 150 } },
