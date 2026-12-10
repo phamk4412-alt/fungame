@@ -212,10 +212,10 @@ for i = 0, 7 do
 	local p = Vector3.new(math.cos(a) * 29, 0.45, math.sin(a) * 29)
 	place("Lamp", p, facing(p, CENTER) + 180, 1.25)
 end
-for i = 0, 3 do
-	local a = math.rad(i * 90 + 45)
-	local p = Vector3.new(math.cos(a) * 22, 0.45, math.sin(a) * 22)
-	place("Bench", p, facing(p, CENTER), 1.3)
+for _, deg in ipairs({ 125, 165, 205, 300 }) do -- tránh chỗ Trưởng Làng (~54°), đường lên đấu trường (270°) và lối ra hồ (0°)
+	local a = math.rad(deg)
+	local p = Vector3.new(math.cos(a) * 23, 0.45, math.sin(a) * 23)
+	place("Bench", p, facing(p, CENTER), 1.1)
 end
 
 -- Cây và bụi: rải ngẫu nhiên (cố định) quanh làng, tránh đường, hồ, sàn đấu
