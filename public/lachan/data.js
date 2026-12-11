@@ -44,7 +44,7 @@ window.LCNT_DATA = {
       "secondsPerQuestion": 20,
       "stormCount": 5,
       "maxPoints": 1000,
-      "minPoints": 500,
+      "minPoints": 100,
       "hitHp": 4,
       "missHp": -16,
       "timeoutHp": -10,

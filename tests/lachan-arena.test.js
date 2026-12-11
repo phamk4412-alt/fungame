@@ -40,6 +40,12 @@ test('bộ câu hỏi có đủ 3 màn và đáp án hợp lệ', () => {
   assert.deepStrictEqual(AR.buildQuestions(D, 42).map((q) => q.prompt + (q.card ? q.card.text : '')), qs.map((q) => q.prompt + (q.card ? q.card.text : '')));
 });
 
+test('trả lời càng chậm điểm càng ít: 1000 lúc đầu, mỗi giây mất 45, hết giờ còn 100', () => {
+  const pts = [0, 1, 5, 10, 15, 19, 20].map((t) => AR.speedPoints(C, t));
+  assert.deepStrictEqual(pts, [1000, 955, 775, 550, 325, 145, 100]);
+  for (let i = 1; i < pts.length; i++) assert.ok(pts[i] < pts[i - 1], 'chậm hơn phải ít điểm hơn');
+});
+
 test('trả lời nhanh được nhiều điểm hơn, sai thì 0 điểm', () => {
   const q = AR.buildQuestions(D, 1)[0];
   assert.strictEqual(AR.questionPoints(C, q, q.answer, 0), C.maxPoints);

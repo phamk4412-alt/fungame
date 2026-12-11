@@ -130,7 +130,7 @@ Xuất thành file MP4 (1920×1080, có nhạc nền) để gửi trước hoặ
 
 Mở `/lachan/arena.html` trên máy chiếu (hoặc bấm **👥 ĐẤU TRƯỜNG** ở màn hình chính). Màn hình hiện mã QR và mã phòng 4 ký tự; khán giả quét QR hoặc vào `/lachan/play.html` trên điện thoại, nhập tên, chọn đội (hoặc để tự xếp cho đều). Cần server đang chạy (bản trên Render) và điện thoại có mạng.
 
-- 13 câu: 5 câu Màn 1, 5 bình luận Màn 2 (chọn kỹ năng), 3 tình huống Màn 3. Mỗi câu 20 giây, trả lời càng nhanh càng nhiều điểm (1000 → 500). Màn 3 chấm theo mức phương án giúp Minh Anh hồi phục.
+- 13 câu: 5 câu Màn 1, 5 bình luận Màn 2 (chọn kỹ năng), 3 tình huống Màn 3. Mỗi câu 20 giây, trả lời càng nhanh càng nhiều điểm: bấm ngay được 1000, chậm mỗi giây mất 45 điểm, sát giờ chỉ còn 100 (`maxPoints`/`minPoints` trong `settings.arena`). Điện thoại hiện số điểm còn nhận được, tụt dần theo đồng hồ. Màn 3 chấm theo mức phương án giúp Minh Anh hồi phục.
 - Đội xếp hạng theo **điểm trung bình mỗi người**, nên đội đông hay ít người đều công bằng. Màn chiếu hiện số người đã trả lời, số người chọn từng đáp án, giải thích và top 5 cá nhân.
 - **Mỗi đội giữ một thanh Tinh thần riêng** (hiện cạnh tên đội), tính theo câu trả lời của thành viên đội đó; thanh lớn ở giữa là của cả lớp. Kết thúc khi hết câu hoặc khi mọi đội đều về 0. Đội trên 50% thì thắng.
 - **Mỗi đội một cái kết trên điện thoại:** đội thắng xem kết có hậu, đội thua xem cảnh kết thúc buồn và màn hậu quả (có số 111, bấm để gọi). Xem xong bấm "Xem kết quả của bạn" để thấy điểm và hạng.
