@@ -13,6 +13,7 @@ local CardData = require(Shared:WaitForChild("CardData"))
 local Config = require(Shared:WaitForChild("Config"))
 local UI = require(script.Parent.UI)
 local CardView = require(script.Parent.CardView)
+local Board3D = require(script.Parent.Board3D)
 
 local DuelScreen = {}
 DuelScreen.__index = DuelScreen
@@ -41,29 +42,45 @@ function DuelScreen.new(gui, remotes)
 	self.root = UI.new("Frame", {
 		Name = "Duel",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = 0.05,
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 1, -- bàn đấu 3D nằm phía sau giao diện
 		Visible = false,
 		ZIndex = 10,
 		Parent = gui,
 	}, {
+		-- tối nhẹ hai mép trái/phải để bảng thông tin dễ đọc
 		UI.new("UIGradient", {
-			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 70, 150)),
-				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 28, 66)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 90, 140)),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.35),
+				NumberSequenceKeypoint.new(0.22, 1),
+				NumberSequenceKeypoint.new(0.78, 1),
+				NumberSequenceKeypoint.new(1, 0.35),
 			}),
-			Rotation = 90,
 		}),
 	})
+	self.root.BackgroundTransparency = 0
 	local cv = UI.canvas(self.root, "Canvas", 11)
 	self.canvas = cv
 
 	-- Sân (nền)
-	UI.new("Frame", {
-		Name = "Mat", Position = UDim2.fromOffset(268, 70), Size = UDim2.fromOffset(732, 360),
-		BackgroundColor3 = Color3.fromRGB(30, 60, 120), BackgroundTransparency = 0.3, Parent = cv,
-	}, { UI.corner(16), UI.stroke(Color3.fromRGB(232, 190, 90), 2.5, 0.1) })
+	-- Bàn đấu 3D trên sàn Đấu Trường (Board3D). Bấm vào ô trên bàn = bấm ô trên sân.
+	self.board = Board3D.new(function(isMe, kind, slot)
+		local v = self.view
+		if not v then
+			return
+		end
+		local side = isMe and v.me or v.opp
+		if kind == "monsters" then
+			self:onMonsterClick(isMe, slot, side.monsters[slot])
+		else
+			local sp = side.spells[slot]
+			if sp and not sp.hidden then
+				self:showDetail(sp.id, sp.ready and "Bẫy đã úp — sẽ tự bật khi đối thủ tấn công." or "Bẫy vừa úp — từ lượt sau mới bật được.")
+			elseif sp then
+				self:showDetail(nil, "Lá bài úp của đối thủ.")
+			end
+		end
+	end)
 
 	-- Thông tin 2 bên
 	local function infoPanel(y, isMe)
@@ -104,18 +121,18 @@ function DuelScreen.new(gui, remotes)
 		for i = 1, Config.Duel.MonsterSlots do
 			monsters[i] = UI.new("Frame", {
 				Position = UDim2.fromOffset(290 + (i - 1) * 108, y), Size = UDim2.fromOffset(FIELD.X, FIELD.Y),
-				BackgroundTransparency = 1, Parent = cv,
+				BackgroundTransparency = 1, Visible = false, Parent = cv,
 			})
 		end
 		for i = 1, Config.Duel.SpellSlots do
 			spells[i] = UI.new("Frame", {
 				Position = UDim2.fromOffset(640 + (i - 1) * 80, y + (isMe and FIELD.Y - SPELL.Y or 0)), Size = UDim2.fromOffset(SPELL.X, SPELL.Y),
-				BackgroundTransparency = 1, Parent = cv,
+				BackgroundTransparency = 1, Visible = false, Parent = cv,
 			})
 		end
 		local pile = UI.label({
-			Position = UDim2.fromOffset(888, y + (isMe and 0 or FIELD.Y - 60)), Size = UDim2.fromOffset(104, 60),
-			TextSize = 13, TextColor3 = C.Muted, TextXAlignment = Enum.TextXAlignment.Center, Parent = cv,
+			Position = UDim2.fromOffset(12, isMe and 434 or 166), Size = UDim2.fromOffset(244, 20),
+			TextSize = 13, TextColor3 = C.Muted, TextXAlignment = Enum.TextXAlignment.Left, Parent = cv,
 		})
 		return { monsters = monsters, spells = spells, pile = pile }
 	end
@@ -124,22 +141,29 @@ function DuelScreen.new(gui, remotes)
 
 	-- Thanh pha ở giữa
 	local bar = UI.new("Frame", {
-		Position = UDim2.fromOffset(290, 222), Size = UDim2.fromOffset(700, 58), BackgroundTransparency = 1, Parent = cv,
+		Position = UDim2.fromOffset(290, 66), Size = UDim2.fromOffset(700, 58), BackgroundTransparency = 1, Parent = cv,
+	}, {
+		UI.new("UIGradient", { Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.3), NumberSequenceKeypoint.new(0.85, 0.3), NumberSequenceKeypoint.new(1, 1),
+		}) }),
+		UI.padding(4),
 	})
+	bar.BackgroundTransparency = 0
+	bar.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
 	self.phaseLabel = UI.label({
-		Size = UDim2.new(0.5, 0, 0, 30), Font = Enum.Font.GothamBlack, TextSize = 24, Parent = bar,
+		Position = UDim2.fromOffset(90, 0), Size = UDim2.new(0.5, 0, 0, 30), Font = Enum.Font.Merriweather, TextSize = 24, Parent = bar,
 	})
 	self.timerLabel = UI.label({
-		Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0.5, -8, 0, 30), Font = Enum.Font.GothamBold, TextSize = 20,
+		Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0.5, -90, 0, 30), Font = Enum.Font.GothamBold, TextSize = 20,
 		TextXAlignment = Enum.TextXAlignment.Right, Parent = bar,
 	})
 	self.hintLabel = UI.label({
-		Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 24), TextSize = 16, TextColor3 = C.Gold, Parent = bar,
+		Position = UDim2.fromOffset(90, 30), Size = UDim2.new(1, -180, 0, 24), TextSize = 16, TextColor3 = C.Gold, Parent = bar,
 	})
 
 	-- Nhật ký trận
 	local logFrame = UI.new("Frame", {
-		Position = UDim2.fromOffset(12, 172), Size = UDim2.fromOffset(244, 156), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.2, Parent = cv,
+		Position = UDim2.fromOffset(12, 190), Size = UDim2.fromOffset(244, 140), BackgroundColor3 = C.Panel, BackgroundTransparency = 0.25, Parent = cv,
 	}, { UI.corner(10), UI.padding(8) })
 	self.logLabel = UI.label({
 		Size = UDim2.fromScale(1, 1), TextSize = 13, TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(210, 215, 235),
@@ -182,7 +206,7 @@ function DuelScreen.new(gui, remotes)
 	local function phaseBtn(text, color, fn)
 		return UI.button({ Size = UDim2.fromOffset(170, 54), Text = text, BackgroundColor3 = color, Parent = phaseBar }, fn)
 	end
-	self.btnBattle = phaseBtn("⚔ Chiến Đấu", Color3.fromRGB(200, 80, 60), function()
+	self.btnBattle = phaseBtn("⚔ Chiến Đấu", Color3.fromRGB(128, 52, 40), function()
 		self:send({ type = "ToBattle" })
 	end)
 	self.btnMain2 = phaseBtn("Pha Chính 2", C.Button2, function()
@@ -282,24 +306,65 @@ function DuelScreen:update(view)
 	if not view.yourTurn then
 		self.sel, self.pending = nil, nil
 	end
-	self:renderInfo(self.oppInfo, view.opp)
-	self:renderInfo(self.meInfo, view.me)
-	self:renderZones()
+	-- bàn 3D diễn hiệu ứng trước; LP chỉ đổi đúng lúc đòn đánh trúng
+	local lpDelay = self:renderZones() or 0
+	self:renderInfo(self.oppInfo, view.opp, lpDelay)
+	self:renderInfo(self.meInfo, view.me, lpDelay)
 	self:renderHand()
 	self:renderPhase()
 	self:renderDetail()
 	self.logLabel.Text = table.concat(view.log, "\n")
 end
 
-function DuelScreen:renderInfo(info, side)
+function DuelScreen:renderInfo(info, side, delay)
 	info.name.Text = side.name
 	local lp = side.lp
-	info.lpText.Text = "LP " .. lp
-	info.lpFill.Size = UDim2.fromScale(math.clamp(lp / Config.Duel.StartingLP, 0, 1), 1)
-	if info.lastLP and lp ~= info.lastLP then
-		local flash = lp < info.lastLP and C.Bad or C.Good
-		info.frame.BackgroundColor3 = flash
-		TweenService:Create(info.frame, TweenInfo.new(0.6), { BackgroundColor3 = C.Panel }):Play()
+	info.token = (info.token or 0) + 1
+	local token = info.token
+	local function apply()
+		if info.token ~= token then
+			return
+		end
+		local from = info.shownLP or lp
+		info.lpFill:TweenSize(UDim2.fromScale(math.clamp(lp / Config.Duel.StartingLP, 0, 1), 1), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.6, true)
+		if from ~= lp then
+			local flash = lp < from and C.Bad or C.Good
+			info.frame.BackgroundColor3 = flash
+			TweenService:Create(info.frame, TweenInfo.new(0.6), { BackgroundColor3 = C.Panel }):Play()
+			-- số LP chạy dần, khung rung nhẹ
+			local nv = Instance.new("NumberValue")
+			nv.Value = from
+			nv.Changed:Connect(function(v)
+				if info.token == token then
+					info.lpText.Text = "LP " .. math.floor(v + 0.5)
+				end
+			end)
+			local tw = TweenService:Create(nv, TweenInfo.new(0.7, Enum.EasingStyle.Quad), { Value = lp })
+			tw.Completed:Connect(function()
+				nv:Destroy()
+				if info.token == token then
+					info.lpText.Text = "LP " .. lp
+				end
+			end)
+			tw:Play()
+			if lp < from then
+				info.basePos = info.basePos or info.frame.Position
+				local p0 = info.basePos
+				for i = 1, 6 do
+					task.delay(i * 0.04, function()
+						info.frame.Position = i == 6 and p0 or p0 + UDim2.fromOffset(math.random(-6, 6), math.random(-4, 4))
+					end)
+				end
+			end
+		else
+			info.lpText.Text = "LP " .. lp
+		end
+		info.shownLP = lp
+	end
+	if delay and delay > 0 and info.shownLP and info.shownLP ~= lp then
+		task.delay(delay, apply)
+	else
+		apply()
 	end
 	info.lastLP = lp
 	info.stats.Text = ("Tay %d · Deck %d · Mộ %d"):format(side.handCount, side.deckCount, side.graveCount)
@@ -307,57 +372,33 @@ end
 
 function DuelScreen:renderZones()
 	local v = self.view
-	for _, pair in ipairs({ { v.opp, self.oppZone, false }, { v.me, self.meZone, true } }) do
-		local side, zone, isMe = pair[1], pair[2], pair[3]
-		for i, holder in ipairs(zone.monsters) do
-			clear(holder)
-			local m = side.monsters[i]
-			local gui
-			if m then
-				gui = CardView.create(m.id, { size = FIELD, atk = m.atk, position = m.position, dim = isMe and m.attacked })
-			else
-				gui = CardView.slot(FIELD, "Quái vật")
-			end
-			place(holder, gui)
-			if isMe then
-				if self.sel and self.sel.kind == "attacker" and self.sel.slot == i then
-					self:highlight(gui, C.Bad)
-				elseif self.pending and (self.pending.need == "tribute" or self.pending.need == "myMonster") and m then
-					self:highlight(gui, C.Gold)
-				end
-			elseif self.pending and self.pending.need == "oppMonster" and m then
-				self:highlight(gui, C.Bad)
-			elseif self.sel and self.sel.kind == "attacker" and m then
-				self:highlight(gui, C.Bad)
-			end
-			gui.Activated:Connect(function()
-				self:onMonsterClick(isMe, i, m)
-			end)
+	local hl = { me = { monsters = {}, spells = {} }, opp = { monsters = {}, spells = {} } }
+	for i, m in ipairs(v.me.monsters) do
+		if self.sel and self.sel.kind == "attacker" and self.sel.slot == i then
+			hl.me.monsters[i] = C.Bad
+		elseif self.sel and self.sel.kind == "mine" and self.sel.slot == i then
+			hl.me.monsters[i] = C.Gold
+		elseif self.pending and (self.pending.need == "tribute" or self.pending.need == "myMonster") and m then
+			hl.me.monsters[i] = C.Gold
 		end
-		for i, holder in ipairs(zone.spells) do
-			clear(holder)
-			local s = side.spells[i]
-			local gui
-			if s and s.hidden then
-				gui = CardView.back(SPELL)
-			elseif s then
-				gui = CardView.create(s.id, { size = SPELL, note = s.ready and "SẴN" or "ÚP" })
-				gui.Activated:Connect(function()
-					self:showDetail(s.id, s.ready and "Bẫy đã úp — sẽ tự bật khi đối thủ tấn công." or "Bẫy vừa úp — từ lượt sau mới bật được.")
-				end)
-			else
-				gui = CardView.slot(SPELL, "Phép/Bẫy")
-			end
-			place(holder, gui)
+	end
+	for i, m in ipairs(v.opp.monsters) do
+		if m and ((self.pending and self.pending.need == "oppMonster") or (self.sel and self.sel.kind == "attacker")) then
+			hl.opp.monsters[i] = C.Bad
 		end
+	end
+	local lpDelay = self.board:render(v, hl)
+	for _, pair in ipairs({ { v.opp, self.oppZone }, { v.me, self.meZone } }) do
+		local side, zone = pair[1], pair[2]
 		local top = side.graveTop and CardData.get(side.graveTop)
-		zone.pile.Text = ("📚 Deck: %d\n💀 Mộ: %d%s"):format(side.deckCount, side.graveCount, top and ("\n(" .. top.Name .. ")") or "")
+		zone.pile.Text = ("📚 Deck %d   💀 Mộ %d%s"):format(side.deckCount, side.graveCount, top and (" (" .. top.Name .. ")") or "")
 	end
 	-- tay bài đối thủ
 	clear(self.oppHand)
 	for _ = 1, v.opp.handCount do
 		CardView.back(Vector2.new(38, 54)).Parent = self.oppHand
 	end
+	return lpDelay
 end
 
 function DuelScreen:renderHand()
@@ -481,7 +522,7 @@ function DuelScreen:renderDetail()
 				return
 			end
 			for _, pos in ipairs({ "ATK", "DEF" }) do
-				self:actionButton(pos == "ATK" and "Triệu hồi thế Công" or "Triệu hồi thế Thủ", pos == "ATK" and Color3.fromRGB(200, 90, 60) or Color3.fromRGB(60, 110, 200), function()
+				self:actionButton(pos == "ATK" and "Triệu hồi thế Công" or "Triệu hồi thế Thủ", pos == "ATK" and Color3.fromRGB(128, 58, 42) or Color3.fromRGB(46, 70, 96), function()
 					if needTribute then
 						if not hasMonster(v.me) then
 							self:showDetail(self.sel.id, "Cần 1 quái vật trên sân để hiến tế.")
@@ -497,7 +538,7 @@ function DuelScreen:renderDetail()
 			end
 		elseif d.Type == "Trap" then
 			if hasFree(v.me.spells) then
-				self:actionButton("Úp bẫy xuống sân", Color3.fromRGB(120, 80, 170), function()
+				self:actionButton("Úp bẫy xuống sân", Color3.fromRGB(78, 58, 96), function()
 					self:send({ type = "SetTrap", uid = uid })
 				end)
 			end
@@ -508,7 +549,7 @@ function DuelScreen:renderDetail()
 			elseif d.EffectId == "EQUIP_ATK" then
 				need = "myMonster"
 			end
-			self:actionButton("Kích hoạt", Color3.fromRGB(60, 160, 120), function()
+			self:actionButton("Kích hoạt", Color3.fromRGB(48, 100, 76), function()
 				if need then
 					self.pending = { type = "Activate", uid = uid, id = d.CardId, need = need }
 					self.sel = nil
@@ -522,7 +563,7 @@ function DuelScreen:renderDetail()
 		local m = v.me.monsters[self.sel.slot]
 		self:showDetail(m and m.id, "Đang chọn tấn công.")
 		if not hasMonster(v.opp) then
-			self:actionButton("Tấn công trực tiếp!", Color3.fromRGB(210, 70, 50), function()
+			self:actionButton("Tấn công trực tiếp!", Color3.fromRGB(140, 48, 36), function()
 				self:send({ type = "Attack", slot = self.sel.slot })
 			end)
 		end
@@ -600,7 +641,7 @@ function DuelScreen:ended(result, onClose)
 	UI.autoScale(box)
 	UI.label({
 		Size = UDim2.new(1, 0, 0, 64), Text = result.won and "CHIẾN THẮNG!" or "THẤT BẠI",
-		Font = Enum.Font.GothamBlack, TextSize = 50, TextColor3 = result.won and C.Gold or C.Bad,
+		Font = Enum.Font.Merriweather, TextSize = 50, TextColor3 = result.won and C.Gold or C.Bad,
 		TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 52, Parent = box,
 	})
 	local r = result.rewards or {}
@@ -629,6 +670,7 @@ function DuelScreen:ended(result, onClose)
 		self.result.Visible = false
 		self.root.Visible = false
 		self.view = nil
+		self.board:close()
 		if onClose then
 			onClose()
 		end

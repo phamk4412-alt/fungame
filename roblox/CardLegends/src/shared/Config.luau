@@ -17,7 +17,7 @@ Config.Duel = {
 	HandLimit = 7, -- cuối lượt bỏ bớt bài thừa xuống mộ
 	TributeLevel = 5, -- quái vật cấp >= 5 cần hiến tế 1 quái vật
 	TurnTimeLimit = 90, -- giây mỗi lượt cho người chơi; hết giờ tự kết thúc lượt
-	AIActionDelay = 1.0, -- giây giữa mỗi thao tác của máy (để người chơi kịp nhìn)
+	AIActionDelay = 1.5, -- giây giữa mỗi thao tác của máy (để người chơi kịp nhìn)
 }
 
 -- Bộ bài khởi đầu 20 lá (mỗi người chơi mới nhận đúng bộ này)

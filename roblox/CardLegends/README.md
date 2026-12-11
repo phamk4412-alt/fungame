@@ -17,8 +17,8 @@ loại đấu bài cổ điển.
 2. Nháy đúp file, hoặc trong Roblox Studio chọn **File → Open from File…** rồi chọn file.
 3. Bấm **Play** (F5). Nhân vật xuất hiện ở quảng trường Làng Khởi Nguyên.
 
-Ở chế độ Edit bạn đã thấy làng, đấu trường, lâu đài, đảo bay. **Cỏ lay theo gió, hồ nước và
-mây động là địa hình Terrain, được tạo khi bấm Play** (máy chủ tự dựng nếu place chưa có).
+Ở chế độ Edit bạn đã thấy làng, đấu trường, núi, lâu đài phía xa. Nhà, cây, đá, đèn, NPC là
+model thật lấy từ Creator Store (đã xoá hết script bên trong), nằm sẵn trong file place.
 
 Lúc này game chạy được ngay, nhưng **chưa lưu tiến trình** (góc dưới màn hình có băng cảnh
 báo màu cam). Muốn lưu, làm tiếp phần "Bật lưu dữ liệu" bên dưới.
@@ -128,6 +128,19 @@ roblox/CardLegends/
 - Client chỉ nhận **bản nhìn** của mình: không thấy bài trên tay đối thủ, không thấy bẫy úp.
 - Vàng, kinh nghiệm, thẻ, deck đều chỉ đổi trên máy chủ (`DataService`).
 
+## Model trang trí (Creator Store)
+
+Bản đồ đẹp nằm **trong file place**, không nằm trong code: Rojo chỉ đồng bộ script.
+
+- `ServerStorage.CardLegendsAssets`: thư viện model mẫu (nhà, cây Yasu's Stylized Tree Pack,
+  đá rêu, đèn, ghế, lâu đài, NPC pháp sư và hiệp sĩ). Mọi script lạ trong model đã bị xoá.
+- `tools/studio/DressWorld.luau`: dán vào Command Bar của Studio (chế độ Edit) để đặt lại
+  toàn bộ nhà, cây, đá, đèn, núi, ánh sáng. Chạy lại bao nhiêu lần cũng được.
+- `tools/studio/SwapNPCs.luau`: thay NPC khối bằng nhân vật mặc đồ thật.
+
+Sau khi chỉnh trong Studio nhớ **Ctrl+S** để lưu `CardLegends.rbxlx`. Nếu chỉ sync Rojo vào
+place trống, máy chủ vẫn tự dựng bản đồ khối cũ (bản dự phòng).
+
 ## Dành cho người sửa code
 
 Cài [Lune](https://github.com/lune-org/lune) và [Rojo](https://rojo.space), rồi trong thư mục
@@ -136,7 +149,7 @@ Cài [Lune](https://github.com/lune-org/lune) và [Rojo](https://rojo.space), r�
 ```
 lune run tests/duel.spec.luau                       # chạy kiểm thử luật
 rojo build default.project.json -o build/code.rbxlx # gói code
-lune run tools/build.luau                           # dựng bản đồ, ghi CardLegends.rbxlx
+lune run tools/build.luau                           # dựng bản đồ khối dự phòng (không có model Store)
 ```
 
 Chỉnh cân bằng: sửa `src/shared/Config.luau` (LP, thưởng, giá gói, deck của máy) và

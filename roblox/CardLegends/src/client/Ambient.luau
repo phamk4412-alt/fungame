@@ -14,7 +14,13 @@ function Ambient.start()
 	if not world then
 		return
 	end
-	local mon = world:WaitForChild("CrystalMonument")
+	-- Bản đồ đã trang trí bằng model thật (tools/studio/DressWorld.luau) không còn
+	-- cột pha lê hay linh thú khối: khi đó không có gì để chạy.
+	local mon = world:FindFirstChild("CrystalMonument")
+	local spirits = world:FindFirstChild("Spirits")
+	if not mon or not spirits then
+		return
+	end
 	local crystal = mon:WaitForChild("FloatingCrystal")
 	local halo = mon:FindFirstChild("CrystalHalo")
 	local orbit = mon:WaitForChild("Orbit")
@@ -27,7 +33,7 @@ function Ambient.start()
 	end
 
 	local orbiters, hoppers = {}, {}
-	for _, m in ipairs(world:WaitForChild("Spirits"):GetChildren()) do
+	for _, m in ipairs(spirits:GetChildren()) do
 		if m:IsA("Model") and m.PrimaryPart then
 			if m:GetAttribute("OrbitRadius") then
 				table.insert(orbiters, {
