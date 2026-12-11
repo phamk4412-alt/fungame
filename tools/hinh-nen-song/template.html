@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bể Cá Rồng - Hình Nền Sống</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #02030a; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #ca { cursor: pointer; }
+  #ca.vot { cursor: crosshair; }
+  body.dem #ca { filter: brightness(0.5) saturate(0.8); }
+  .ui { font-family: "Segoe UI", system-ui, sans-serif; color: #e8f6ff; user-select: none; }
+  #thanh { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+    padding: 8px 12px; border-radius: 16px; background: rgba(6, 16, 36, 0.72); border: 1px solid rgba(90, 200, 255, 0.35);
+    box-shadow: 0 0 18px rgba(40, 160, 255, 0.25); backdrop-filter: blur(6px); transition: opacity .5s, transform .5s; }
+  #thanh.an { opacity: 0; transform: translate(-50%, 30px); pointer-events: none; }
+  #thanh button { font: inherit; font-size: 14px; color: #e8f6ff; background: rgba(30, 70, 120, 0.55); border: 1px solid rgba(120, 210, 255, 0.35);
+    border-radius: 10px; padding: 7px 11px; cursor: pointer; white-space: nowrap; }
+  #thanh button:hover { background: rgba(50, 120, 190, 0.7); }
+  #thanh button.bat { background: rgba(255, 170, 40, 0.35); border-color: #ffc860; }
+  #xu { font-weight: 700; font-size: 16px; color: #ffd76a; min-width: 86px; text-align: center; text-shadow: 0 0 8px rgba(255, 190, 60, .6); }
+  #cuahang { position: fixed; right: 18px; bottom: 80px; width: 330px; max-height: 70vh; overflow: auto; padding: 12px; border-radius: 16px;
+    background: rgba(6, 16, 36, 0.86); border: 1px solid rgba(90, 200, 255, 0.4); display: none; }
+  #cuahang.mo { display: block; }
+  #cuahang h3 { margin: 2px 4px 10px; font-size: 16px; color: #7fe0ff; }
+  .the { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 10px; margin-bottom: 6px; background: rgba(30, 60, 100, 0.4); }
+  .the img { width: 64px; height: 40px; object-fit: contain; }
+  .the .ten { flex: 1; font-size: 13px; }
+  .the .ten small { display: block; color: #9cc4dd; }
+  .the button { font: inherit; font-size: 13px; color: #1a1000; background: #ffcf5a; border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  .the button:disabled { background: #5a6170; color: #b8bfca; cursor: default; }
+  #nhan { position: fixed; pointer-events: none; padding: 5px 9px; border-radius: 8px; background: rgba(4, 12, 28, 0.85);
+    border: 1px solid rgba(120, 210, 255, 0.4); font-size: 12px; display: none; white-space: nowrap; }
+  #nhan .vach { height: 4px; border-radius: 2px; background: #233; margin-top: 4px; overflow: hidden; }
+  #nhan .vach i { display: block; height: 100%; background: linear-gradient(90deg, #ff6a4a, #ffd24a, #5be37a); }
+  #bao { position: fixed; left: 50%; top: 22px; transform: translateX(-50%); padding: 8px 16px; border-radius: 12px; background: rgba(6, 16, 36, 0.8);
+    border: 1px solid rgba(120, 210, 255, 0.4); font-size: 14px; opacity: 0; transition: opacity .4s; pointer-events: none; }
+  #bao.hien { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="nen"></canvas>
+<canvas id="ca"></canvas>
+<div id="thanh" class="ui">
+  <span id="xu">🪙 0</span>
+  <button id="b-an" class="bat" title="Bấm vào nước để rắc thức ăn">🍤 Cho ăn</button>
+  <button id="b-vot" title="Bấm vào cá để vớt và bán">🥅 Vớt cá</button>
+  <button id="b-shop">🛒 Cửa hàng</button>
+  <button id="b-go" title="Gõ vào kính, cả đàn giật mình">✋ Gõ kính</button>
+  <button id="b-den">💡 Tắt đèn</button>
+</div>
+<div id="cuahang" class="ui"><h3>🛒 Cửa hàng cá</h3><div id="ds"></div></div>
+<div id="nhan" class="ui"></div>
+<div id="bao" class="ui"></div>
+<script>
+// Hinh nen song: anh be ca lam nen (WebGL: thac chay, mat nuoc gon, anh sang lung linh),
+// ca tach tu chinh anh boi qua lai tren lop 2D, bot khi noi len.
+const DATA = __DATA__;
+const IW = DATA.w, IH = DATA.h;
+const FPS = 30;
+
+// ------------------------------------------------------------------ nen WebGL
+const gc = document.getElementById('nen');
+const gl = gc.getContext('webgl', { antialias: false, premultipliedAlpha: false });
+const VS = `attribute vec2 p; varying vec2 uv;
+void main(){ uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }`;
+const FS = `precision highp float;
+uniform sampler2D bg, mk; uniform float t; uniform vec2 tex;
+uniform vec4 view; // phan anh hien tren man hinh (cover)
+uniform float night; // 0 = den sang, 1 = tat den (giu LED)
+varying vec2 uv;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+float caus(vec2 p, float t){
+  float c = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    p += vec2(sin(p.y * 1.3 + t * 0.6 + fi), cos(p.x * 1.1 - t * 0.5 + fi * 1.7)) * 0.6;
+    c += pow(abs(sin(p.x + p.y * 0.7 + t * 0.3)), 8.0);
+  }
+  return c / 3.0;
+}
+void main(){
+  vec2 q = view.xy + uv * view.zw;           // toa do trong anh (0..1)
+  vec4 m = texture2D(mk, q);
+  vec2 px = 1.0 / tex;
+  vec2 p = q;
+  // mat nuoc gon song
+  p.x += m.b * sin(q.y * 260.0 + t * 2.2) * px.x * 2.5;
+  p.y += m.b * sin(q.x * 140.0 + t * 1.6) * px.y * 2.0;
+  // nuoc trong be hoi rung rinh
+  p += m.g * vec2(sin(q.y * 90.0 + t * 0.9), cos(q.x * 70.0 + t * 0.8)) * px * 0.6;
+  vec3 col = texture2D(bg, p).rgb;
+  // thac nuoc: ket cau chay xuong lien tuc
+  float fm = m.r;
+  if (fm > 0.02) {
+    float sp = 40.0 * px.y;
+    float ph = fract(t * 0.55);
+    vec2 a = q - vec2(0.0, ph * sp);
+    vec2 b = q - vec2(0.0, fract(ph + 0.5) * sp);
+    vec3 ca = mix(col, texture2D(bg, a).rgb, texture2D(mk, a).r);
+    vec3 cb = mix(col, texture2D(bg, b).rgb, texture2D(mk, b).r);
+    vec3 flow = mix(ca, cb, abs(ph * 2.0 - 1.0));
+    float s = n2(vec2(q.x * tex.x * 0.35, q.y * tex.y * 0.05 - t * 7.0));
+    float s2 = n2(vec2(q.x * tex.x * 0.9 + 9.0, q.y * tex.y * 0.09 - t * 11.0));
+    flow += vec3(0.75, 0.85, 1.0) * (smoothstep(0.62, 1.0, s) * 0.35 + smoothstep(0.7, 1.0, s2) * 0.25);
+    col = mix(col, flow, fm);
+  }
+  // anh sang lung linh duoi nuoc
+  float c = caus(q * vec2(34.0, 19.0), t);
+  col += vec3(0.45, 0.65, 1.0) * c * 0.07 * m.g;
+  // den LED tho nhe
+  col *= 1.0 + 0.02 * sin(t * 0.7);
+  // tat den: toi ca bo, chi con LED / den neon sang
+  float lum = max(col.r, max(col.g, col.b));
+  float keep = smoothstep(0.55, 0.92, lum);
+  col = mix(col, col * mix(0.22, 1.0, keep) * vec3(0.8, 0.9, 1.15), night);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+function sh(type, src){ const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(prog, n);
+
+function loadImg(src){ return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = src; }); }
+function texFrom(img, unit){
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+
+// ------------------------------------------------------------------ ca 2D
+const cc = document.getElementById('ca');
+const ctx = cc.getContext('2d');
+// ve phan anh "cover" man hinh: s = ti le, ox/oy = lech
+let S = 1, OX = 0, OY = 0, VIEW = [0, 0, 1, 1];
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+  for (const c of [gc, cc]) { c.width = W; c.height = H; }
+  gl.viewport(0, 0, W, H);
+  S = Math.max(W / IW, H / IH);
+  OX = (W - IW * S) / 2; OY = (H - IH * S) / 2;
+  VIEW = [-OX / S / IW, -OY / S / IH, W / S / IW, H / S / IH];
+}
+
+// vung ca boi (toa do anh)
+const ZONE = { x0: 200, x1: 1615, y0: 275, y1: 612 };
+const TANK = { x: 168, y: 228, w: 1478, h: 422 };   // khung kinh be
+const FLOOR = 606;                                   // day be (thuc an chim toi day)
+// catalog ca theo chi so anh: ten, gia, ti le, toc do px/s, so con ban dau
+const CAT = [
+  { n: 'Cá Koi',          gia: 120, sc: 1.0,  sp: 26, dau: 2 },
+  { n: 'Thần Tiên Vàng',  gia: 80,  sc: 1.0,  sp: 18, dau: 2 },
+  { n: 'Thần Tiên Nhỏ',   gia: 40,  sc: 1.0,  sp: 20, dau: 1 },
+  { n: 'Thần Tiên Sọc',   gia: 60,  sc: 0.95, sp: 18, dau: 2 },
+  { n: 'Cá Vàng',         gia: 30,  sc: 1.0,  sp: 34, dau: 2 },
+  { n: 'Cá Vàng Cam',     gia: 30,  sc: 1.0,  sp: 36, dau: 2 },
+  { n: 'Cá Vàng Đỏ',      gia: 30,  sc: 1.0,  sp: 34, dau: 1 },
+  { n: 'Cá Chanh',        gia: 25,  sc: 1.0,  sp: 30, dau: 2 },
+  { n: 'Cá Chanh Nhỏ',    gia: 20,  sc: 1.0,  sp: 32, dau: 2 },
+];
+const LUAT = {
+  doi: 1 / 240,        // do doi tang moi giay (4 phut tu no den doi)
+  an: 0.34,            // moi hat thuc an giam do doi
+  xuAn: 2,             // xu khi ca dop duoc mot hat
+  xuNo: 1, chuKy: 20,  // ca khong doi: +1 xu moi 20 giay
+  hatMoiLan: 5, hatToiDa: 70, hatSong: 12,
+  caToiDa: 40, xuDau: 100,
+};
+const KEY = 'beca-hinhnen-v1';
+const rnd = (a, b) => a + Math.random() * (b - a);
+let sprites = [], fish = [], bubbles = [], pellets = [], floats = [], rings = [];
+let xu = LUAT.xuDau, mode = 'an', dem = false, T = 0;
+
+function newTarget(f){
+  f.tx = rnd(ZONE.x0, ZONE.x1);
+  f.ty = Math.min(ZONE.y1, Math.max(ZONE.y0, f.y + rnd(-90, 90)));
+  f.timer = rnd(6, 16);
+}
+function makeOne(k, doi, vao){
+  const c = CAT[k], meta = DATA.fish[k];
+  const f = { k, s: sprites[k], meta, scale: c.sc * rnd(0.82, 1.1), speed: c.sp * rnd(0.8, 1.2),
+    x: rnd(ZONE.x0, ZONE.x1), y: rnd(ZONE.y0, ZONE.y1), vx: 0, vy: 0, dir: Math.random() < 0.5 ? -1 : 1,
+    flip: 0, ph: rnd(0, 6.28), wig: 0, doi: doi == null ? rnd(0.2, 0.5) : doi, so: rnd(0, LUAT.chuKy), hoang: 0, vui: 0 };
+  if (vao) { const trai = Math.random() < 0.5; f.x = trai ? TANK.x - 40 : TANK.x + TANK.w + 40; f.y = rnd(320, 520);
+    f.dir = trai ? 1 : -1; f.tx = trai ? rnd(500, 900) : rnd(900, 1300); f.ty = f.y; f.timer = 8; }
+  else newTarget(f);
+  f.flip = f.dir;
+  fish.push(f);
+  fish.sort((a, b) => a.scale * a.meta.h - b.scale * b.meta.h);
+  return f;
+}
+function makeFish(saved){
+  if (saved && Array.isArray(saved.ca)) { for (const c of saved.ca) if (CAT[c.k]) makeOne(c.k, c.doi); return; }
+  CAT.forEach((c, k) => { for (let i = 0; i < c.dau; i++) makeOne(k); });
+}
+function nearestPellet(f){
+  let best = null, bd = 1e9;
+  for (const p of pellets) { if (p.an) continue; const d = Math.hypot(p.x - f.x, p.y - f.y); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function stepFish(f, dt){
+  f.timer -= dt; f.hoang = Math.max(0, f.hoang - dt); f.vui = Math.max(0, f.vui - dt);
+  f.doi = Math.min(1, f.doi + LUAT.doi * dt);
+  // ca no thi nha xu
+  f.so += dt;
+  if (f.so > LUAT.chuKy) { f.so = 0; if (f.doi < 0.75) { xu += LUAT.xuNo; floats.push({ x: f.x, y: f.y - 20, txt: '+' + LUAT.xuNo, c: '#ffd76a', t: 0 }); } }
+  let boost = 1;
+  const p = f.hoang > 0 ? null : (f.doi > 0.12 ? nearestPellet(f) : null);
+  if (p) { f.tx = p.x; f.ty = p.y; boost = 1.9; f.timer = 2;
+    const mouth = f.x + f.dir * f.meta.w * f.scale * 0.42;
+    if (Math.hypot(p.x - mouth, p.y - f.y) < 16 || Math.hypot(p.x - f.x, p.y - f.y) < 14) {
+      p.an = true; f.doi = Math.max(0, f.doi - LUAT.an); f.vui = 1.2; xu += LUAT.xuAn;
+      floats.push({ x: p.x, y: p.y - 10, txt: '+' + LUAT.xuAn, c: '#ffd76a', t: 0 });
+      if (f.doi < 0.05) floats.push({ x: f.x, y: f.y - 26, txt: '♥', c: '#ff7aa8', t: 0 });
+    }
+  }
+  if (f.hoang > 0) boost = 4;
+  if (dem && !p && f.hoang <= 0) boost = 0.4;
+  const dx = f.tx - f.x, dy = f.ty - f.y, d = Math.hypot(dx, dy);
+  if (!p && (d < 30 || f.timer < 0)) newTarget(f);
+  const want = Math.min(1, d / 120) * f.speed * boost;
+  const ax = dx / (d || 1) * want, ay = dy / (d || 1) * want * (p ? 0.9 : 0.45);
+  const k = Math.min(1, dt * (f.hoang > 0 ? 3.5 : p ? 1.8 : 0.9));
+  f.vx += (ax - f.vx) * k; f.vy += (ay - f.vy) * k;
+  f.x += f.vx * dt; f.y += f.vy * dt + Math.sin(f.ph * 0.5) * 0.06;
+  f.y = Math.min(ZONE.y1 + 4, Math.max(ZONE.y0 - 30, f.y));
+  if (Math.abs(f.vx) > 4) f.dir = f.vx > 0 ? 1 : -1;
+  f.flip += (f.dir - f.flip) * Math.min(1, dt * (f.hoang > 0 ? 6 : 2.6));
+  const spd = Math.min(3, Math.hypot(f.vx, f.vy) / f.speed);
+  f.ph += dt * (3.0 + spd * 6.0);
+  f.wig = 0.35 + Math.min(1.4, spd) * 0.65 + Math.abs(f.dir - f.flip) * 0.8;
+}
+// ve ca thanh nhieu lat doc, lat gan duoi lac theo song de duoi vay
+function drawFish(f){
+  const m = f.meta, img = f.s, w = m.w, hgt = m.h;
+  const native = m.face === 'L' ? -1 : 1;           // huong dau cua anh goc
+  const sx = f.flip * native;                        // lat ngang khi quay dau
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  ctx.scale(f.scale * Math.max(0.08, Math.abs(sx)) * Math.sign(sx || 1), f.scale);
+  ctx.rotate(Math.max(-0.25, Math.min(0.25, f.vy / (f.speed * 2.5))) * (m.face === 'L' ? -1 : 1));
+  const N = 14, sw = w / N;
+  for (let i = 0; i < N; i++) {
+    const u = m.face === 'L' ? i / (N - 1) : 1 - i / (N - 1); // 0 = dau, 1 = duoi
+    const off = Math.sin(f.ph - u * 2.6) * u * u * hgt * 0.07 * f.wig;
+    ctx.drawImage(img, i * sw, 0, sw + 0.6, hgt, -w / 2 + i * sw, -hgt / 2 + off, sw + 0.6, hgt);
+  }
+  ctx.restore();
+}
+function hitFish(x, y){
+  for (let i = fish.length - 1; i >= 0; i--) {
+    const f = fish[i], hw = f.meta.w * f.scale / 2, hh = f.meta.h * f.scale / 2;
+    const u = (x - f.x) / hw, v = (y - f.y) / hh;
+    if (u * u + v * v < 1.1) return f;
+  }
+  return null;
+}
+function scare(f, fromX, fromY){
+  const ang = Math.atan2(f.y - fromY, f.x - fromX) + rnd(-0.5, 0.5);
+  f.hoang = rnd(1.2, 2.0);
+  f.tx = Math.min(ZONE.x1, Math.max(ZONE.x0, f.x + Math.cos(ang) * 420));
+  f.ty = Math.min(ZONE.y1, Math.max(ZONE.y0, f.y + Math.sin(ang) * 200));
+  f.timer = f.hoang + 1;
+}
+
+// thuc an: rac tu cho bam, chim tu tu xuong day roi tan
+function dropFood(x, y){
+  const y0 = Math.max(TANK.y + 8, Math.min(y, FLOOR - 20));
+  for (let i = 0; i < LUAT.hatMoiLan; i++) pellets.push({ x: x + rnd(-22, 22), y: y0 + rnd(-8, 8), vx: rnd(-6, 6), v: rnd(14, 24),
+    r: rnd(3.4, 4.8), t: 0, an: false, mau: ['#c8742c', '#a85a22', '#d9903a', '#7a3d18'][i % 4] });
+  if (pellets.length > LUAT.hatToiDa) pellets.splice(0, pellets.length - LUAT.hatToiDa);
+  rings.push({ x, y: y0, t: 0 });
+}
+function stepFood(dt){
+  for (const p of pellets) { p.t += dt;
+    if (p.y < FLOOR) { p.y += p.v * dt; p.x += Math.sin(p.t * 2 + p.r) * 6 * dt + p.vx * dt; p.vx *= 0.97; } }
+  pellets = pellets.filter(p => !p.an && p.t < LUAT.hatSong);
+}
+function drawFood(){
+  for (const p of pellets) {
+    ctx.globalAlpha = Math.min(1, (LUAT.hatSong - p.t) / 2);
+    ctx.fillStyle = p.mau; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(255,230,180,0.7)'; ctx.beginPath(); ctx.arc(p.x - p.r * 0.35, p.y - p.r * 0.35, p.r * 0.35, 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawFx(dt){
+  for (const r of rings) { r.t += dt; const a = 1 - r.t / 0.8; if (a <= 0) continue;
+    ctx.strokeStyle = `rgba(200,240,255,${a * 0.7})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(r.x, r.y, 8 + r.t * 70, (8 + r.t * 70) * 0.45, 0, 0, 6.283); ctx.stroke(); }
+  rings = rings.filter(r => r.t < 0.8);
+  ctx.font = 'bold 18px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+  for (const f of floats) { f.t += dt; const a = Math.max(0, 1 - f.t / 1.4);
+    ctx.globalAlpha = a; ctx.fillStyle = f.c; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 4;
+    ctx.fillText(f.txt, f.x, f.y - f.t * 30); }
+  ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  floats = floats.filter(f => f.t < 1.4);
+}
+
+// bot khi: cot sui khi ben phai + bot li ti chan thac
+const BUB_SRC = [{ x: 1268, w: 40, y: 455, top: 232, rate: 22 }, { x: 520, w: 70, y: 540, top: 470, rate: 5 },
+                 { x: 1590, w: 20, y: 600, top: 232, rate: 2 }];
+function stepBubbles(dt){
+  for (const s of BUB_SRC) {
+    s.acc = (s.acc || 0) + dt * s.rate;
+    while (s.acc > 1) { s.acc -= 1;
+      bubbles.push({ x: s.x + rnd(-s.w / 2, s.w / 2), y: s.y, r: rnd(1.2, 3.6), v: rnd(40, 75), ph: rnd(0, 6.28), top: s.top }); }
+  }
+  for (const b of bubbles) { b.y -= b.v * dt; b.ph += dt * 4; b.x += Math.sin(b.ph) * 0.25; }
+  bubbles = bubbles.filter(b => b.y > b.top);
+}
+function drawBubbles(){
+  for (const b of bubbles) {
+    const a = Math.min(1, (b.y - b.top) / 30);
+    ctx.globalAlpha = 0.55 * a;
+    ctx.strokeStyle = '#dff4ff'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.stroke();
+    ctx.globalAlpha = 0.8 * a; ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.3, 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ------------------------------------------------------------------ giao dien
+const $ = id => document.getElementById(id);
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify({ xu, den: dem, ca: fish.map(f => ({ k: f.k, doi: +f.doi.toFixed(3) })) })); } catch (e) {}
+}
+function load(){ try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
+let baoTimer = 0;
+function bao(msg){ const b = $('bao'); b.textContent = msg; b.classList.add('hien'); clearTimeout(baoTimer); baoTimer = setTimeout(() => b.classList.remove('hien'), 2200); }
+function setMode(m){ mode = m; $('b-an').classList.toggle('bat', m === 'an'); $('b-vot').classList.toggle('bat', m === 'vot'); cc.classList.toggle('vot', m === 'vot'); }
+function setDem(v){ dem = v; document.body.classList.toggle('dem', v); $('b-den').textContent = v ? '💡 Bật đèn' : '💡 Tắt đèn'; $('b-den').classList.toggle('bat', v); }
+function buildShop(){
+  const ds = $('ds'); ds.innerHTML = '';
+  CAT.forEach((c, k) => {
+    const d = document.createElement('div'); d.className = 'the';
+    d.innerHTML = `<img src="${DATA.fish[k].src}"><div class="ten">${c.n}<small>🪙 ${c.gia} · có ${fish.filter(f => f.k === k).length} con</small></div><button>Mua</button>`;
+    const b = d.querySelector('button'); b.disabled = xu < c.gia || fish.length >= LUAT.caToiDa;
+    b.onclick = e => { e.stopPropagation(); if (xu < c.gia) return bao('Chưa đủ xu, cho cá ăn để kiếm thêm nhé');
+      if (fish.length >= LUAT.caToiDa) return bao('Bể đã đầy (' + LUAT.caToiDa + ' con)');
+      xu -= c.gia; makeOne(k, 0.3, true); bao('Đã thả ' + c.n + ' vào bể'); save(); buildShop(); };
+    ds.appendChild(d);
+  });
+}
+function toImg(e){ const dpr = cc.width / innerWidth; return [(e.clientX * dpr - OX) / S, (e.clientY * dpr - OY) / S]; }
+function inTank(x, y){ return x > TANK.x && x < TANK.x + TANK.w && y > TANK.y && y < TANK.y + TANK.h; }
+let idle = 0, shopOpen = false;
+function wake(){ idle = 0; $('thanh').classList.remove('an'); }
+function initUI(){
+  $('b-an').onclick = () => setMode('an');
+  $('b-vot').onclick = () => { setMode(mode === 'vot' ? 'an' : 'vot'); if (mode === 'vot') bao('Bấm vào con cá muốn vớt (bán được nửa giá)'); };
+  $('b-shop').onclick = () => { shopOpen = !shopOpen; $('cuahang').classList.toggle('mo', shopOpen); if (shopOpen) buildShop(); };
+  $('b-go').onclick = () => { const gx = rnd(TANK.x + 200, TANK.x + TANK.w - 200), gy = rnd(300, 560);
+    for (const f of fish) scare(f, gx, gy); rings.push({ x: gx, y: gy, t: 0 }); bao('Cốc cốc! Cả đàn giật mình'); };
+  $('b-den').onclick = () => { setDem(!dem); save(); };
+  addEventListener('mousemove', e => { wake(); hover(e); });
+  addEventListener('keydown', wake);
+  cc.addEventListener('mouseleave', () => { $('nhan').style.display = 'none'; });
+  cc.addEventListener('click', e => {
+    wake();
+    if (shopOpen) { shopOpen = false; $('cuahang').classList.remove('mo'); }
+    const [x, y] = toImg(e);
+    if (!inTank(x, y)) return;
+    const f = hitFish(x, y);
+    if (mode === 'vot') {
+      if (!f) return bao('Bấm trúng một con cá để vớt');
+      const tien = Math.floor(CAT[f.k].gia / 2); xu += tien; fish.splice(fish.indexOf(f), 1);
+      floats.push({ x: f.x, y: f.y, txt: '+' + tien, c: '#ffd76a', t: 0 }); rings.push({ x: f.x, y: f.y, t: 0 });
+      bao('Đã vớt ' + CAT[f.k].n + ', được ' + tien + ' xu'); save(); return;
+    }
+    if (f) { scare(f, x, y); floats.push({ x: f.x, y: f.y - 24, txt: '!', c: '#ffffff', t: 0 }); return; }
+    dropFood(x, y);
+  });
+}
+function hover(e){
+  const n = $('nhan'); if (e.target !== cc) { n.style.display = 'none'; return; }
+  const [x, y] = toImg(e), f = inTank(x, y) ? hitFish(x, y) : null;
+  if (!f) { n.style.display = 'none'; return; }
+  const no = 1 - f.doi, tt = f.doi > 0.75 ? 'Đói lắm rồi!' : f.doi > 0.45 ? 'Hơi đói' : 'No bụng';
+  n.innerHTML = `<b>${CAT[f.k].n}</b> · ${tt}${mode === 'vot' ? ' · bán 🪙' + Math.floor(CAT[f.k].gia / 2) : ''}<div class="vach"><i style="width:${(no * 100).toFixed(0)}%"></i></div>`;
+  n.style.display = 'block'; n.style.left = (e.clientX + 14) + 'px'; n.style.top = (e.clientY + 14) + 'px';
+}
+
+// ------------------------------------------------------------------ vong lap
+let last = 0, start = performance.now(), saveT = 0, shownXu = -1;
+function frame(now){
+  requestAnimationFrame(frame);
+  if (now - last < 1000 / FPS - 2) return;
+  const dt = Math.min(0.1, (now - (last || now)) / 1000); last = now;
+  const t = (now - start) / 1000; T = t;
+  gl.uniform1f(U('t'), t); gl.uniform4fv(U('view'), VIEW);
+  gl.uniform1f(U('night'), nightK += ((dem ? 1 : 0) - nightK) * Math.min(1, dt * 3));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cc.width, cc.height);
+  ctx.setTransform(S, 0, 0, S, OX, OY);
+  ctx.save(); ctx.beginPath(); ctx.rect(TANK.x, TANK.y, TANK.w, TANK.h); ctx.clip();
+  stepFood(dt); drawFood();
+  for (const f of fish) { stepFish(f, dt); drawFish(f); }
+  stepBubbles(dt); drawBubbles();
+  ctx.restore();
+  drawFx(dt);
+  if (xu !== shownXu) { shownXu = xu; $('xu').textContent = '🪙 ' + xu; if (shopOpen) buildShop(); }
+  idle += dt; if (idle > 5 && !shopOpen) $('thanh').classList.add('an');
+  saveT += dt; if (saveT > 5) { saveT = 0; save(); }
+}
+let nightK = 0;
+
+(async () => {
+  const [bg, mk] = await Promise.all([loadImg(DATA.bg), loadImg(DATA.mask)]);
+  sprites = await Promise.all(DATA.fish.map(f => loadImg(f.src)));
+  texFrom(bg, 0); texFrom(mk, 1);
+  gl.uniform1i(U('bg'), 0); gl.uniform1i(U('mk'), 1); gl.uniform2f(U('tex'), IW, IH);
+  resize(); addEventListener('resize', resize);
+  const saved = load();
+  if (saved && typeof saved.xu === 'number') xu = saved.xu;
+  makeFish(saved);
+  initUI(); setMode('an'); setDem(!!(saved && saved.den)); nightK = dem ? 1 : 0;
+  addEventListener('beforeunload', save);
+  window.__hinhnen = { fish, pellets: () => pellets.length, xu: () => xu, toScreen: (x, y) => [(x * S + OX) / (cc.width / innerWidth), (y * S + OY) / (cc.width / innerWidth)] };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
