@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 // ---------- hằng số khớp với server ----------
 const T = { FLOOR: 0, WALL: 1, DOOR: 2, UP: 3, DOWN: 4, SOLID: 5, PAD: 6, WINDOW: 7 };
-const SPEED = 3.2, RUN = 4.6, SNEAK = 1.7, RADIUS = 0.3, INTERACT = 1.6, ALLY = 2.5, WALL_H = 2.4;
+const SPEED = 3.2, RUN = 4.6, SNEAK = 1.7, RADIUS = 0.3, INTERACT = 1.6, ALLY = 2.5, WALL_H = 2.4, INNER_H = 1.8, CUT_H = 0.42;
 const ITEMS = {
   mi: { icon: '🍜', name: 'Mì gói' }, hop: { icon: '🥫', name: 'Đồ hộp' }, nuoc: { icon: '💧', name: 'Chai nước' },
   bang: { icon: '🩹', name: 'Băng gạc' }, van: { icon: '🪵', name: 'Ván gỗ' },
@@ -32,7 +32,7 @@ const S = {
   aimX: 0, aimY: 0, search: null, craftOpen: false, stamina: 100, mode: 1, ev: null, fires: [], mem: JSON.parse(localStorage.getItem('ts.mem') || '[]'), gained: null,
 };
 const me = { f: 0, x: 2.5, y: 7.5, a: 0, onStair: false, alive: false, moving: false };
-window.__ts = { S, me };
+window.__ts = { S, me, get scene() { return scene; }, get renderer() { return renderer; } };
 
 // ---------- renderer / cảnh ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -67,6 +67,9 @@ flashlight.shadow.mapSize.set(512, 512);
 scene.add(flashlight, flashlight.target);
 const meGlow = new THREE.PointLight('#ffd9a0', 0, 5, 1.6);
 scene.add(meGlow);
+// đèn phụ từ phía camera: làm mặt tường hướng về người chơi không bị tối đen
+const fill = new THREE.DirectionalLight('#dfe6ff', 0.55);
+scene.add(fill, fill.target);
 
 // ---------- vật liệu ----------
 function canvasTex(w, h, draw, repeat) {
@@ -106,7 +109,7 @@ const wallTex = canvasTex(64, 64, (g, w, h) => {
 const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
 const mats = {
   wood: M('#ffffff', { map: woodTex }), tile: M('#ffffff', { map: tileTex, roughness: 0.6 }), concrete: M('#ffffff', { map: concreteTex }),
-  wall: M('#e8e0d2', { map: wallTex }), wallTop: M('#1d1b1f'), wallTrim: M('#6e655a'),
+  wall: M('#e8e0d2', { map: wallTex }), wallTop: M('#8a8178', { roughness: 0.95 }), wallTrim: M('#6e655a'),
   door: M('#7a4a2a'), frame: M('#4a3020'), plank: M('#a57a4a'), white: M('#eeeeea', { roughness: 0.4 }), steel: M('#9aa3ad', { metalness: 0.6, roughness: 0.35 }),
   dark: M('#25262b'), fabric: M('#8c3b3b'), blanket: M('#3a5a8c'), pillow: M('#f4f1ea'), sofa: M('#4f6b5a'), pot: M('#8b5a3c'), leaf: M('#3f8a4a'),
   red: M('#c43a2a'), glass: M('#9ed0ff', { emissive: '#3a6d99', emissiveIntensity: 0.25, transparent: true, opacity: 0.55, roughness: 0.1 }),
@@ -159,7 +162,7 @@ function buildFloor(f) {
   const groups = { wood: [], tile: [], concrete: [], pad: [] };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = tileAt(f, x, y);
-    if (t === T.WALL || t === T.WINDOW) continue;
+    if (t === T.WALL || t === T.WINDOW || t === T.DOWN) continue;
     const a = aptAt(f, x, y);
     const k = f === map.ROOF ? (t === T.PAD ? 'pad' : 'concrete') : a ? 'wood' : 'tile';
     groups[k].push([x, y, a]);
@@ -172,7 +175,7 @@ function buildFloor(f) {
     list.forEach(([x, y, a], i) => {
       m4.makeTranslation(x + 0.5, -0.06, y + 0.5); im.setMatrixAt(i, m4);
       if (k === 'wood') col.set(aptTint[(a.room % 10) % aptTint.length]).offsetHSL(0, 0, (((x * 7 + y * 3) % 5) - 2) * 0.012);
-      else if (k === 'tile') col.set((x + y) % 2 ? '#8e98a3' : '#a3acb5');
+      else if (k === 'tile') col.set((x + y) % 2 ? '#7d8792' : '#8f99a4');
       else if (k === 'pad') col.set('#55585e');
       else col.set('#9a958c');
       im.setColorAt(i, col);
@@ -182,23 +185,41 @@ function buildFloor(f) {
   }
   // tường (cắt thấp khi che người chơi), cửa sổ
   wallData = [];
+  const solidT = (x, y) => { const t = tileAt(f, x, y); return t == null || t === T.WALL || t === T.WINDOW; };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const t = tileAt(f, x, y);
     if (t !== T.WALL && t !== T.WINDOW) continue;
-    wallData.push({ x, y, win: t === T.WINDOW, outer: x === 0 || y === 0 || x === W - 1 || y === H - 1 });
+    // ô tường không giáp ô đi được nào = khối kỹ thuật: vẽ thấp, không dựng thành khối đen
+    let core = true;
+    for (let dy = -1; dy <= 1 && core; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      if (!solidT(nx, ny)) { core = false; break; }
+    }
+    const back = y === 0 || x === 0, front = y === H - 1, side = x === W - 1;
+    const base = f === map.ROOF ? 1.1 : core ? 0.32 : back ? WALL_H : front ? CUT_H : side ? 1.05 : INNER_H;
+    // tường ngay phía trước lỗ cầu thang xuống: hạ thấp để luôn nhìn thấy bậc
+    const nearDown = [-1, 0, 1].some((dx) => tileAt(f, x + dx, y - 1) === T.DOWN);
+    wallData.push({ x, y, win: t === T.WINDOW, core: core && !nearDown, base: nearDown ? CUT_H : base, outer: back || front || side });
   }
-  const roofH = f === map.ROOF ? 1.1 : WALL_H;
   const wallMats = [mats.wall, mats.wall, mats.wallTop, mats.wall, mats.wall, mats.wall];
   wallInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wallMats, wallData.length);
   wallInst.castShadow = true; wallInst.receiveShadow = true;
-  wallInst.userData.h = roofH;
   const wc = new THREE.Color();
   wallData.forEach((w, i) => {
-    wc.set(w.outer ? '#d9d0c1' : '#efe6d6').offsetHSL(0, 0, ((w.x * 13 + w.y * 7) % 3) * 0.01);
+    wc.set(w.core ? '#8d877f' : w.outer ? '#d9d0c1' : '#efe6d6').offsetHSL(0, 0, ((w.x * 13 + w.y * 7) % 3) * 0.01);
     if (w.win) wc.set('#cfc6b6');
     wallInst.setColorAt(i, wc);
   });
   floorGroup.add(wallInst);
+  // khối kỹ thuật: ống gió, máy lạnh, bồn nước nhỏ cho đỡ trống
+  const cores = wallData.filter((w) => w.core && !w.outer);
+  cores.forEach((w) => {
+    const r = (w.x * 31 + w.y * 17 + f * 7) % 9;
+    if (r === 0) floorGroup.add(box(0.7, 0.45, 0.5, mats.steel, w.x + 0.5, 0.32 + 0.22, w.y + 0.5));
+    else if (r === 3) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.6, 12), mats.white); c.position.set(w.x + 0.5, 0.62, w.y + 0.5); c.castShadow = true; floorGroup.add(c); }
+    else if (r === 6) floorGroup.add(box(0.9, 0.12, 0.14, mats.dark, w.x + 0.5, 0.4, w.y + 0.5));
+  });
   // kính cửa sổ (sáng ban ngày, tối ban đêm)
   const wins = wallData.filter((w) => w.win);
   if (wins.length && f !== map.ROOF) {
@@ -213,8 +234,8 @@ function buildFloor(f) {
   for (const d of map.doors.filter((d) => d.f === f)) {
     const g = new THREE.Group();
     g.position.set(d.x + 0.5, 0, d.y + 0.5);
-    g.add(box(0.12, 2.2, 0.3, mats.frame, -0.5, 1.1, 0), box(0.12, 2.2, 0.3, mats.frame, 0.5, 1.1, 0), box(1.1, 0.3, 0.3, mats.frame, 0, 2.3, 0));
-    const leaf = box(0.9, 2.05, 0.06, mats.door, 0.45, 1.03, 0);
+    g.add(box(0.12, INNER_H, 0.3, mats.frame, -0.5, INNER_H / 2, 0), box(0.12, INNER_H, 0.3, mats.frame, 0.5, INNER_H / 2, 0), box(1.12, 0.14, 0.32, mats.frame, 0, INNER_H - 0.07, 0));
+    const leaf = box(0.9, INNER_H - 0.16, 0.06, mats.door, 0.45, (INNER_H - 0.16) / 2, 0);
     const hinge = new THREE.Group(); hinge.position.set(-0.45, 0, 0); hinge.add(leaf); hinge.rotation.y = d.y < 7 ? 1.25 : -1.25;
     g.add(hinge);
     const bar = new THREE.Group();
@@ -222,22 +243,54 @@ function buildFloor(f) {
     bar.visible = !!d.barricaded;
     g.add(bar);
     const label = textSprite(String(d.room), '#ffe9c4', 30, 'rgba(40,24,12,.8)');
-    label.position.set(0, 2.75, d.y < 7 ? 0.2 : -0.2); label.scale.multiplyScalar(0.8);
+    label.position.set(0, INNER_H + 0.45, d.y < 7 ? 0.2 : -0.2); label.scale.multiplyScalar(0.8);
     g.add(label);
     floorGroup.add(g);
     doorMeshes.set(d.id, { g, bar, hinge, d });
   }
-  // cầu thang
+  // cầu thang: bậc thật, tay vịn, mũi tên phát sáng trên sàn
+  const stairM = M('#b9b2a7', { map: concreteTex }), nosing = M('#e2b33a', { roughness: 0.6 });
+  // tay vịn chạy dọc bậc: từ x0 (thấp, cao y0) lùi về x0-len (cao y1)
+  const rail = (g, z, x0, y0, y1, len) => {
+    const r = box(Math.hypot(len, y1 - y0), 0.05, 0.05, mats.steel, x0 - len / 2, (y0 + y1) / 2 + 0.8, z, false);
+    r.rotation.z = -Math.atan2(y1 - y0, len); g.add(r);
+    for (const t of [0.04, 0.5, 0.96]) g.add(box(0.04, 0.8, 0.04, mats.steel, x0 - len * t, y0 + (y1 - y0) * t + 0.4, z, false));
+  };
+  const arrow = (g, col) => {
+    const sh = new THREE.Shape(); sh.moveTo(0, 0.3); sh.lineTo(0.22, 0); sh.lineTo(0.08, 0); sh.lineTo(0.08, -0.28); sh.lineTo(-0.08, -0.28); sh.lineTo(-0.08, 0); sh.lineTo(-0.22, 0);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85 }));
+    m.rotation.x = -Math.PI / 2; m.rotation.z = Math.PI / 2; m.position.set(0.95, 0.012, 0); m.userData.pulse = true; g.add(m);
+  };
   if (f !== map.ROOF) {
+    // bậc đi lên về phía tây (x giảm), ăn sang ô tường bên cạnh
     const g = new THREE.Group(); g.position.set(1.5, 0, 6.5);
-    for (let i = 0; i < 5; i++) g.add(box(0.95, 0.18 * (i + 1), 0.2, mats.concrete, 0, 0.09 * (i + 1), -0.4 + i * 0.2));
-    const up = textSprite('▲ LÊN', '#bfe7ff', 26, 'rgba(10,30,50,.8)'); up.position.set(0, 1.9, 0); up.scale.multiplyScalar(0.8); g.add(up);
+    const N = 7, rise = 0.2, run = 1.5 / N;
+    for (let i = 0; i < N; i++) {
+      const x = 0.45 - i * run - run / 2;
+      g.add(box(run + 0.01, rise * (i + 1), 0.9, stairM, x, rise * (i + 1) / 2, 0));
+      g.add(box(0.03, 0.025, 0.9, nosing, x + run / 2 - 0.015, rise * (i + 1) + 0.012, 0, false));
+    }
+    rail(g, 0.44, 0.45, rise, rise * N, 1.5);
+    arrow(g, '#7fd4ff');
+    const up = textSprite('▲ LÊN', '#bfe7ff', 26, 'rgba(10,30,50,.8)'); up.position.set(-0.2, 2.25, 0); up.scale.multiplyScalar(0.8); g.add(up);
     floorGroup.add(g);
   }
   if (f > 0) {
+    // lỗ cầu thang đi xuống, có lan can 3 phía
     const g = new THREE.Group(); g.position.set(1.5, 0, 8.5);
-    g.add(box(0.95, 0.02, 0.95, mats.dark, 0, 0.005, 0, false));
-    for (let i = 0; i < 4; i++) g.add(box(0.9, 0.06, 0.18, mats.concrete, 0, -0.05 - i * 0.12, -0.35 + i * 0.22, false));
+    const pitM = M('#1a1a1e');
+    g.add(box(1, 0.04, 1, pitM, 0, -1.3, 0, false));
+    g.add(box(1, 1.3, 0.04, pitM, 0, -0.65, -0.5, false), box(1, 1.3, 0.04, pitM, 0, -0.65, 0.5, false), box(0.04, 1.3, 1, pitM, -0.5, -0.65, 0, false));
+    const N = 6, rise = 0.2, run = 0.9 / N;
+    for (let i = 0; i < N; i++) {
+      const x = 0.45 - i * run - run / 2, top = -rise * (i + 1);
+      g.add(box(run + 0.01, 0.1, 0.88, stairM, x, top - 0.05, 0, false));
+      g.add(box(0.03, 0.02, 0.88, nosing, x + run / 2 - 0.015, top + 0.01, 0, false));
+    }
+    g.add(box(0.06, 0.12, 1, mats.wallTrim, -0.5, 0.06, 0), box(1, 0.12, 0.06, mats.wallTrim, 0, 0.06, 0.5), box(1, 0.12, 0.06, mats.wallTrim, 0, 0.06, -0.5));
+    for (const [x, z, w, d] of [[-0.5, 0, 0.05, 1], [0, 0.5, 1, 0.05], [0, -0.5, 1, 0.05]]) g.add(box(w, 0.05, d, mats.steel, x, 0.85, z, false));
+    for (const [x, z] of [[-0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, 0], [0, 0.5], [0, -0.5]]) g.add(box(0.04, 0.85, 0.04, mats.steel, x, 0.425, z, false));
+    arrow(g, '#ff9a6a');
     const dn = textSprite('▼ XUỐNG', '#ffd4bf', 26, 'rgba(50,20,10,.8)'); dn.position.set(0, 1.6, 0); dn.scale.multiplyScalar(0.8); g.add(dn);
     floorGroup.add(g);
   }
@@ -255,13 +308,8 @@ function buildFloor(f) {
     for (const x of [6.5, 13.5, 20.5]) {
       const l = new THREE.PointLight('#ffe2b0', 6, 9, 1.6);
       l.position.set(x, 2.35, 7.5);
-      const fix = box(0.7, 0.06, 0.18, mats.lamp, x, 2.5, 7.5, false);
-      floorGroup.add(l, fix);
-      cLights.push({ l, fix, seed: Math.random() * 100 });
-    }
-    for (const a of map.apts.filter((q) => q.f === f)) {
-      const lamp = box(0.35, 0.05, 0.35, mats.lamp, (a.x0 + a.x1 + 1) / 2, 2.55, (a.ya + a.yb + 1) / 2, false);
-      floorGroup.add(lamp);
+      floorGroup.add(l);
+      cLights.push({ l, seed: Math.random() * 100 });
     }
   } else {
     // sân thượng: chữ H, đèn viền bãi đáp
@@ -408,7 +456,9 @@ function buildCity(f) {
   world.add(road);
   for (const z of [-4, 19]) { const s = box(140, 0.1, 0.2, M('#e8e3c8'), 13, ground + 0.02, z, false); world.add(s); }
   // thân toà nhà mình (các tầng dưới)
-  const body = box(26, f * 3 + 0.3, 15, mats.wall, 13, ground + (f * 3 + 0.3) / 2, 7.5, false);
+  // đỉnh thân nằm dưới mặt sàn 0.15 để không giành độ sâu với sàn (z-fighting tạo vệt tam giác trắng)
+  const bodyH = f * 3 + 0.15;
+  const body = box(26, bodyH, 15, M('#a39a8d', { map: wallTex }), 13, ground + bodyH / 2, 7.5, false);
   world.add(body);
   const rng = mulberry(7);
   const spots = [[-14, -12], [-14, 6], [-14, 22], [2, -18], [18, -18], [34, -16], [-30, -4], [-4, -32]];
@@ -1074,10 +1124,10 @@ function controlMe(dt) {
 
 // ---------- ánh sáng theo pha ----------
 const LOOK = {
-  lobby: { sun: 1.6, sunC: '#ffe8c8', hemi: 0.7, bg: '#1a1d24', exp: 1.0, cor: 6, flash: 0, fire: 0 },
-  prologue: { sun: 2.6, sunC: '#fff1d6', hemi: 0.95, bg: '#7fa6c9', exp: 1.1, cor: 5, flash: 0, fire: 0 },
-  day: { sun: 1.5, sunC: '#d8e2e8', hemi: 0.55, bg: '#5d6a73', exp: 1.0, cor: 4, flash: 0, fire: 1 },
-  night: { sun: 0.25, sunC: '#7d95ff', hemi: 0.12, bg: '#06070c', exp: 1.15, cor: 5, flash: 7, fire: 1.4 },
+  lobby: { sun: 1.2, sunC: '#ffe8c8', hemi: 0.9, bg: '#1a1d24', exp: 1.0, cor: 3.5, flash: 0, fire: 0 },
+  prologue: { sun: 1.9, sunC: '#fff1d6', hemi: 1.1, bg: '#7fa6c9', exp: 1.1, cor: 3, flash: 0, fire: 0 },
+  day: { sun: 1.15, sunC: '#d8e2e8', hemi: 0.9, bg: '#5d6a73', exp: 1.0, cor: 3, flash: 0, fire: 1 },
+  night: { sun: 0.25, sunC: '#7d95ff', hemi: 0.16, bg: '#06070c', exp: 1.15, cor: 4, flash: 7, fire: 1.4 },
   rescue: { sun: 0.3, sunC: '#7d95ff', hemi: 0.15, bg: '#0a0910', exp: 1.15, cor: 5, flash: 7, fire: 1.6 },
   end: { sun: 0.5, sunC: '#ffb27a', hemi: 0.3, bg: '#2a1712', exp: 1.0, cor: 3, flash: 4, fire: 1 },
 };
@@ -1088,7 +1138,7 @@ function lighting(dt, t) {
   for (const n of ['sun', 'hemi', 'exp', 'cor', 'flash', 'fire']) cur[n] += (L[n] - cur[n]) * k;
   cur.bg.lerp(new THREE.Color(L.bg), k); cur.sunC.lerp(new THREE.Color(L.sunC), k);
   const dark = S.ev && S.ev.k === 'matdien' ? 0.35 : 1;
-  sun.intensity = cur.sun * dark; sun.color.copy(cur.sunC); hemi.intensity = cur.hemi * dark;
+  sun.intensity = cur.sun * dark; sun.color.copy(cur.sunC); hemi.intensity = cur.hemi * dark; fill.intensity = (0.12 + cur.hemi * 0.5) * dark;
   scene.background.copy(cur.bg); scene.fog.color.copy(cur.bg);
   renderer.toneMappingExposure = cur.exp;
   // đèn hành lang chập chờn sau khi dịch bùng
@@ -1099,7 +1149,6 @@ function lighting(dt, t) {
     if (S.ev && S.ev.k === 'matdien') fl = 0;
     c.l.intensity = cur.cor * fl;
     c.l.color.set(broken && S.phase !== 'day' ? '#ff6a4a' : '#ffe2b0');
-    c.fix.material.emissiveIntensity = 2 * fl;
   }
   flashlight.intensity = me.alive ? cur.flash * 8 : 0;
   meGlow.intensity = me.alive ? 0.6 + cur.flash * 0.25 : 0;
@@ -1146,11 +1195,11 @@ function frame() {
   }
   // tường cắt thấp khi che người chơi (kiểu nhà búp bê)
   if (wallInst) {
-    const h = wallInst.userData.h;
+    const roof = S.floor === S.map.ROOF;
     wallData.forEach((w, i) => {
       const cx = w.x + 0.5, cy = w.y + 0.5;
       const front = cy > focus.y + 0.2 && cy < focus.y + 7.5 && Math.abs(cx - focus.x - (cy - focus.y) * 0.75) < 5.5;
-      const hh = S.floor === S.map.ROOF ? h : front || w.y === S.map.H - 1 ? 0.45 : h;
+      const hh = roof || w.core ? w.base : front ? Math.min(w.base, CUT_H) : w.base;
       w.cur = w.cur == null ? hh : w.cur + (hh - w.cur) * Math.min(1, dt * 10);
       m4.compose(v1.set(cx, w.cur / 2, cy), q4.identity(), v2.set(1, w.cur, 1));
       wallInst.setMatrixAt(i, m4);
@@ -1180,6 +1229,8 @@ function frame() {
   camera.top = S.zoom / 2; camera.bottom = -S.zoom / 2; camera.left = (-S.zoom * asp) / 2; camera.right = (S.zoom * asp) / 2;
   camera.updateProjectionMatrix();
   sun.position.copy(camTarget).add(v1.set(-8, 20, 6)); sun.target.position.copy(camTarget);
+  fill.position.copy(camTarget).add(CAM_OFF); fill.target.position.copy(camTarget);
+  floorGroup.traverse((o) => { if (o.userData.pulse) o.material.opacity = 0.55 + Math.sin(t * 4) * 0.3; });
   flashlight.position.set(me.x, 1.6, me.y); flashlight.target.position.set(me.x + Math.cos(me.a) * 5, 0, me.y + Math.sin(me.a) * 5);
   meGlow.position.set(me.x, 2.2, me.y);
   lighting(dt, t);

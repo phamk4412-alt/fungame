@@ -10,7 +10,7 @@
                  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
 </script>
 <style>
-:root{--ink:#f1ece4;--dim:#a8a39b;--red:#e3412f;--amber:#ffb547;--bg:#0b0c10;--panel:rgba(12,13,18,.72);--line:rgba(255,255,255,.12)}
+:root{--ink:#f1ece4;--dim:#a8a39b;--red:#e3412f;--amber:#ffb547;--bg:#0b0c10;--panel:rgba(12,13,18,.86);--line:rgba(255,255,255,.12)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;color:var(--ink);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;user-select:none}
 canvas{display:block;position:fixed;inset:0}
@@ -62,8 +62,9 @@ canvas{display:block;position:fixed;inset:0}
 #huI{background:linear-gradient(90deg,#a86b12,#ffc04a)}
 #bars .wp{margin-top:6px;color:#fff;font-weight:600}
 #bars .wp small{color:var(--dim);font-weight:400}
-#inv{bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto}
-#inv .slot{width:62px;height:62px;background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;position:relative;cursor:pointer}
+#inv{bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto;background:linear-gradient(#1b1d24,#101117);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:6px;box-shadow:0 8px 28px rgba(0,0,0,.6)}
+#shade{position:fixed;left:0;right:0;bottom:0;height:120px;background:linear-gradient(transparent,rgba(0,0,0,.55));pointer-events:none;z-index:1}
+#inv .slot{width:60px;height:60px;background:radial-gradient(circle at 50% 35%,#2b2e37,#17181e);border:1px solid rgba(255,255,255,.1);box-shadow:inset 0 2px 6px rgba(0,0,0,.6);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px;position:relative;cursor:pointer}
 #inv .slot small{font-size:9px;color:var(--dim);margin-top:2px;max-width:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #inv .slot b{position:absolute;top:3px;left:6px;font-size:10px;color:var(--dim)}
 #inv .slot:hover{border-color:var(--amber)}
@@ -161,6 +162,7 @@ canvas{display:block;position:fixed;inset:0}
   <div class="wp" id="wpName">✊ Tay không</div>
   <div id="mode">🚶 Đi thường</div>
 </div>
+<div id="shade"></div>
 <div class="hud" id="inv"></div>
 <div class="hud" id="prompt"></div>
 <div class="hud" id="invite"></div>
