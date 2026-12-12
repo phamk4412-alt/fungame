@@ -235,7 +235,16 @@ local function sanitize(raw)
 	a.slot = int(raw.slot)
 	a.target = int(raw.target)
 	a.tribute = int(raw.tribute)
-	if raw.position == "ATK" or raw.position == "DEF" then
+	if type(raw.tributes) == "table" then
+		a.tributes = {}
+		for i = 1, 2 do
+			local t = int(raw.tributes[i])
+			if t then
+				table.insert(a.tributes, t)
+			end
+		end
+	end
+	if raw.position == "ATK" or raw.position == "DEF" or raw.position == "SET" then
 		a.position = raw.position
 	end
 	return a

@@ -94,11 +94,12 @@ local function near(player, model, dist)
 end
 
 local RULES = {
-	"Mỗi bên có " .. Config.Duel.StartingLP .. " LP và deck " .. Config.Duel.DeckSize .. " lá. Ai làm LP đối thủ về 0, hoặc đối thủ hết bài để rút, là thắng.",
-	"Đầu lượt bạn rút 1 lá. Trong Pha Chính, bạn được triệu hồi 1 quái vật ở thế Công hoặc thế Thủ.",
-	"Quái vật cấp " .. Config.Duel.TributeLevel .. " trở lên cần hiến tế 1 quái vật của bạn trên sân.",
-	"Thẻ Phép và Trang bị dùng ngay từ tay. Thẻ Bẫy phải úp xuống trước, sang lượt sau mới tự bật khi đối thủ tấn công.",
-	"Pha Chiến Đấu: Công đánh Công, bên ATK thấp bị tiêu diệt và mất phần chênh lệch. Đánh vào thế Thủ thì không ai mất LP, trừ khi DEF cao hơn ATK của bạn.",
+	"Mỗi bên có " .. Config.Duel.StartingLP .. " LP và deck " .. Config.Duel.DeckSize .. "–" .. Config.Duel.DeckMax .. " lá. Ai làm LP đối thủ về 0, hoặc đối thủ hết bài để rút, là thắng.",
+	"Đầu lượt bạn rút 1 lá. Trong Pha Chính, bạn được triệu hồi 1 quái vật ở thế Công, hoặc úp nó mặt xuống ở thế Thủ.",
+	"Quái vật cấp " .. Config.Duel.TributeLevel .. "–" .. (Config.Duel.Tribute2Level - 1) .. " cần hiến tế 1 quái vật, cấp " .. Config.Duel.Tribute2Level .. " trở lên cần hiến tế 2.",
+	"Quái vật úp có thể lật lên ở lượt sau (kích hoạt hiệu ứng LẬT). Bị tấn công thì nó cũng tự lật.",
+	"Thẻ Phép và Trang bị dùng ngay từ tay; Phép Duy trì nằm lại trên sân. Thẻ Bẫy phải úp xuống trước, sang lượt sau mới tự bật khi đối thủ tấn công hoặc triệu hồi.",
+	"Pha Chiến Đấu: Công đánh Công, bên ATK thấp bị tiêu diệt và mất phần chênh lệch. Đánh vào thế Thủ thì không ai mất LP, trừ khi DEF cao hơn ATK của bạn hoặc quái vật có Xuyên giáp.",
 	"Người đi trước không được tấn công ở lượt đầu tiên. Mỗi lượt có " .. Config.Duel.TurnTimeLimit .. " giây.",
 }
 
@@ -114,7 +115,7 @@ local function elderTalk(player)
 		DataService.push(player)
 		lines = {
 			"A, Triệu Hồi Sư mới thức tỉnh! Ta là Lam, trưởng làng Khởi Nguyên.",
-			"Từ ngày Đại Phân Liệt, linh hồn quái vật bị phong ấn trong những lá bài cổ. Ta đã trao cho con một bộ bài 20 lá.",
+			"Từ ngày Đại Phân Liệt, linh hồn quái vật bị phong ấn trong những lá bài cổ. Ta đã trao cho con một bộ bài 40 lá.",
 			"Ta nghe nói con còn giữ một lá bài không thư viện nào ghi chép... Chuyện đó để sau.",
 			"Nhiệm vụ đầu tiên: đi theo con đường lát đá về phía bắc tới Đấu Trường và thắng Đấu Sĩ Kha. Thưởng " .. Config.Quests.FirstWin.RewardGold .. " vàng!",
 		}

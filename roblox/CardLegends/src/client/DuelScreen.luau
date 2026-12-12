@@ -74,8 +74,15 @@ function DuelScreen.new(gui, remotes)
 			self:onMonsterClick(isMe, slot, side.monsters[slot])
 		else
 			local sp = side.spells[slot]
-			if sp and not sp.hidden then
-				self:showDetail(sp.id, sp.ready and "Bẫy đã úp — sẽ tự bật khi đối thủ tấn công." or "Bẫy vừa úp — từ lượt sau mới bật được.")
+			local p = self.pending
+			if p and p.need == "oppSpell" and not isMe and sp and v.yourTurn then
+				self:send({ type = "Activate", uid = p.uid, target = slot })
+				return
+			end
+			if sp and sp.faceUp then
+				self:showDetail(sp.id, "Phép Duy trì đang có hiệu lực.")
+			elseif sp and not sp.hidden then
+				self:showDetail(sp.id, sp.ready and "Bẫy đã úp — sẽ tự bật khi đúng điều kiện." or "Bẫy vừa úp — từ lượt sau mới bật được.")
 			elseif sp then
 				self:showDetail(nil, "Lá bài úp của đối thủ.")
 			end
@@ -99,7 +106,13 @@ function DuelScreen.new(gui, remotes)
 			Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBlack, TextSize = 17, ZIndex = 2,
 			TextXAlignment = Enum.TextXAlignment.Center, Parent = lpBg,
 		})
-		local stats = UI.label({ Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 0, 20), TextSize = 14, TextColor3 = C.Muted, Parent = f })
+		local stats = UI.label({ Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, -64, 0, 20), TextSize = 14, TextColor3 = C.Muted, Parent = f })
+		UI.button({
+			Position = UDim2.new(1, -60, 0, 50), Size = UDim2.fromOffset(60, 24), Text = "💀 Mộ", TextSize = 13,
+			BackgroundColor3 = C.Button2, Parent = f,
+		}, function()
+			self:showGrave(isMe)
+		end)
 		return { name = name, lpFill = lpFill, lpText = lpText, stats = stats, frame = f, lastLP = nil }
 	end
 	self.oppInfo = infoPanel(70, false)
@@ -378,13 +391,20 @@ function DuelScreen:renderZones()
 			hl.me.monsters[i] = C.Bad
 		elseif self.sel and self.sel.kind == "mine" and self.sel.slot == i then
 			hl.me.monsters[i] = C.Gold
-		elseif self.pending and (self.pending.need == "tribute" or self.pending.need == "myMonster") and m then
+		elseif self.pending and self.pending.need == "tribute" and m then
+			hl.me.monsters[i] = self.pending.chosen[i] and C.Bad or C.Gold
+		elseif self.pending and self.pending.need == "myMonster" and m and not m.faceDown then
 			hl.me.monsters[i] = C.Gold
 		end
 	end
 	for i, m in ipairs(v.opp.monsters) do
-		if m and ((self.pending and self.pending.need == "oppMonster") or (self.sel and self.sel.kind == "attacker")) then
+		if m and ((self.pending and self.pending.need == "oppMonster" and not m.hidden) or (self.sel and self.sel.kind == "attacker")) then
 			hl.opp.monsters[i] = C.Bad
+		end
+	end
+	for i, sp in ipairs(v.opp.spells) do
+		if sp and self.pending and self.pending.need == "oppSpell" then
+			hl.opp.spells[i] = C.Bad
 		end
 	end
 	local lpDelay = self.board:render(v, hl)
@@ -433,7 +453,13 @@ function DuelScreen:renderPhase()
 	local hint = ""
 	if self.pending then
 		if self.pending.need == "tribute" then
-			hint = "Chọn 1 quái vật của bạn để hiến tế."
+			local n = 0
+			for _ in pairs(self.pending.chosen) do
+				n += 1
+			end
+			hint = ("Chọn %d quái vật của bạn để hiến tế (đã chọn %d)."):format(self.pending.count, n)
+		elseif self.pending.need == "oppSpell" then
+			hint = "Chọn 1 lá Phép/Bẫy của đối thủ."
 		elseif self.pending.need == "oppMonster" then
 			hint = "Chọn 1 quái vật của đối thủ."
 		elseif self.pending.need == "myMonster" then
@@ -475,13 +501,41 @@ function DuelScreen:actionButton(text, color, fn)
 	return UI.button({ Size = UDim2.new(1, 0, 0, 38), Text = text, TextSize = 16, BackgroundColor3 = color or C.Button, Parent = self.actions }, fn)
 end
 
-local function hasMonster(side)
+local function countMonsters(side)
+	local n = 0
 	for _, m in ipairs(side.monsters) do
 		if m then
-			return true
+			n += 1
 		end
 	end
-	return false
+	return n
+end
+
+-- Phép cần chọn mục tiêu (khớp với DuelEngine.TargetNeed)
+local TARGET_NEED = {
+	DESTROY_TARGET_MAX_ATK = "oppMonster",
+	EQUIP_ATK = "myMonster",
+	EQUIP_ATK_DEF = "myMonster",
+	DESTROY_TARGET_ST = "oppSpell",
+}
+
+--- Hiện danh sách lá trong Mộ (thông tin công khai) ở bảng chi tiết.
+function DuelScreen:showGrave(isMe)
+	local v = self.view
+	if not v then
+		return
+	end
+	local side = isMe and v.me or v.opp
+	local names = {}
+	for i = #(side.grave or {}), 1, -1 do
+		local d = CardData.get(side.grave[i])
+		table.insert(names, "• " .. (d and d.Name or "?"))
+		if #names >= 14 then
+			table.insert(names, "…")
+			break
+		end
+	end
+	self:showDetail(side.graveTop, (isMe and "Mộ của bạn" or "Mộ đối thủ") .. " (" .. side.graveCount .. " lá):\n" .. (#names > 0 and table.concat(names, "\n") or "trống"))
 end
 
 local function hasFree(zone)
@@ -516,19 +570,22 @@ function DuelScreen:renderDetail()
 			return
 		end
 		if d.Type == "Monster" then
-			local needTribute = d.Level >= Config.Duel.TributeLevel
+			local need = Config.tributesFor(d.Level)
 			if v.me.normalSummoned then
 				self.detailText.Text ..= '\n<font color="#FF8080">Lượt này bạn đã triệu hồi rồi.</font>'
 				return
 			end
-			for _, pos in ipairs({ "ATK", "DEF" }) do
-				self:actionButton(pos == "ATK" and "Triệu hồi thế Công" or "Triệu hồi thế Thủ", pos == "ATK" and Color3.fromRGB(128, 58, 42) or Color3.fromRGB(46, 70, 96), function()
-					if needTribute then
-						if not hasMonster(v.me) then
-							self:showDetail(self.sel.id, "Cần 1 quái vật trên sân để hiến tế.")
+			if need > 0 then
+				self.detailText.Text ..= ('\n<font color="#FFD060">Cần hiến tế %d quái vật.</font>'):format(need)
+			end
+			for _, pos in ipairs({ "ATK", "SET" }) do
+				self:actionButton(pos == "ATK" and "⚔ Triệu hồi (thế Công)" or "🂠 Úp xuống (thế Thủ)", pos == "ATK" and Color3.fromRGB(128, 58, 42) or Color3.fromRGB(46, 70, 96), function()
+					if need > 0 then
+						if countMonsters(v.me) < need then
+							self:showDetail(self.sel.id, ("Cần %d quái vật trên sân để hiến tế."):format(need))
 							return
 						end
-						self.pending = { type = "Summon", uid = uid, id = d.CardId, position = pos, need = "tribute" }
+						self.pending = { type = "Summon", uid = uid, id = d.CardId, position = pos, need = "tribute", count = need, chosen = {} }
 						self.sel = nil
 						self:update(self.view)
 					else
@@ -543,12 +600,7 @@ function DuelScreen:renderDetail()
 				end)
 			end
 		else
-			local need = nil
-			if d.EffectId == "DESTROY_TARGET_MAX_ATK" then
-				need = "oppMonster"
-			elseif d.EffectId == "EQUIP_ATK" then
-				need = "myMonster"
-			end
+			local need = TARGET_NEED[d.EffectId]
 			self:actionButton("Kích hoạt", Color3.fromRGB(48, 100, 76), function()
 				if need then
 					self.pending = { type = "Activate", uid = uid, id = d.CardId, need = need }
@@ -562,7 +614,7 @@ function DuelScreen:renderDetail()
 	elseif self.sel.kind == "attacker" then
 		local m = v.me.monsters[self.sel.slot]
 		self:showDetail(m and m.id, "Đang chọn tấn công.")
-		if not hasMonster(v.opp) then
+		if m and m.canDirect then
 			self:actionButton("Tấn công trực tiếp!", Color3.fromRGB(140, 48, 36), function()
 				self:send({ type = "Attack", slot = self.sel.slot })
 			end)
@@ -579,9 +631,11 @@ function DuelScreen:renderDetail()
 			self:showDetail(nil)
 			return
 		end
-		self:showDetail(m.id, m.atkBonus > 0 and ("Trang bị: +" .. m.atkBonus .. " ATK") or nil)
+		local note = m.faceDown and "Đang úp (đối thủ không thấy lá này)." or ((m.atkBonus or 0) > 0 and ("Được cộng: +" .. m.atkBonus .. " ATK") or nil)
+		self:showDetail(m.id, note)
 		if m.canChangePosition and (v.phase == "Main1" or v.phase == "Main2") and v.yourTurn then
-			self:actionButton(m.position == "ATK" and "Đổi sang thế Thủ" or "Đổi sang thế Công", C.Button, function()
+			local label = m.faceDown and "✦ Lật ngửa (thế Công)" or (m.position == "ATK" and "Đổi sang thế Thủ" or "Đổi sang thế Công")
+			self:actionButton(label, m.faceDown and Color3.fromRGB(150, 110, 40) or C.Button, function()
 				self:send({ type = "ChangePosition", slot = slot })
 			end)
 		end
@@ -593,12 +647,22 @@ function DuelScreen:onMonsterClick(isMe, slot, m)
 	local p = self.pending
 	if p and v.yourTurn then
 		if isMe and m and p.need == "tribute" then
-			self:send({ type = "Summon", uid = p.uid, position = p.position, tribute = slot })
+			p.chosen[slot] = not p.chosen[slot] or nil
+			local list = {}
+			for i in pairs(p.chosen) do
+				table.insert(list, i)
+			end
+			if #list >= p.count then
+				table.sort(list)
+				self:send({ type = "Summon", uid = p.uid, position = p.position, tributes = list })
+			else
+				self:update(v)
+			end
 			return
 		elseif isMe and m and p.need == "myMonster" then
 			self:send({ type = "Activate", uid = p.uid, target = slot })
 			return
-		elseif not isMe and m and p.need == "oppMonster" then
+		elseif not isMe and m and not m.hidden and p.need == "oppMonster" then
 			self:send({ type = "Activate", uid = p.uid, target = slot })
 			return
 		end
@@ -608,7 +672,7 @@ function DuelScreen:onMonsterClick(isMe, slot, m)
 	end
 	if v.yourTurn and v.phase == "Battle" then
 		if isMe then
-			if m.position == "ATK" and not m.attacked then
+			if m.position == "ATK" and not m.faceDown and (m.attacksLeft or (m.attacked and 0 or 1)) > 0 then
 				self.sel = { kind = "attacker", slot = slot }
 			else
 				self.sel = { kind = "mine", slot = slot }
@@ -626,7 +690,11 @@ function DuelScreen:onMonsterClick(isMe, slot, m)
 	else
 		self.sel = nil
 		self:update(v)
-		self:showDetail(m.id, ("ATK hiện tại %d · %s"):format(m.atk, m.position == "ATK" and "thế Công" or "thế Thủ"))
+		if m.hidden then
+			self:showDetail(nil, "Quái vật úp của đối thủ. Tấn công nó để lật lên.")
+		else
+			self:showDetail(m.id, ("ATK %d · DEF %d · %s"):format(m.atk, m.def or 0, m.position == "ATK" and "thế Công" or "thế Thủ"))
+		end
 	end
 end
 

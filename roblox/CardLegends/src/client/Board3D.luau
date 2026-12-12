@@ -25,6 +25,7 @@ local GOLD = Color3.fromRGB(255, 206, 92)
 local MON = Vector3.new(7, 0, 9.6) -- kích thước ô quái vật (X, Z)
 local SPL = Vector3.new(5, 0, 6.8) -- ô phép/bẫy
 local MODEL_H = 7 -- chiều cao quái vật trên bàn (Huyền thoại cao hơn)
+local SPACING = 8.4 -- khoảng cách tâm hai ô liền nhau (5 ô mỗi hàng)
 
 local function part(props)
 	local p = Instance.new("Part")
@@ -88,6 +89,9 @@ function Board3D:build(view)
 	local dir = mySide(center, view.opp.name)
 	self.cf = CFrame.lookAt(center, center - dir) -- local +Z = phía mình
 	local cf = self.cf
+	local n = math.max(#view.me.monsters, #view.me.spells)
+	local W = n * SPACING + 6 -- bề ngang bàn theo số ô
+	self.halfW = W / 2
 	local folder = Instance.new("Folder")
 	folder.Name = "CardLegendsBoard"
 	folder.Parent = workspace
@@ -95,30 +99,64 @@ function Board3D:build(view)
 
 	-- Mặt bàn đá tối viền vàng
 	part({
-		Name = "Table", Size = Vector3.new(36, 0.5, 42), CFrame = cf * CFrame.new(0, 0.25, 0),
-		Material = Enum.Material.Slate, Color = Color3.fromRGB(34, 36, 44), Parent = folder,
+		Name = "Table", Size = Vector3.new(W, 0.5, 42), CFrame = cf * CFrame.new(0, 0.25, 0),
+		Material = Enum.Material.Slate, Color = Color3.fromRGB(26, 28, 38), Parent = folder,
 	})
-	for _, x in ipairs({ -18.2, 18.2 }) do
+	-- lớp kính đen bóng phủ mặt bàn (phản chiếu nhẹ như sàn đấu cao cấp)
+	part({
+		Name = "Gloss", Size = Vector3.new(W - 1, 0.04, 41), CFrame = cf * CFrame.new(0, 0.52, 0),
+		Material = Enum.Material.Glass, Color = Color3.fromRGB(14, 18, 34), Transparency = 0.25, Reflectance = 0.25, Parent = folder,
+	})
+	-- chân bàn khối đá vát, viền vàng hai tầng
+	part({
+		Name = "Plinth", Size = Vector3.new(W + 3, 1.6, 45), CFrame = cf * CFrame.new(0, -0.6, 0),
+		Material = Enum.Material.Marble, Color = Color3.fromRGB(30, 26, 34), Parent = folder,
+	})
+	for _, x in ipairs({ -W / 2 - 0.2, W / 2 + 0.2 }) do
 		part({
 			Size = Vector3.new(0.4, 0.62, 42.4), CFrame = cf * CFrame.new(x, 0.3, 0),
 			Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(176, 140, 72), Reflectance = 0.1, Parent = folder,
 		})
+		part({
+			Size = Vector3.new(0.18, 0.1, 40), CFrame = cf * CFrame.new(x * 0.985, 0.6, 0),
+			Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 200, 110), Transparency = 0.45, Parent = folder,
+		})
 	end
 	for _, z in ipairs({ -21.2, 21.2 }) do
 		part({
-			Size = Vector3.new(36.8, 0.62, 0.4), CFrame = cf * CFrame.new(0, 0.3, z),
+			Size = Vector3.new(W + 0.8, 0.62, 0.4), CFrame = cf * CFrame.new(0, 0.3, z),
 			Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(176, 140, 72), Reflectance = 0.1, Parent = folder,
 		})
 	end
+	-- vòng ấn chú lớn ở giữa bàn (xoay chậm, xem Board3D:animate)
+	self.sigil = self:sigilDisc(folder, cf * CFrame.new(0, 0.55, 0), 30)
+	-- hai cột đèn vàng ở bốn góc bàn
+	for _, x in ipairs({ -W / 2 - 1.2, W / 2 + 1.2 }) do
+		for _, z in ipairs({ -22, 22 }) do
+			part({
+				Size = Vector3.new(1.2, 5, 1.2), CFrame = cf * CFrame.new(x, 2.3, z),
+				Material = Enum.Material.Marble, Color = Color3.fromRGB(40, 34, 44), Parent = folder,
+			})
+			local lamp = part({
+				Shape = Enum.PartType.Ball, Size = Vector3.new(1.4, 1.4, 1.4), CFrame = cf * CFrame.new(x, 5.4, z),
+				Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 196, 110), Parent = folder,
+			})
+			local light = Instance.new("PointLight")
+			light.Range = 18
+			light.Brightness = 1.2
+			light.Color = Color3.fromRGB(255, 196, 120)
+			light.Parent = lamp
+		end
+	end
 	-- Đường sáng chia đôi bàn
 	local mid = part({
-		Name = "MidLine", Size = Vector3.new(34, 0.06, 0.25), CFrame = cf * CFrame.new(0, 0.53, 0),
+		Name = "MidLine", Size = Vector3.new(W - 2, 0.06, 0.25), CFrame = cf * CFrame.new(0, 0.56, 0),
 		Material = Enum.Material.Neon, Color = Color3.fromRGB(200, 220, 255), Transparency = 0.2, Parent = folder,
 	})
 	self.midLine = mid
 
 	local function pad(sideKey, kind, i, size, z)
-		local x = (i - 2) * (kind == "monsters" and 9.5 or 9.5)
+		local x = (i - (n + 1) / 2) * SPACING
 		local color = sideKey == "me" and MINE or THEIRS
 		local base = part({
 			Name = "Pad", Size = Vector3.new(size.X, 0.12, size.Z), CFrame = cf * CFrame.new(x, 0.56, z),
@@ -164,6 +202,16 @@ function Board3D:build(view)
 		pad("me", "spells", i, SPL, 15.4)
 		pad("opp", "spells", i, SPL, -15.4)
 	end
+	-- Chồng bài Deck và Mộ ở hai bên bàn (Deck bên phải mình, Mộ ngay trên Deck)
+	self.piles = {}
+	for _, sideKey in ipairs({ "me", "opp" }) do
+		local sgn = sideKey == "me" and 1 or -1
+		local x = sgn * (W / 2 + 4.6)
+		self.piles[sideKey] = {
+			deck = self:pile(folder, cf * CFrame.new(x, 0, sgn * 15.4), sideKey, "Deck"),
+			grave = self:pile(folder, cf * CFrame.new(x, 0, sgn * 5.6), sideKey, "Mộ"),
+		}
+	end
 
 	-- Bụi sáng lơ lửng trên bàn
 	local dust = part({ Size = Vector3.new(34, 1, 40), CFrame = cf * CFrame.new(0, 6, 0), Transparency = 1, Parent = folder })
@@ -202,6 +250,141 @@ function Board3D:build(view)
 	end)
 end
 
+-- Vòng ấn chú phát sáng (SurfaceGui trên một tấm trong suốt, xoay trong animate)
+function Board3D:sigilDisc(folder, cf, size)
+	local disc = part({
+		Name = "Sigil", Size = Vector3.new(size, 0.02, size), CFrame = cf, Transparency = 1, Parent = folder,
+	})
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Top
+	sg.CanvasSize = Vector2.new(600, 600)
+	sg.LightInfluence = 0
+	sg.Brightness = 1.6
+	sg.Parent = disc
+	local function ring(scale, thick, color, tr)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale(0.5, 0.5)
+		f.Size = UDim2.fromScale(scale, scale)
+		f.BackgroundTransparency = 1
+		f.Parent = sg
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(1, 0)
+		c.Parent = f
+		local st = Instance.new("UIStroke")
+		st.Thickness = thick
+		st.Color = color
+		st.Transparency = tr
+		st.Parent = f
+		return f
+	end
+	local gold = Color3.fromRGB(255, 206, 120)
+	ring(0.98, 4, gold, 0.55)
+	ring(0.9, 2, gold, 0.7)
+	ring(0.55, 3, Color3.fromRGB(160, 200, 255), 0.6)
+	ring(0.2, 2, Color3.fromRGB(160, 200, 255), 0.5)
+	-- ký hiệu quanh vòng
+	local glyphs = { "✦", "◇", "☽", "✧", "◆", "☼", "✦", "◇", "☾", "✧", "◆", "☀" }
+	for i, g in ipairs(glyphs) do
+		local a = (i - 1) / #glyphs * math.pi * 2
+		local l = Instance.new("TextLabel")
+		l.AnchorPoint = Vector2.new(0.5, 0.5)
+		l.Position = UDim2.fromScale(0.5 + math.cos(a) * 0.47, 0.5 + math.sin(a) * 0.47)
+		l.Size = UDim2.fromOffset(30, 30)
+		l.Rotation = math.deg(a) + 90
+		l.BackgroundTransparency = 1
+		l.Text = g
+		l.TextScaled = true
+		l.TextColor3 = gold
+		l.TextTransparency = 0.35
+		l.Parent = sg
+	end
+	-- sáu tia nối tâm
+	for i = 0, 5 do
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale(0.5, 0.5)
+		f.Size = UDim2.new(0.88, 0, 0, 2)
+		f.Rotation = i * 30
+		f.BorderSizePixel = 0
+		f.BackgroundColor3 = gold
+		f.BackgroundTransparency = 0.82
+		f.Parent = sg
+	end
+	return { part = disc, base = cf }
+end
+
+-- Chồng bài 3D (Deck hoặc Mộ): độ dày theo số lá, nhãn số lá nổi phía trên
+function Board3D:pile(folder, cf, sideKey, label)
+	local color = sideKey == "me" and MINE or THEIRS
+	local pad = part({
+		Name = "PilePad", Size = Vector3.new(SPL.X + 0.6, 0.1, SPL.Z + 0.6), CFrame = cf * CFrame.new(0, 0.56, 0),
+		Material = Enum.Material.Glass, Color = Color3.fromRGB(18, 20, 30), Transparency = 0.15, Parent = folder,
+	})
+	local edge = part({
+		Size = Vector3.new(SPL.X + 0.9, 0.06, SPL.Z + 0.9), CFrame = cf * CFrame.new(0, 0.53, 0),
+		Material = Enum.Material.Neon, Color = color, Transparency = 0.55, Parent = folder,
+	})
+	local stack = part({
+		Name = "Stack", Size = Vector3.new(SPL.X - 0.2, 0.05, SPL.Z - 0.2), CFrame = cf * CFrame.new(0, 0.65, 0),
+		Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(46, 34, 30), Transparency = 1, Parent = folder,
+	})
+	local top = Instance.new("SurfaceGui")
+	top.Face = Enum.NormalId.Top
+	top.CanvasSize = Vector2.new(200, 272)
+	top.LightInfluence = 0.3
+	top.Parent = stack
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(110, 34)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
+	bb.AlwaysOnTop = true
+	bb.Parent = pad
+	local tl = Instance.new("TextLabel")
+	tl.Size = UDim2.fromScale(1, 1)
+	tl.BackgroundColor3 = Color3.fromRGB(10, 12, 20)
+	tl.BackgroundTransparency = 0.25
+	tl.TextColor3 = Color3.fromRGB(240, 232, 210)
+	tl.Font = Enum.Font.GothamBold
+	tl.TextScaled = true
+	tl.Text = label
+	tl.Parent = bb
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = tl
+	local st = Instance.new("UIStroke")
+	st.Color = color
+	st.Thickness = 1.5
+	st.Parent = tl
+	return { pad = pad, edge = edge, stack = stack, top = top, label = tl, name = label, base = cf, count = -1, topId = nil, kind = label }
+end
+
+--- Cập nhật chồng bài theo số lá (Deck: mặt sau; Mộ: lá trên cùng ngửa).
+function Board3D:updatePile(pl, count, topId, isDeck)
+	if pl.count == count and pl.topId == topId then
+		return
+	end
+	local grew = count > pl.count and pl.count >= 0
+	pl.count, pl.topId = count, topId
+	pl.label.Text = pl.name .. " " .. count
+	local h = math.max(0.05, count * 0.045)
+	pl.stack.Transparency = count > 0 and 0 or 1
+	pl.stack.Size = Vector3.new(SPL.X - 0.2, h, SPL.Z - 0.2)
+	pl.stack.CFrame = pl.base * CFrame.new(0, 0.62 + h / 2, 0)
+	for _, c in ipairs(pl.top:GetChildren()) do
+		c:Destroy()
+	end
+	if count > 0 then
+		local size = Vector2.new(196, 268)
+		local g = (isDeck or not topId) and CardView.back(size) or CardView.create(topId, { size = size })
+		g.AnchorPoint = Vector2.new(0.5, 0.5)
+		g.Position = UDim2.fromScale(0.5, 0.5)
+		g.Parent = pl.top
+	end
+	if grew and not isDeck then
+		self:burst(pl.base.Position + Vector3.new(0, 1.5, 0), Color3.fromRGB(190, 160, 255), 14)
+	end
+end
+
 -- ===== Camera và vị trí nhân vật =====
 function Board3D:bindCamera(center, dir)
 	local cam = workspace.CurrentCamera
@@ -211,11 +394,11 @@ function Board3D:bindCamera(center, dir)
 	if root then
 		self.savedRoot = root.CFrame
 		-- đứng sau phía bàn của mình, nhìn vào bàn
-		local stand = center + dir * 27 + Vector3.new(0, 3, 0)
+		local stand = center + dir * 33 + Vector3.new(0, 3, 0)
 		root.CFrame = CFrame.lookAt(stand, Vector3.new(center.X, stand.Y, center.Z))
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
-	local target = CFrame.lookAt(center + dir * 26 + Vector3.new(0, 31, 0), center - dir * 1.5)
+	local target = CFrame.lookAt(center + dir * 30 + Vector3.new(0, 37, 0), center - dir * 1.5)
 	cam.FieldOfView = 46
 	tween(cam, 1.1, { CFrame = target }, Enum.EasingStyle.Sine)
 	self.camBase = target
@@ -270,7 +453,7 @@ end
 
 -- ===== Model quái vật =====
 local function makeMonster(cardId, legendary)
-	local src = CardView.model(cardId)
+	local src, tint = CardView.model(cardId)
 	local m
 	if src then
 		m = src:Clone()
@@ -296,7 +479,7 @@ local function makeMonster(cardId, legendary)
 	-- không để model quá rộng so với ô
 	k = math.min(k, 11 / math.max(size.X, size.Z, 0.1))
 	m:ScaleTo(m:GetScale() * k)
-	return m
+	return m, tint
 end
 
 -- Bệ tròn phát sáng dưới chân quái vật
@@ -468,7 +651,7 @@ function Board3D:render(view, highlights)
 		local side = f.mine and "me" or "opp"
 		if f.t == "destroy" or f.t == "tribute" then
 			fxRemove[side][f.slot] = true
-		elseif f.t == "summon" then
+		elseif f.t == "summon" or f.t == "reveal" then
 			fxAdd[side][f.slot] = true
 		elseif f.t == "attack" then
 			hasAttack = true
@@ -493,7 +676,8 @@ function Board3D:render(view, highlights)
 			if not slot then
 				continue
 			end
-			if shown and (not m or shown.uid ~= m.uid) then
+			-- lá khác, hoặc cùng lá nhưng vừa lật ngửa: thay quái vật hiển thị
+			if shown and (not m or shown.uid ~= m.uid or (shown.faceDown or false) ~= (m.faceDown or false)) then
 				if fxRemove[sideKey][i] then
 					detached[sideKey][i] = shown -- hiệu ứng sẽ phá nó đúng lúc
 				else
@@ -550,6 +734,14 @@ function Board3D:render(view, highlights)
 					b.Color = hc or slot.color
 				end
 			end
+		end
+	end
+	-- chồng Deck / Mộ
+	if self.piles then
+		for _, sideKey in ipairs({ "me", "opp" }) do
+			local side = view[sideKey]
+			self:updatePile(self.piles[sideKey].deck, side.deckCount, nil, true)
+			self:updatePile(self.piles[sideKey].grave, side.graveCount, side.graveTop, false)
 		end
 	end
 	-- đường giữa đổi màu theo lượt
@@ -619,9 +811,14 @@ function Board3D:playFx(list, pre, detached)
 	local lpDelay = 0
 	local attackT0, attackSide
 	local hasTrap = false
+	-- chỉ bẫy chặn đòn mới làm đạn dừng giữa đường
+	local BLOCKING = { NEGATE_ATTACK_END_BATTLE = true, TRAP_DESTROY_ATTACKER = true, TRAP_REFLECT_HALF = true }
 	for _, f in ipairs(list) do
 		if f.t == "trap" then
-			hasTrap = true
+			local d = cardDef(f.id)
+			if d and BLOCKING[d.EffectId] then
+				hasTrap = true
+			end
 		end
 	end
 	local function at(time, fn)
@@ -654,8 +851,18 @@ function Board3D:playFx(list, pre, detached)
 					tween(mid, 0.6, { Size = s0 })
 				end
 			end)
-		elseif f.t == "summon" then
+		elseif f.t == "summon" or f.t == "reveal" then
 			local legendary = f.rare == "Legendary"
+			if f.flip or f.t == "reveal" then
+				at(t, function()
+					local def = cardDef(f.id)
+					Fx.sound("card", 0.9)
+					if f.flip then
+						Fx.banner("LẬT!", GOLD, def and def.Name or nil, 0.5)
+					end
+				end)
+				t += 0.25
+			end
 			at(t, function()
 				local m = self.pendingAdd[side][f.slot]
 				local slot = self.slots[side].monsters[f.slot]
@@ -677,9 +884,12 @@ function Board3D:playFx(list, pre, detached)
 		elseif f.t == "spell" then
 			at(t, function()
 				local def = cardDef(f.id)
+				local isMonster = def and def.Type == "Monster"
+				local sub = isMonster and (f.mine and "Hiệu ứng quái vật của bạn" or "Hiệu ứng quái vật đối thủ")
+					or (f.mine and "Bạn kích hoạt Phép" or "Đối thủ kích hoạt Phép")
 				Fx.sound("spell")
-				Fx.banner(def and def.Name or "Phép", Color3.fromRGB(120, 255, 200), f.mine and "Bạn kích hoạt Phép" or "Đối thủ kích hoạt Phép", 0.6)
-				self:reveal(side, f.id, nil, Color3.fromRGB(80, 230, 170))
+				Fx.banner(def and def.Name or "Phép", isMonster and GOLD or Color3.fromRGB(120, 255, 200), sub, 0.6)
+				self:reveal(side, f.id, nil, isMonster and GOLD or Color3.fromRGB(80, 230, 170))
 			end)
 			t += 1.05
 			if f.target then
@@ -753,6 +963,26 @@ function Board3D:playFx(list, pre, detached)
 				end)
 			end)
 			t += 0.66
+		elseif f.t == "trap" and not (cardDef(f.id) and BLOCKING[cardDef(f.id).EffectId]) then
+			-- bẫy không chặn đòn: Hố Chông (sét đánh quái vừa triệu hồi), Núi Lửa (đốt LP)
+			local slot = self.slots[side].spells[f.slot]
+			at(t + 0.05, function()
+				local def = cardDef(f.id)
+				Fx.sound("block", 0.8)
+				Fx.banner(def and def.Name or "Bẫy", Color3.fromRGB(255, 110, 110), f.mine and "Bẫy của bạn bật lên!" or "Bẫy của đối thủ bật lên!", 0.7)
+				self:reveal(side, f.id, slot and slot.pos.Position + Vector3.new(0, 1, 0), RED)
+				if f.target then
+					local p = self:monsterPos(f.targetMine and "me" or "opp", f.target)
+					task.delay(0.7, function()
+						if self.folder then
+							Fx.lightning(self.folder, p + Vector3.new(0, 45, 0), p, RED, 0.4)
+							Fx.flare(self.folder, p, RED, 12, 0.4)
+							self:shake(1)
+						end
+					end)
+				end
+			end)
+			t += 1.0
 		elseif f.t == "trap" then
 			local slot = self.slots[side].spells[f.slot]
 			at((attackT0 or t) + 0.05, function()
@@ -823,6 +1053,17 @@ function Board3D:playFx(list, pre, detached)
 				end, 2.6)
 			end)
 			t += 0.5
+		elseif f.t == "destroyST" then
+			at(t, function()
+				local slot = self.slots[side].spells[f.slot]
+				if slot then
+					local p = slot.pos.Position + Vector3.new(0, 1, 0)
+					Fx.shatter(self.folder, p, slot.color, 12, 16)
+					Fx.flare(self.folder, p, Color3.fromRGB(255, 160, 90), 8, 0.35)
+					Fx.sound("shatter")
+				end
+			end)
+			t += 0.25
 		elseif f.t == "block" then
 			at(t, function()
 				local p = f.slot and self:monsterPos(side, f.slot) or self:heroPos(side)
@@ -864,7 +1105,14 @@ function Board3D:playFx(list, pre, detached)
 end
 
 function Board3D:addMonster(slot, m, isMe)
-	local d = { uid = m.uid, id = m.id, position = m.position, attacked = m.attacked, slot = slot, isMe = isMe }
+	local d = { uid = m.uid, id = m.id, position = m.position, attacked = m.attacked, slot = slot, isMe = isMe, faceDown = m.faceDown or false }
+	if m.faceDown then
+		-- quái vật úp: chỉ có lá bài nằm ngang mặt sau, không có model
+		cardOnPad(slot, nil, true, true)
+		Fx.shockwave(self.folder, slot.pos * CFrame.new(0, 0.7, 0), slot.color, 7, 0.4, 0.2)
+		Fx.sound("card")
+		return d
+	end
 	cardOnPad(slot, m.id, false, m.position == "DEF")
 	local legendary = false
 	local ok, CardData = pcall(function()
@@ -875,7 +1123,18 @@ function Board3D:addMonster(slot, m, isMe)
 		legendary = c and c.Rarity == "Legendary"
 	end
 	d.extras = pedestal(self.folder, slot.pos, slot.color)
-	d.model = makeMonster(m.id, legendary)
+	local tint
+	d.model, tint = makeMonster(m.id, legendary)
+	if tint then
+		-- model dùng chung: nhuộm màu riêng của thẻ bằng Highlight (kèm viền sáng)
+		local hl = Instance.new("Highlight")
+		hl.FillColor = tint
+		hl.FillTransparency = 0.55
+		hl.OutlineColor = tint:Lerp(Color3.new(1, 1, 1), 0.4)
+		hl.OutlineTransparency = 0.35
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = d.model
+	end
 	d.model.Parent = self.folder
 	self:poseMonster(d, false)
 	growIn(d.model, legendary and 0.9 or 0.55)
@@ -900,6 +1159,13 @@ function Board3D:poseMonster(d, animate)
 end
 
 function Board3D:removeMonster(d, how)
+	if not d.model and d.slot and how then
+		-- lá úp bị phá / hiến tế: lá bài vỡ thành mảnh sáng
+		local pos = d.slot.pos.Position + Vector3.new(0, 1, 0)
+		Fx.shatter(self.folder, pos, d.slot.color, 14, 14)
+		Fx.burst(self.folder, pos, Color3.fromRGB(220, 200, 255), 40)
+		Fx.sound(how == "destroy" and "shatter" or "charge", 1.1)
+	end
 	if d.model then
 		local pos = d.model:GetPivot().Position + Vector3.new(0, 3, 0)
 		d.removing = true
@@ -992,6 +1258,9 @@ function Board3D:animate(dt)
 			cam.CFrame = self.camBase
 			self.wasShaking = false
 		end
+	end
+	if self.sigil and self.sigil.part.Parent then
+		self.sigil.part.CFrame = self.sigil.base * CFrame.Angles(0, self.t * 0.12, 0)
 	end
 	local pulse = (math.sin(self.t * 5) + 1) / 2
 	for _, sideKey in ipairs({ "me", "opp" }) do

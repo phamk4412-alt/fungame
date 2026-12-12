@@ -30,10 +30,29 @@ local function models()
 	return ReplicatedStorage:FindFirstChild("CardLegendsModels")
 end
 
---- Model 3D của một thẻ (hoặc nil). Dùng chung cho tranh thẻ và bàn đấu 3D.
+--[[
+	Model 3D của một thẻ (hoặc nil). Dùng chung cho tranh thẻ và bàn đấu 3D.
+	Thẻ chưa có model riêng thì dùng model gốc ghi ở CardData.Base (nhuộm màu Tint),
+	nên thêm model riêng sau này chỉ cần đặt tên đúng CardId vào CardLegendsModels.
+	Trả về model, màu nhuộm (Color3 hoặc nil).
+]]
 function CardView.model(cardId)
 	local folder = models()
-	return folder and folder:FindFirstChild(cardId)
+	if not folder then
+		return nil
+	end
+	local own = folder:FindFirstChild(cardId)
+	if own then
+		return own, nil
+	end
+	local d = CardData.get(cardId)
+	if d and d.Base then
+		local base = folder:FindFirstChild(d.Base)
+		if base then
+			return base, d.Tint and UI.rgb(d.Tint) or nil
+		end
+	end
+	return nil
 end
 
 --[[
@@ -41,9 +60,13 @@ end
 	Model mẫu quay mặt về -Z (LookVector), pivot ở tâm đáy.
 ]]
 function CardView.fillViewport(vp, cardId)
-	local src = CardView.model(cardId)
+	local src, tint = CardView.model(cardId)
 	if not src then
 		return false
+	end
+	if tint then
+		-- nhuộm cả khung hình model theo màu riêng của thẻ (model dùng chung)
+		vp.ImageColor3 = tint:Lerp(Color3.new(1, 1, 1), 0.35)
 	end
 	local m = src:Clone()
 	m:PivotTo(CFrame.new())
