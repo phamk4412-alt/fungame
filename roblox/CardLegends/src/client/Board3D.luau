@@ -398,8 +398,9 @@ function Board3D:bindCamera(center, dir)
 		root.CFrame = CFrame.lookAt(stand, Vector3.new(center.X, stand.Y, center.Z))
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
-	local target = CFrame.lookAt(center + dir * 30 + Vector3.new(0, 37, 0), center - dir * 1.5)
-	cam.FieldOfView = 46
+	-- nhìn chếch từ trên phía mình, tâm khung hình lệch về phía mình để chừa chỗ cho tay bài
+	local target = CFrame.lookAt(center + dir * 40 + Vector3.new(0, 54, 0), center + dir * 7)
+	cam.FieldOfView = 44
 	tween(cam, 1.1, { CFrame = target }, Enum.EasingStyle.Sine)
 	self.camBase = target
 	self.camReadyAt = os.clock() + 1.15
@@ -1244,7 +1245,7 @@ function Board3D:animate(dt)
 		-- script camera mặc định của Roblox đôi khi giành lại camera: giữ góc nhìn bàn đấu
 		if cam.CameraType ~= Enum.CameraType.Scriptable then
 			cam.CameraType = Enum.CameraType.Scriptable
-			cam.FieldOfView = 46
+			cam.FieldOfView = 44
 			cam.CFrame = self.camBase
 		end
 		if self.shakeAmp > 0.01 then

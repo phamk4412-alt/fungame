@@ -21,7 +21,7 @@ DuelScreen.__index = DuelScreen
 local C = UI.Colors
 local FIELD = Vector2.new(96, 134)
 local SPELL = Vector2.new(70, 98)
-local HAND = Vector2.new(104, 146)
+local HAND = Vector2.new(96, 134)
 
 local PHASE_NAMES = {
 	Draw = "Rút bài", Standby = "Chuẩn bị", Main1 = "Pha Chính 1", Battle = "Pha Chiến Đấu",
@@ -185,7 +185,7 @@ function DuelScreen.new(gui, remotes)
 
 	-- Chi tiết lá bài + nút thao tác (bên phải)
 	local detail = UI.new("Frame", {
-		Position = UDim2.fromOffset(1012, 70), Size = UDim2.fromOffset(256, 470), BackgroundColor3 = C.Panel, Parent = cv,
+		Name = "Detail", Position = UDim2.fromOffset(1012, 70), Size = UDim2.fromOffset(256, 470), BackgroundColor3 = C.Panel, Parent = cv,
 	}, { UI.corner(12), UI.padding(10) })
 	self.detail = detail
 	self.detailCard = UI.new("Frame", { Position = UDim2.fromOffset(58, 0), Size = UDim2.fromOffset(120, 168), BackgroundTransparency = 1, Parent = detail })
@@ -193,12 +193,12 @@ function DuelScreen.new(gui, remotes)
 		Position = UDim2.fromOffset(0, 174), Size = UDim2.new(1, 0, 0, 96), TextSize = 14, TextYAlignment = Enum.TextYAlignment.Top, Parent = detail,
 	})
 	self.actions = UI.new("Frame", {
-		Position = UDim2.fromOffset(0, 274), Size = UDim2.new(1, 0, 0, 176), BackgroundTransparency = 1, Parent = detail,
+		Name = "Actions", Position = UDim2.fromOffset(0, 274), Size = UDim2.new(1, 0, 0, 176), BackgroundTransparency = 1, Parent = detail,
 	}, { UI.new("UIListLayout", { Padding = UDim.new(0, 6) }) })
 
 	-- Tay bài của mình
 	self.hand = UI.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(268, 444), Size = UDim2.fromOffset(732, 176), BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(268, 556), Size = UDim2.fromOffset(732, 160), BackgroundTransparency = 1,
 		ScrollBarThickness = 6, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.X, Parent = cv,
 	}, {
@@ -210,14 +210,14 @@ function DuelScreen.new(gui, remotes)
 
 	-- Nút pha
 	local phaseBar = UI.new("Frame", {
-		Position = UDim2.fromOffset(268, 630), Size = UDim2.fromOffset(732, 60), BackgroundTransparency = 1, Parent = cv,
+		Position = UDim2.fromOffset(1012, 552), Size = UDim2.fromOffset(256, 80), BackgroundTransparency = 1, Parent = cv,
 	}, {
 		UI.new("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 10),
+			FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 8),
 		}),
 	})
 	local function phaseBtn(text, color, fn)
-		return UI.button({ Size = UDim2.fromOffset(170, 54), Text = text, BackgroundColor3 = color, Parent = phaseBar }, fn)
+		return UI.button({ Size = UDim2.fromOffset(124, 54), Text = text, TextSize = 15, BackgroundColor3 = color, Parent = phaseBar }, fn)
 	end
 	self.btnBattle = phaseBtn("⚔ Chiến Đấu", Color3.fromRGB(128, 52, 40), function()
 		self:send({ type = "ToBattle" })
@@ -579,7 +579,7 @@ function DuelScreen:renderDetail()
 				self.detailText.Text ..= ('\n<font color="#FFD060">Cần hiến tế %d quái vật.</font>'):format(need)
 			end
 			for _, pos in ipairs({ "ATK", "SET" }) do
-				self:actionButton(pos == "ATK" and "⚔ Triệu hồi (thế Công)" or "🂠 Úp xuống (thế Thủ)", pos == "ATK" and Color3.fromRGB(128, 58, 42) or Color3.fromRGB(46, 70, 96), function()
+				self:actionButton(pos == "ATK" and "⚔ Triệu hồi (thế Công)" or "▼ Úp xuống (thế Thủ)", pos == "ATK" and Color3.fromRGB(128, 58, 42) or Color3.fromRGB(46, 70, 96), function()
 					if need > 0 then
 						if countMonsters(v.me) < need then
 							self:showDetail(self.sel.id, ("Cần %d quái vật trên sân để hiến tế."):format(need))
