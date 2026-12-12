@@ -604,21 +604,40 @@ end
 
 local function cardOnPad(slot, cardId, faceDown, defPos)
 	clearGui(slot.gui)
+	if slot.cardPart then
+		slot.cardPart:Destroy()
+		slot.cardPart = nil
+	end
 	if not cardId and not faceDown then
 		return
 	end
-	local canvas = slot.gui.CanvasSize
-	-- lá dọc (thế Công / bài úp) hoặc nằm ngang (thế Thủ)
-	local long = (defPos and canvas.X or canvas.Y) * 0.92
-	local short = (defPos and canvas.Y or canvas.X) * 0.92
-	local ch = math.min(long, short * 1.4)
+	-- Lá bài nằm trên một tấm mỏng riêng; thế Thủ thì xoay tấm 90° trong 3D
+	-- (GuiObject.Rotation không được vẽ trong SurfaceGui nên không xoay bằng GUI).
+	local padSize = slot.base.Size
+	local ch = math.min(padSize.Z, padSize.X * 1.4) * 0.9
 	local cw = ch / 1.4
-	local size = Vector2.new(cw, ch)
+	if defPos then
+		-- nằm ngang: chiều dài lá phải vừa bề ngang ô
+		ch = math.min(ch, padSize.X * 0.92)
+		cw = ch / 1.4
+	end
+	local p = part({
+		Name = "PadCard", Size = Vector3.new(cw, 0.04, ch), Transparency = 1, CanQuery = false, CanTouch = false,
+		CFrame = slot.pos * CFrame.new(0, 0.09, 0) * CFrame.Angles(0, defPos and math.rad(90) or 0, 0),
+		Parent = slot.base.Parent,
+	})
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Top
+	sg.CanvasSize = Vector2.new(cw * 50, ch * 50)
+	sg.LightInfluence = 0.2
+	sg.Brightness = 1.4
+	sg.Parent = p
+	local size = sg.CanvasSize
 	local g = faceDown and CardView.back(size) or CardView.create(cardId, { size = size })
 	g.AnchorPoint = Vector2.new(0.5, 0.5)
 	g.Position = UDim2.fromScale(0.5, 0.5)
-	g.Rotation = defPos and 90 or 0
-	g.Parent = slot.gui
+	g.Parent = sg
+	slot.cardPart = p
 end
 
 --[[
