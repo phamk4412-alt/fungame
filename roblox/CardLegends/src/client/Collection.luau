@@ -63,7 +63,7 @@ function Collection.new(gui, request, hud)
 	end)
 	self.packBtn = UI.button({
 		Position = UDim2.fromOffset(0, 422), Size = UDim2.new(1, 0, 0, 60),
-		Text = "🎁 Mở gói thẻ (" .. Config.Pack.Price .. " vàng)", BackgroundColor3 = Color3.fromRGB(190, 130, 30), Parent = side,
+		Text = "🎁 Mở gói thẻ (" .. Config.Pack.Price .. " vàng)", BackgroundColor3 = Color3.fromRGB(150, 112, 44), Parent = side,
 	}, function()
 		self:openPack()
 	end)
@@ -75,7 +75,7 @@ function Collection.new(gui, request, hud)
 
 	-- Kết quả mở gói
 	self.packResult = UI.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(640, 360), Size = UDim2.fromOffset(640, 380),
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(640, 360), Size = UDim2.fromOffset(900, 380),
 		BackgroundColor3 = C.Bg, Visible = false, ZIndex = 30, Parent = cv,
 	}, { UI.corner(16), UI.stroke(C.Gold, 3), UI.padding(16) })
 	return self
@@ -156,8 +156,10 @@ function Collection:render()
 		UI.button({ Position = UDim2.fromOffset(110, 0), Size = UDim2.fromOffset(40, 40), Text = "+", Parent = row }, function()
 			if inDeck >= owned then
 				self.hud:toast("Bạn chỉ có " .. owned .. " lá " .. d.Name .. ".", "error")
-			elseif inDeck >= Config.Duel.MaxCopies then
-				self.hud:toast("Tối đa " .. Config.Duel.MaxCopies .. " bản mỗi thẻ.", "error")
+			elseif inDeck >= (d.Limit or Config.Duel.MaxCopies) then
+				self.hud:toast("Tối đa " .. (d.Limit or Config.Duel.MaxCopies) .. " bản lá " .. d.Name .. ".", "error")
+			elseif self:total() >= (Config.Duel.DeckMax or Config.Duel.DeckSize) then
+				self.hud:toast("Deck tối đa " .. (Config.Duel.DeckMax or Config.Duel.DeckSize) .. " lá.", "error")
 			else
 				self.draft[d.CardId] = inDeck + 1
 				self:render()
@@ -165,8 +167,9 @@ function Collection:render()
 		end)
 	end
 	local total = self:total()
-	self.deckCount.Text = ("Deck: %d / %d"):format(total, Config.Duel.DeckSize)
-	self.deckCount.TextColor3 = total == Config.Duel.DeckSize and C.Good or C.Bad
+	local maxSize = Config.Duel.DeckMax or Config.Duel.DeckSize
+	self.deckCount.Text = ("Deck: %d lá (%d–%d)"):format(total, Config.Duel.DeckSize, maxSize)
+	self.deckCount.TextColor3 = (total >= Config.Duel.DeckSize and total <= maxSize) and C.Good or C.Bad
 	local lines = {}
 	for _, d in ipairs(CardData.List) do
 		local n = self.draft[d.CardId] or 0
@@ -211,7 +214,7 @@ function Collection:openPack()
 		UI.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 16) }),
 	})
 	for _, id in ipairs(res.cards) do
-		local card = CardView.create(id, { size = Vector2.new(150, 210) })
+		local card = CardView.create(id, { size = Vector2.new(148, 207) })
 		card.ZIndex = 31
 		card.Parent = row
 	end
