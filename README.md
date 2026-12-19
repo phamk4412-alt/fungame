@@ -167,7 +167,7 @@ Máy chủ quyết định cá nào cắn câu và cân nặng (`pixelfish/logic
 
 ### Đưa lên TestFlight (app iOS thật cho cả team)
 
-Vỏ app iOS nằm ở `apps/caucapixel-ios/` (Capacitor 8, mã app `com.fungame.caucapixel`). App chứa sẵn file game trong máy, còn dữ liệu người chơi vẫn lưu ở máy chủ Render (`fungame-xait.onrender.com`), nên người chơi trên app và trên web dùng chung tài khoản và bảng thi tuần. Không cần máy Mac: GitHub Actions có máy macOS build, ký và tải lên TestFlight (`.github/workflows/caucapixel-testflight.yml`).
+Vỏ app iOS nằm ở `apps/caucapixel-ios/` (Capacitor 8, mã app `com.fungame.caucapixel`). App chứa sẵn file game trong máy, còn dữ liệu người chơi vẫn lưu ở máy chủ Render (`fungame-xait.onrender.com`), nên người chơi trên app và trên web dùng chung tài khoản và bảng thi tuần. Không cần máy Mac: [Codemagic](https://codemagic.io) (máy Mac trên mạng, gói miễn phí 500 phút/tháng) chạy `codemagic.yaml` để build, ký và tải lên TestFlight. Cách khác là GitHub Actions (`.github/workflows/caucapixel-testflight.yml`). Script `apps/caucapixel-ios/build-testflight.sh` chạy được trên bất kỳ máy Mac nào có Xcode.
 
 Các bước chỉ chủ tài khoản Apple làm được (làm một lần):
 
@@ -176,11 +176,11 @@ Các bước chỉ chủ tài khoản Apple làm được (làm một lần):
 3. Vào <https://appstoreconnect.apple.com> → Ứng dụng → **+** → Ứng dụng mới: nền tảng iOS, tên `Câu Cá Pixel` (tên phải chưa ai dùng trên App Store; trùng thì thêm chữ, ví dụ `Câu Cá Pixel Team`), ngôn ngữ Tiếng Việt, chọn Bundle ID ở bước 2, SKU `caucapixel`.
 4. App Store Connect → Người dùng và quyền truy cập → **Tích hợp** → App Store Connect API → Khóa nhóm → tạo khóa quyền **Admin**. Tải file `AuthKey_XXXX.p8` (chỉ tải được một lần), ghi lại **Key ID** và **Issuer ID**.
 5. Lấy **Team ID** (10 ký tự) ở <https://developer.apple.com/account> → Membership details.
-6. Trên GitHub: repo → Settings → Secrets and variables → Actions → New repository secret, thêm 4 secret: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (dán toàn bộ nội dung file .p8, kể cả dòng BEGIN/END).
+6. Vào <https://codemagic.io/signup>, đăng nhập bằng GitHub, bấm **Add application** → GitHub → repo `fungame` → chọn loại **codemagic.yaml**. Trong app vừa thêm, mở tab **Environment variables**, thêm 4 biến vào cùng nhóm tên `apple`, tick **Secure**: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (dán toàn bộ nội dung file .p8, kể cả dòng BEGIN/END). (Nếu dùng GitHub Actions thì thêm 4 mục cùng tên vào repo → Settings → Secrets and variables → Actions.)
 
 Mỗi lần muốn ra bản mới:
 
-7. Vào tab **Actions** của repo → **Câu Cá Pixel → TestFlight** → **Run workflow** (nhánh `main`). Mất khoảng 10-20 phút. Số build tự tăng theo lần chạy.
+7. Trên Codemagic bấm **Start new build**, chọn nhánh `main` và workflow **Câu Cá Pixel → TestFlight**. Mất khoảng 10-20 phút. Số build tự tăng theo lần chạy. (GitHub Actions: tab Actions → Run workflow.)
 8. Chờ Apple xử lý bản build 5-30 phút, rồi vào App Store Connect → app → **TestFlight**. Câu hỏi mã hóa đã trả lời sẵn trong app (không dùng mã hóa riêng).
 9. Mời người chơi:
    - **Thử nội bộ** (tối đa 100 người, không cần Apple duyệt): thêm họ làm người dùng App Store Connect (vai trò bất kỳ), rồi thêm vào nhóm thử nội bộ.
