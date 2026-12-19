@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Câu Cá Pixel</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Câu Cá Pixel" />
+  <meta name="theme-color" content="#0b1030" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="stage" width="160" height="340"></canvas>
+
+    <header id="hud" class="hidden">
+      <div class="pill" id="hud-coins">🪙 0</div>
+      <div class="pill center" id="hud-place">Sảnh Chính</div>
+      <div class="pill" id="hud-bag">🧺 0</div>
+      <div class="pill" id="hud-week">🏆 0</div>
+    </header>
+    <div id="hud-sub" class="hidden">
+      <div id="hud-boss"></div>
+      <div id="hud-event"></div>
+    </div>
+
+    <div id="hint" class="hidden"></div>
+    <div id="toasts"></div>
+
+    <nav id="nav" class="hidden">
+      <button data-panel="dex"><span>📖</span>Sổ Cá</button>
+      <button data-panel="bag"><span>🧺</span>Giỏ Cá</button>
+      <button data-panel="quest"><span>📜</span>Nhiệm Vụ</button>
+      <button data-panel="board"><span>🏆</span>Thi Tuần</button>
+    </nav>
+
+    <section id="panel" class="sheet hidden">
+      <div class="sheet-head"><h2 id="panel-title"></h2><button id="panel-close" aria-label="Đóng">✕</button></div>
+      <div id="panel-body"></div>
+    </section>
+
+    <section id="catch" class="hidden">
+      <div class="card" id="catch-card">
+        <div class="tags" id="catch-tags"></div>
+        <canvas id="catch-fish" width="216" height="120"></canvas>
+        <h2 id="catch-name"></h2>
+        <div class="rar" id="catch-rar"></div>
+        <div class="stats"><div id="catch-kg"></div><div id="catch-pts"></div></div>
+        <p id="catch-note"></p>
+        <button class="big" id="catch-ok">Câu tiếp</button>
+      </div>
+    </section>
+
+    <section id="login" class="hidden">
+      <div class="card login-card">
+        <canvas id="logo-fish" width="216" height="120"></canvas>
+        <h1>Câu Cá Pixel</h1>
+        <p class="sub">Câu cá thư giãn, sưu tầm cá hiếm, đua điểm với cả team mỗi tuần.</p>
+        <input id="in-name" maxlength="14" placeholder="Tên của bạn" autocomplete="nickname" autocapitalize="words" />
+        <input id="in-pin" maxlength="8" placeholder="Mã PIN (4 đến 8 số)" inputmode="numeric" pattern="[0-9]*" type="password" />
+        <p class="err" id="login-err"></p>
+        <button class="big" id="btn-join">Vào câu</button>
+        <p class="tip">Tên mới sẽ tự tạo tài khoản. Lần sau vào lại bằng đúng tên và mã PIN này.</p>
+        <p class="tip" id="ios-tip">Trên iPhone: bấm nút <b>Chia sẻ</b> rồi <b>Thêm vào MH chính</b> để chơi toàn màn hình như app.</p>
+      </div>
+    </section>
+
+    <button id="mute" class="hidden" aria-label="Âm thanh">🔊</button>
+    <button id="bait-chip" class="hidden">🪱 Giun ∞</button>
+    <button id="act" class="hidden"></button>
+    <button id="leave" class="hidden">🚗 Rời chỗ câu</button>
+  </div>
+  <script type="module" src="game.js"></script>
+</body>
+</html>

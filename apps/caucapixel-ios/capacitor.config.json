@@ -1,0 +1,11 @@
+{
+  "appId": "com.fungame.caucapixel",
+  "appName": "Câu Cá Pixel",
+  "webDir": "www",
+  "backgroundColor": "#05070f",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#05070f"
+  }
+}

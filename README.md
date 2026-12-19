@@ -9,7 +9,7 @@ Hiện có 2 game, chọn khi tạo phòng mới:
 
 Vào phòng bằng link mời thì tự vào đúng game của phòng đó.
 
-Ngoài ra có **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
+Ngoài ra có **🐟 Câu Cá Pixel** (bản cho iPhone, mở ở `/caucapixel/`) **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
 
 ## Tính năng Poker
 
@@ -142,6 +142,55 @@ Phím MC: Space tiếp tục, P tạm dừng, F toàn màn hình, M âm thanh, H
 
 **Sửa nội dung:** toàn bộ câu hỏi, bình luận, đáp án, điểm cộng/trừ, tốc độ, tên đội nằm trong `public/lachan/data.json`. Sửa xong chạy `node public/lachan/build-data.js` để cập nhật `data.js` (bản sao dùng khi mở bằng file://). `npm test` kiểm tra dữ liệu hợp lệ.
 
+## Câu Cá Pixel (bản cho iPhone)
+
+Game câu cá pixel dọc màn hình cho điện thoại, mở ở `/caucapixel/` (trang chủ có nút **🐟 Câu Cá Pixel**). Vào game bằng tên và mã PIN 4 đến 8 số: tên mới tự tạo tài khoản, lần sau vào lại bằng đúng tên và mã đó.
+
+- **Sảnh Chính (nhìn từ trên xuống):** kéo cần điều khiển ở bất kỳ đâu trên màn hình để đi lại. Sảnh có **Chợ Cá** (bán cá trong giỏ lấy xu), **Tiệm Xe** (mua xe), **Tiệm Đồ Câu** (cần, mồi, nâng cấp, trang trí) và **Bảng Tin & Lão Ngư** (bảng thi tuần). Bốn góc và hai đầu đường có 6 cổng dẫn ra 6 bản đồ câu cá.
+- **Bản đồ câu cá:** mỗi bản đồ cỡ vừa, có đường vòng và 3 vũng nước. Mỗi vũng có bộ cá riêng (ví dụ Ao Sen, Mương Ruộng, Hồ Đình Làng ở Ao Làng). Chạy tới mép nước có cột mốc rồi bấm nút **🎣 Câu ở ...**. Vũng thứ 3 của mỗi bản đồ là nơi thủy quái ở. Bấm **🚗 Rời chỗ câu** để lái tiếp.
+- **Giỏ cá và xe:** cá câu được bỏ vào giỏ, không ra xu ngay. Giỏ đầy thì phải về Chợ Cá bán. Có 6 kiểu đi lại: Đi Bộ (giỏ 10), Xe Đạp Cào Cào, Xe Cub 50, Xe Ba Gác (giỏ 50), Xe Jeep Địa Hình, Xe Bán Tải. Xe nhanh hơn thì đi lẹ, xe to thì chở được nhiều cá. Ban đêm xe bật đèn pha.
+- **Mỗi bản đồ một bố cục riêng, nhiều tầng đất (vách và bậc đá):** Ao Làng có đình làng trên gò, cây đa, ao sen, mương giữa ruộng lúa, rặng tre giấu miếu nhỏ. Sông Quê có cầu ngói, bến đò, cù lao có đá kê chân, vườn cam, vực sâu trên gò. Suối Thác Rừng có ba tầng, thác đổ từ hồ trên xuống vũng chân thác, tượng đá cổ. Biển Đảo có hải đăng quét đèn ban đêm, cầu tàu dài, làng chài, xác tàu, cua và cá heo. Hồ Băng có mặt hồ đóng băng đi lại được với lỗ khoan câu cá, tháp băng cổ. Hang Dung Nham có sông dung nham, cầu đá, đền đá đen của thủy quái, kho đá quý giấu trong khe đá.
+- **Thế giới sống động:** cây lay theo gió, nước gợn và chảy, sóng vỗ bờ biển, dung nham sôi, cực quang ở Hồ Băng, đom đóm và sương mù ban đêm, hoàng hôn nhuộm cam, NPC đi dạo ở sảnh, vật quý (rương báu, đá quý, tinh thể) phát sáng. Suối Thác Rừng có một lối mòn bí mật dẫn tới miếu cổ. Trên máy tính, bản đồ mở rộng ngang và đi bằng WASD hoặc phím mũi tên, bấm E/Enter để tương tác.
+- **Cách câu:** giữ màn hình để lấy đà (thước lực lên xuống), thả tay để quăng. Quăng càng xa càng dễ gặp cá quý. Phao chìm và hiện dấu **!** thì chạm thật nhanh. Sau đó giữ để nâng thanh xanh, thả để nó rơi, giữ con cá nằm trong thanh cho tới khi đầy thước bên trái.
+- **6 chỗ câu:** Ao Làng (miễn phí), Sông Quê (400 xu), Suối Thác Rừng (900), Biển Đảo (1.800), Hồ Băng Cực Quang (3.500), Hang Dung Nham (7.000). Mỗi chỗ có cảnh riêng: lũy tre, thuyền chài, thác nước, đá vôi, núi tuyết có cực quang ban đêm, hang nham thạch có tàn lửa bay.
+- **48 loài cá** chia 4 độ hiếm, cộng 4 món rác vui (dép tổ ong, lon nước, ủng, chai thư bí ẩn có kèm xu). Một số loài chỉ cắn câu ban ngày hoặc ban đêm theo giờ Việt Nam thật; trời đổi theo giờ thật và thỉnh thoảng mưa.
+- **Thủy quái:** câu đủ 15 con ở một chỗ thì thủy quái của chỗ đó cắn câu (6 con, mỗi chỗ một con). Trận kéo khó hơn hẳn, màn hình rung, cá quẫy mạnh. Thua thì phải câu thêm 5 con để gọi lại.
+- **Cửa hàng:** 5 cần câu; 4 loại mồi (giun miễn phí, tôm, thính, mồi vàng) đổi tỉ lệ cá; nâng cấp Máy Câu, Dây Câu, Phao Nhạy mỗi thứ 5 cấp; trang trí cầu ván và nhân vật: 6 mũ, 5 áo, 3 thú cưng (mèo, chó, vịt bơi), 2 loại đèn, chậu hoa, ô dù, radio.
+- **Nhiệm vụ hằng ngày:** 3 nhiệm vụ mỗi ngày, mỗi người một bộ, xong thì nhận xu.
+- **Sự kiện:** Giờ Vàng 12h-13h và 20h-21h điểm x2; Cá của ngày điểm x3 (cả team cùng một con); cuối tuần cá Quý, Huyền thoại dễ gặp hơn.
+- **Sổ Cá:** loài đã câu hiện hình, chưa câu chỉ hiện bóng đen kèm gợi ý.
+- **Thi Đấu Tuần:** điểm tuần là tổng điểm cá câu được (tính lúc câu, chưa cần bán), tính lại từ 0h thứ Hai giờ Việt Nam. Bảng hiện Vua câu tuần trước và con cá giá trị nhất tuần. Ai câu được cá Quý, Huyền thoại hoặc hạ thủy quái thì cả team nhận thông báo.
+
+Máy chủ quyết định cá nào cắn câu và cân nặng (`pixelfish/logic.js`), điện thoại chỉ lo phần quăng và kéo, nên khó gian lận điểm. Mọi số liệu (cá, cần, mồi, nâng cấp, trang trí, nhiệm vụ, sự kiện) nằm trong `pixelfish/data.js`. Người chơi lưu trong bảng `pixelfish_players` của cùng database `DATABASE_URL` (bảng tự tạo khi server chạy).
+
+**Cài lên iPhone như app:** mở link game trong Safari, bấm nút **Chia sẻ** rồi **Thêm vào MH chính**. Game có icon riêng, mở toàn màn hình, không thanh địa chỉ.
+
+### Đưa lên TestFlight (app iOS thật cho cả team)
+
+Vỏ app iOS nằm ở `apps/caucapixel-ios/` (Capacitor 8, mã app `com.fungame.caucapixel`). App chứa sẵn file game trong máy, còn dữ liệu người chơi vẫn lưu ở máy chủ Render (`fungame-xait.onrender.com`), nên người chơi trên app và trên web dùng chung tài khoản và bảng thi tuần. Không cần máy Mac: GitHub Actions có máy macOS build, ký và tải lên TestFlight (`.github/workflows/caucapixel-testflight.yml`).
+
+Các bước chỉ chủ tài khoản Apple làm được (làm một lần):
+
+1. Đăng ký **Apple Developer Program** (99 USD/năm) tại <https://developer.apple.com/programs/enroll/> bằng Apple ID đã bật xác thực 2 lớp. Apple duyệt thường trong 1-2 ngày.
+2. Vào <https://developer.apple.com/account/resources/identifiers/list>, bấm **+** → App IDs → App, nhập Bundle ID `com.fungame.caucapixel` (nếu đã có người dùng thì đổi mã khác, rồi sửa `appId` trong `apps/caucapixel-ios/capacitor.config.json` và `PRODUCT_BUNDLE_IDENTIFIER` trong `ios/App/App.xcodeproj/project.pbxproj`).
+3. Vào <https://appstoreconnect.apple.com> → Ứng dụng → **+** → Ứng dụng mới: nền tảng iOS, tên `Câu Cá Pixel` (tên phải chưa ai dùng trên App Store; trùng thì thêm chữ, ví dụ `Câu Cá Pixel Team`), ngôn ngữ Tiếng Việt, chọn Bundle ID ở bước 2, SKU `caucapixel`.
+4. App Store Connect → Người dùng và quyền truy cập → **Tích hợp** → App Store Connect API → Khóa nhóm → tạo khóa quyền **Admin**. Tải file `AuthKey_XXXX.p8` (chỉ tải được một lần), ghi lại **Key ID** và **Issuer ID**.
+5. Lấy **Team ID** (10 ký tự) ở <https://developer.apple.com/account> → Membership details.
+6. Trên GitHub: repo → Settings → Secrets and variables → Actions → New repository secret, thêm 4 secret: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (dán toàn bộ nội dung file .p8, kể cả dòng BEGIN/END).
+
+Mỗi lần muốn ra bản mới:
+
+7. Vào tab **Actions** của repo → **Câu Cá Pixel → TestFlight** → **Run workflow** (nhánh `main`). Mất khoảng 10-20 phút. Số build tự tăng theo lần chạy.
+8. Chờ Apple xử lý bản build 5-30 phút, rồi vào App Store Connect → app → **TestFlight**. Câu hỏi mã hóa đã trả lời sẵn trong app (không dùng mã hóa riêng).
+9. Mời người chơi:
+   - **Thử nội bộ** (tối đa 100 người, không cần Apple duyệt): thêm họ làm người dùng App Store Connect (vai trò bất kỳ), rồi thêm vào nhóm thử nội bộ.
+   - **Thử bên ngoài** (tối đa 10.000 người, chỉ cần email hoặc link công khai): tạo nhóm bên ngoài, thêm bản build. Bản đầu tiên phải qua Apple duyệt beta (thường dưới 1 ngày).
+10. Mỗi người cài app **TestFlight** từ App Store, mở thư mời hoặc link, bấm Cài đặt. Bản TestFlight dùng được 90 ngày, sau đó chạy lại bước 7.
+
+Lưu ý: sửa game ở `public/caucapixel/` thì web đổi ngay, còn app cần chạy lại bước 7. Máy chủ Render gói miễn phí ngủ khi không ai chơi, nên lần mở đầu có thể chờ 30-60 giây. Build thử trên máy Mac: `cd apps/caucapixel-ios && npm ci && npm run sync && npx cap open ios`.
+
+Tạo lại icon app sau khi đổi hình cá: chạy server rồi `node tools/caucapixel/make-icons.js http://localhost:3000`.
+
 ## Câu Cá 3D
 
 Game câu cá 3D chạy ngay trên trình duyệt, mở ở `/fish.html` (trang chủ có nút **🎣 Câu Cá 3D**). Đăng ký bằng tên và mật khẩu, tiến trình lưu lâu dài trên server.
@@ -236,6 +285,8 @@ Gói miễn phí sẽ "ngủ" khi không có ai vào, lần đầu mở có th�
 | `fish/logic.js` | Luật Câu cá 3D: hồ, loài cá, giờ trong ngày, cần, mồi, thùng đá |
 | `fish/api.js` | API `/api/fish/`: đăng ký, quăng câu, kéo cá, bán, mua, bạn bè cùng hồ, xếp hạng |
 | `public/fish.html`, `public/fish/` | Giao diện Câu cá 3D: cảnh hồ (`world.js`), cá, người, cần, dây (`models.js`), hiệu ứng, âm thanh, vòng chơi (`main.js`) |
+| `pixelfish/` | Câu Cá Pixel: số liệu (`data.js`), luật (`logic.js`), API `/api/caucapixel/` (`api.js`) |
+| `public/caucapixel/` | Giao diện Câu Cá Pixel: cảnh pixel (`scene.js`), hình cá (`sprites.js`), vòng chơi (`game.js`) |
 | `public/` | Giao diện (HTML, CSS, JS), Câu Cá 3D ở `fish.html` (Three.js tải từ CDN) |
 | `trungsinh/`, `public/trungsinh.html`, `public/trungsinh/` | Trùng Sinh: 30 Giây: mô phỏng (`sim.js`), thông số (`config.js`), mạng (`server.js`), hình ảnh 3D (`game.js`) |
 | `test.js`, `fish/test.js` | Kiểm thử: `npm test` mô phỏng 2000 ván Poker, 2000 ván Xì dách và luật Câu cá 3D |
