@@ -1,0 +1,109 @@
+# Build app iOS "Câu Cá Pixel" trên máy macOS của GitHub và đẩy lên TestFlight.
+# Chạy tay: tab Actions → "Câu Cá Pixel → TestFlight" → Run workflow.
+# Cần các secret (Settings → Secrets and variables → Actions):
+#   APPLE_TEAM_ID   mã Team 10 ký tự (developer.apple.com → Membership)
+#   ASC_KEY_ID      Key ID của khóa App Store Connect API (quyền Admin)
+#   ASC_ISSUER_ID   Issuer ID hiển thị trên trang Keys
+#   ASC_KEY_P8      toàn bộ nội dung file AuthKey_XXXX.p8
+name: Câu Cá Pixel → TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Số phiên bản hiển thị (ví dụ 1.0)'
+        required: true
+        default: '1.0'
+
+jobs:
+  testflight:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/caucapixel-ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kiểm tra secret
+        env:
+          A: ${{ secrets.APPLE_TEAM_ID }}
+          B: ${{ secrets.ASC_KEY_ID }}
+          C: ${{ secrets.ASC_ISSUER_ID }}
+          D: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          for n in A B C D; do
+            if [ -z "${!n}" ]; then echo "::error::Thiếu secret (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8). Xem README phần TestFlight."; exit 1; fi
+          done
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Cài Capacitor và chép game vào app
+        run: |
+          npm ci
+          node copy-web.js
+          npx cap sync ios
+
+      - name: Ghi khóa API
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+
+      - name: Build (archive) và ký tự động
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            archive
+
+      - name: Xuất và tải lên TestFlight
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "Đã tải bản build ${{ github.run_number }} lên App Store Connect. Chờ Apple xử lý 5-30 phút rồi vào TestFlight."
+
+      - name: Xóa khóa API
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

@@ -1,0 +1,17 @@
+{
+  "name": "caucapixel-ios",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Vỏ app iOS (Capacitor) cho game Câu Cá Pixel, để đưa lên TestFlight",
+  "scripts": {
+    "web": "node copy-web.js",
+    "sync": "node copy-web.js && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}

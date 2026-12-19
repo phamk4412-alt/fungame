@@ -3,7 +3,9 @@ import { fishCanvas, drawFisher, drawDecor, FISHER_HAND } from './sprites.js';
 import { drawScene, ripple, darkness } from './scene.js';
 import { getMap, blocked, spotNear, drawAnimated, drawLighting, drawVehicleSprite, drawWaterFx, drawLeaves, drawAmbient, drawNPCs, T as TILE } from './world.js';
 
-const API = '/api/caucapixel/';
+// Trên web gọi cùng máy chủ; trong app iOS (Capacitor, địa chỉ capacitor://) gọi máy chủ Render.
+const SERVER = 'https://fungame-xait.onrender.com';
+const API = (location.protocol === 'http:' || location.protocol === 'https:' ? '' : SERVER) + '/api/caucapixel/';
 const $ = (id) => document.getElementById(id);
 const cv = $('stage');
 const ctx = cv.getContext('2d');

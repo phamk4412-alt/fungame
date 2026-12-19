@@ -231,10 +231,17 @@ const PUBLIC = /^(POST join|GET catalog)$/;
 function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   if (!url.pathname.startsWith(PREFIX)) return false;
+  // App iOS (Capacitor) chạy ở capacitor://localhost nên cần CORS; đăng nhập dùng token Bearer, không dùng cookie.
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '86400' };
   const reply = (status, obj) => {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors });
     res.end(JSON.stringify(obj));
   };
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, cors);
+    res.end();
+    return true;
+  }
   const key = `${req.method} ${url.pathname.slice(PREFIX.length)}`;
   const route = routes[key];
   if (!route) {

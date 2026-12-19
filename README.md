@@ -165,7 +165,29 @@ Máy chủ quyết định cá nào cắn câu và cân nặng (`pixelfish/logic
 
 **Cài lên iPhone như app:** mở link game trong Safari, bấm nút **Chia sẻ** rồi **Thêm vào MH chính**. Game có icon riêng, mở toàn màn hình, không thanh địa chỉ.
 
-**Đưa lên TestFlight / App Store sau này:** bọc thư mục `public/caucapixel/` bằng [Capacitor](https://capacitorjs.com/) thành app iOS (trỏ API về địa chỉ Render), build bằng Xcode trên máy Mac và tải lên App Store Connect. Cần tài khoản Apple Developer (99 USD/năm). TestFlight cho mời tối đa 10.000 người thử mà không cần lên Store công khai.
+### Đưa lên TestFlight (app iOS thật cho cả team)
+
+Vỏ app iOS nằm ở `apps/caucapixel-ios/` (Capacitor 8, mã app `com.fungame.caucapixel`). App chứa sẵn file game trong máy, còn dữ liệu người chơi vẫn lưu ở máy chủ Render (`fungame-xait.onrender.com`), nên người chơi trên app và trên web dùng chung tài khoản và bảng thi tuần. Không cần máy Mac: GitHub Actions có máy macOS build, ký và tải lên TestFlight (`.github/workflows/caucapixel-testflight.yml`).
+
+Các bước chỉ chủ tài khoản Apple làm được (làm một lần):
+
+1. Đăng ký **Apple Developer Program** (99 USD/năm) tại <https://developer.apple.com/programs/enroll/> bằng Apple ID đã bật xác thực 2 lớp. Apple duyệt thường trong 1-2 ngày.
+2. Vào <https://developer.apple.com/account/resources/identifiers/list>, bấm **+** → App IDs → App, nhập Bundle ID `com.fungame.caucapixel` (nếu đã có người dùng thì đổi mã khác, rồi sửa `appId` trong `apps/caucapixel-ios/capacitor.config.json` và `PRODUCT_BUNDLE_IDENTIFIER` trong `ios/App/App.xcodeproj/project.pbxproj`).
+3. Vào <https://appstoreconnect.apple.com> → Ứng dụng → **+** → Ứng dụng mới: nền tảng iOS, tên `Câu Cá Pixel` (tên phải chưa ai dùng trên App Store; trùng thì thêm chữ, ví dụ `Câu Cá Pixel Team`), ngôn ngữ Tiếng Việt, chọn Bundle ID ở bước 2, SKU `caucapixel`.
+4. App Store Connect → Người dùng và quyền truy cập → **Tích hợp** → App Store Connect API → Khóa nhóm → tạo khóa quyền **Admin**. Tải file `AuthKey_XXXX.p8` (chỉ tải được một lần), ghi lại **Key ID** và **Issuer ID**.
+5. Lấy **Team ID** (10 ký tự) ở <https://developer.apple.com/account> → Membership details.
+6. Trên GitHub: repo → Settings → Secrets and variables → Actions → New repository secret, thêm 4 secret: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (dán toàn bộ nội dung file .p8, kể cả dòng BEGIN/END).
+
+Mỗi lần muốn ra bản mới:
+
+7. Vào tab **Actions** của repo → **Câu Cá Pixel → TestFlight** → **Run workflow** (nhánh `main`). Mất khoảng 10-20 phút. Số build tự tăng theo lần chạy.
+8. Chờ Apple xử lý bản build 5-30 phút, rồi vào App Store Connect → app → **TestFlight**. Câu hỏi mã hóa đã trả lời sẵn trong app (không dùng mã hóa riêng).
+9. Mời người chơi:
+   - **Thử nội bộ** (tối đa 100 người, không cần Apple duyệt): thêm họ làm người dùng App Store Connect (vai trò bất kỳ), rồi thêm vào nhóm thử nội bộ.
+   - **Thử bên ngoài** (tối đa 10.000 người, chỉ cần email hoặc link công khai): tạo nhóm bên ngoài, thêm bản build. Bản đầu tiên phải qua Apple duyệt beta (thường dưới 1 ngày).
+10. Mỗi người cài app **TestFlight** từ App Store, mở thư mời hoặc link, bấm Cài đặt. Bản TestFlight dùng được 90 ngày, sau đó chạy lại bước 7.
+
+Lưu ý: sửa game ở `public/caucapixel/` thì web đổi ngay, còn app cần chạy lại bước 7. Máy chủ Render gói miễn phí ngủ khi không ai chơi, nên lần mở đầu có thể chờ 30-60 giây. Build thử trên máy Mac: `cd apps/caucapixel-ios && npm ci && npm run sync && npx cap open ios`.
 
 Tạo lại icon app sau khi đổi hình cá: chạy server rồi `node tools/caucapixel/make-icons.js http://localhost:3000`.
 
