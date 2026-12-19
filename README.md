@@ -146,7 +146,10 @@ Phím MC: Space tiếp tục, P tạm dừng, F toàn màn hình, M âm thanh, H
 
 Game câu cá pixel dọc màn hình cho điện thoại, mở ở `/caucapixel/` (trang chủ có nút **🐟 Câu Cá Pixel**). Vào game bằng tên và mã PIN 4 đến 8 số: tên mới tự tạo tài khoản, lần sau vào lại bằng đúng tên và mã đó.
 
-- **Cách chơi:** giữ màn hình để lấy đà (thước lực lên xuống), thả tay để quăng. Quăng càng xa càng dễ gặp cá quý. Phao chìm và hiện dấu **!** thì chạm thật nhanh. Sau đó giữ để nâng thanh xanh, thả để nó rơi, giữ con cá nằm trong thanh cho tới khi đầy thước bên trái.
+- **Sảnh Chính (nhìn từ trên xuống):** kéo cần điều khiển ở bất kỳ đâu trên màn hình để đi lại. Sảnh có **Chợ Cá** (bán cá trong giỏ lấy xu), **Tiệm Xe** (mua xe), **Tiệm Đồ Câu** (cần, mồi, nâng cấp, trang trí) và **Bảng Tin & Lão Ngư** (bảng thi tuần). Bốn góc và hai đầu đường có 6 cổng dẫn ra 6 bản đồ câu cá.
+- **Bản đồ câu cá:** mỗi bản đồ cỡ vừa, có đường vòng và 3 vũng nước. Mỗi vũng có bộ cá riêng (ví dụ Ao Sen, Mương Ruộng, Hồ Đình Làng ở Ao Làng). Chạy tới mép nước có cột mốc rồi bấm nút **🎣 Câu ở ...**. Vũng thứ 3 của mỗi bản đồ là nơi thủy quái ở. Bấm **🚗 Rời chỗ câu** để lái tiếp.
+- **Giỏ cá và xe:** cá câu được bỏ vào giỏ, không ra xu ngay. Giỏ đầy thì phải về Chợ Cá bán. Có 6 kiểu đi lại: Đi Bộ (giỏ 10), Xe Đạp Cào Cào, Xe Cub 50, Xe Ba Gác (giỏ 50), Xe Jeep Địa Hình, Xe Bán Tải. Xe nhanh hơn thì đi lẹ, xe to thì chở được nhiều cá. Ban đêm xe bật đèn pha.
+- **Cách câu:** giữ màn hình để lấy đà (thước lực lên xuống), thả tay để quăng. Quăng càng xa càng dễ gặp cá quý. Phao chìm và hiện dấu **!** thì chạm thật nhanh. Sau đó giữ để nâng thanh xanh, thả để nó rơi, giữ con cá nằm trong thanh cho tới khi đầy thước bên trái.
 - **6 chỗ câu:** Ao Làng (miễn phí), Sông Quê (400 xu), Suối Thác Rừng (900), Biển Đảo (1.800), Hồ Băng Cực Quang (3.500), Hang Dung Nham (7.000). Mỗi chỗ có cảnh riêng: lũy tre, thuyền chài, thác nước, đá vôi, núi tuyết có cực quang ban đêm, hang nham thạch có tàn lửa bay.
 - **48 loài cá** chia 4 độ hiếm, cộng 4 món rác vui (dép tổ ong, lon nước, ủng, chai thư bí ẩn có kèm xu). Một số loài chỉ cắn câu ban ngày hoặc ban đêm theo giờ Việt Nam thật; trời đổi theo giờ thật và thỉnh thoảng mưa.
 - **Thủy quái:** câu đủ 15 con ở một chỗ thì thủy quái của chỗ đó cắn câu (6 con, mỗi chỗ một con). Trận kéo khó hơn hẳn, màn hình rung, cá quẫy mạnh. Thua thì phải câu thêm 5 con để gọi lại.
@@ -154,7 +157,7 @@ Game câu cá pixel dọc màn hình cho điện thoại, mở ở `/caucapixel/
 - **Nhiệm vụ hằng ngày:** 3 nhiệm vụ mỗi ngày, mỗi người một bộ, xong thì nhận xu.
 - **Sự kiện:** Giờ Vàng 12h-13h và 20h-21h điểm x2; Cá của ngày điểm x3 (cả team cùng một con); cuối tuần cá Quý, Huyền thoại dễ gặp hơn.
 - **Sổ Cá:** loài đã câu hiện hình, chưa câu chỉ hiện bóng đen kèm gợi ý.
-- **Thi Đấu Tuần:** điểm tuần là tổng xu từ cá câu được, tính lại từ 0h thứ Hai giờ Việt Nam. Bảng hiện Vua câu tuần trước và con cá giá trị nhất tuần. Ai câu được cá Quý, Huyền thoại hoặc hạ thủy quái thì cả team nhận thông báo.
+- **Thi Đấu Tuần:** điểm tuần là tổng điểm cá câu được (tính lúc câu, chưa cần bán), tính lại từ 0h thứ Hai giờ Việt Nam. Bảng hiện Vua câu tuần trước và con cá giá trị nhất tuần. Ai câu được cá Quý, Huyền thoại hoặc hạ thủy quái thì cả team nhận thông báo.
 
 Máy chủ quyết định cá nào cắn câu và cân nặng (`pixelfish/logic.js`), điện thoại chỉ lo phần quăng và kéo, nên khó gian lận điểm. Mọi số liệu (cá, cần, mồi, nâng cấp, trang trí, nhiệm vụ, sự kiện) nằm trong `pixelfish/data.js`. Người chơi lưu trong bảng `pixelfish_players` của cùng database `DATABASE_URL` (bảng tự tạo khi server chạy).
 

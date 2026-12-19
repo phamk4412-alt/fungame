@@ -36,14 +36,14 @@ html, body {
 @keyframes slide { from { transform: translateY(-14px); opacity: 0; } }
 
 #nav {
-  position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
+  position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
   padding: 0 6px calc(env(safe-area-inset-bottom) + 8px);
 }
 #nav button, .big, .row button {
   font: inherit; color: #f4f1e6; background: #3a2a5a; border: 2px solid #f4f1e6; border-radius: 4px;
   box-shadow: 0 4px 0 #120c22; font-weight: 800; touch-action: manipulation;
 }
-#nav button { position: relative; padding: 6px 1px 5px; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 1px; background: rgba(42, 30, 70, 0.88); }
+#nav button { position: relative; padding: 5px 1px 4px; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 1px; background: rgba(42, 30, 70, 0.88); }
 #nav button span { font-size: 20px; }
 #nav button:active, .big:active, .row button:active { transform: translateY(3px); box-shadow: 0 1px 0 #120c22; }
 
@@ -116,7 +116,7 @@ html, body {
 
 #nav button.dot::after { content: ''; position: absolute; top: -5px; right: -3px; width: 12px; height: 12px; background: #ff4a3a; border: 2px solid #fff; border-radius: 50%; }
 #hud-sub { position: absolute; left: 10px; right: 52px; top: calc(env(safe-area-inset-top) + 46px); pointer-events: none; display: flex; flex-direction: column; gap: 4px; }
-#hud-boss { position: relative; height: 18px; width: 150px; background: rgba(10, 12, 28, 0.72); border: 2px solid #f4f1e6; border-radius: 3px; overflow: hidden; }
+#hud-boss { position: relative; height: 18px; width: max-content; min-width: 120px; background: rgba(10, 12, 28, 0.72); border: 2px solid #f4f1e6; border-radius: 3px; overflow: hidden; }
 #hud-boss i { position: absolute; left: 0; top: 0; bottom: 0; background: #a8281e; }
 #hud-boss span { position: relative; display: block; font-size: 11px; font-weight: 800; padding: 0 5px; line-height: 14px; white-space: nowrap; }
 #hud-boss.full { border-color: #ff5a4a; animation: blink 0.8s steps(2) infinite; }
@@ -135,3 +135,19 @@ h3.slot { margin: 14px 0 6px; font-size: 15px; color: #ffd23a; }
 .bar i { display: block; height: 100%; background: #5ad06a; }
 .cell.boss { background: #3a1418; }
 .cell.feat { box-shadow: 0 0 0 2px #ffd23a inset; }
+
+#hud { gap: 4px; padding-left: 6px; padding-right: 6px; }
+.pill { padding: 5px 6px; font-size: 13px; }
+#hud-bag.full { border-color: #ff5a4a; color: #ffb0a0; animation: blink 0.8s steps(2) infinite; }
+#act {
+  position: absolute; right: 10px; left: 10px; bottom: calc(env(safe-area-inset-bottom) + 70px); font: inherit; font-size: 17px; font-weight: 900;
+  color: #fff; background: #c2452a; border: 3px solid #f4f1e6; border-radius: 6px; padding: 12px; box-shadow: 0 5px 0 #4a1a0e;
+  animation: pop2 0.2s steps(3); touch-action: manipulation;
+}
+#act:active { transform: translateY(3px); box-shadow: 0 2px 0 #4a1a0e; }
+#leave {
+  position: absolute; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 68px); font: inherit; font-size: 12px; font-weight: 800; color: #fff;
+  background: rgba(42, 30, 70, 0.88); border: 2px solid #f4f1e6; border-radius: 4px; padding: 4px 8px; box-shadow: 0 3px 0 #120c22;
+}
+.row .thumb { width: 68px; image-rendering: pixelated; flex: none; }
+.big + .row { margin-top: 10px; }

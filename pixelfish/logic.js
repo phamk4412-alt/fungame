@@ -92,6 +92,9 @@ function upgrade(p) {
   if (!p.owned) p.owned = Object.keys(D.COSMETICS).filter((k) => D.COSMETICS[k].price === 0);
   if (!p.look) p.look = { ...D.DEFAULT_LOOK };
   if (!p.daily) p.daily = null;
+  if (!p.vehicle) p.vehicle = 'dibo';
+  if (!p.vehicles) p.vehicles = ['dibo'];
+  if (!p.bag) p.bag = []; // cá câu được chờ mang ra chợ bán: { f, kg, pts }
   return p;
 }
 
@@ -160,7 +163,8 @@ function timeOk(f, now) {
  * Bốc một loài cá cho lần quăng: theo địa điểm, giờ, độ xa của phao, độ may của cần và mồi.
  * rng là hàm trả số ngẫu nhiên [0, 1) để test được.
  */
-function rollFish(place, dist, rodId, now, rng, baitId = 'giun') {
+function rollFish(place, dist, rodId, now, rng, baitId = 'giun', spotId = null) {
+  const spot = spotId && (D.SPOTS[place] || []).find((s) => s.id === spotId);
   const rod = D.RODS[rodId] || D.RODS.tre;
   const bait = D.BAITS[baitId] || D.BAITS.giun;
   const weekend = events(now).weekend;
@@ -168,6 +172,7 @@ function rollFish(place, dist, rodId, now, rng, baitId = 'giun') {
   for (const [id, f] of Object.entries(D.FISH)) {
     if (f.boss) continue;
     if (f.place !== place && f.place !== '*') continue;
+    if (spot && f.place !== '*' && !spot.fish.includes(id)) continue;
     if (!timeOk(f, now)) continue;
     let w;
     if (f.rarity < 0) {
@@ -203,20 +208,39 @@ function pointsFor(f, kg) {
   return Math.max(1, Math.round(f.value * (0.6 + 0.8 * t)));
 }
 
+/** Vũng nước có id cho trước ở một bản đồ, mặc định vũng đầu tiên. */
+function spotOf(place, spotId) {
+  const list = D.SPOTS[place] || [];
+  return list.find((s) => s.id === spotId) || null;
+}
+
+/** Vũng sâu nhất của bản đồ, nơi thủy quái ẩn mình. */
+function bossSpot(place) {
+  const list = D.SPOTS[place] || [];
+  return list.length ? list[list.length - 1].id : null;
+}
+
+/** Sức chứa giỏ cá theo xe đang đi. */
+function bagSize(p) {
+  return (D.VEHICLES[p.vehicle] || D.VEHICLES.dibo).bag;
+}
+
 /** Thủy quái của một chỗ câu. */
 function bossOf(place) {
   return Object.keys(D.FISH).find((id) => D.FISH[id].boss && D.FISH[id].place === place);
 }
 
 /** Quăng cần: máy chủ chọn sẵn cá và thời gian cá cắn, trả về cho điện thoại độ khó để chơi phần kéo. */
-function startCast(p, place, dist, now, rng) {
+function startCast(p, place, dist, now, rng, spotId) {
   upgrade(p);
   if (!D.PLACES[place]) return { error: 'Không có địa điểm này.' };
   if (!p.places.includes(place)) return { error: 'Bạn chưa mở khóa địa điểm này.' };
+  const spot = spotOf(place, spotId) || D.SPOTS[place][0];
+  if (p.bag.length >= bagSize(p)) return { error: 'Giỏ cá đầy rồi! Về Chợ Cá ở sảnh chính bán bớt đã.' };
   const d = Math.max(0, Math.min(1, Number(dist) || 0));
   let bait = D.BAITS[p.bait] && (p.bait === 'giun' || p.baits[p.bait] > 0) ? p.bait : 'giun';
-  const boss = (p.boss[place] || 0) >= D.BOSS_CHARGE ? bossOf(place) : null;
-  const fid = boss || rollFish(place, d, p.rod, now, rng, bait);
+  const boss = (p.boss[place] || 0) >= D.BOSS_CHARGE && spot.id === bossSpot(place) ? bossOf(place) : null;
+  const fid = boss || rollFish(place, d, p.rod, now, rng, bait, spot.id);
   if (bait !== 'giun' && !boss) {
     p.baits[bait] -= 1;
     if (p.baits[bait] <= 0) p.bait = 'giun';
@@ -226,6 +250,7 @@ function startCast(p, place, dist, now, rng) {
   const wait = Math.round((D.BITE_MIN_MS + (D.BITE_MAX_MS - D.BITE_MIN_MS) * rng()) * speed);
   const id = Math.floor(rng() * 1e9).toString(36) + now.toString(36);
   p.place = place;
+  p.spot = spot.id;
   p.cast = { id, f: fid, kg: rollWeight(f, rng), at: now, wait };
   return { cast: { id, wait, diff: f.diff, rarity: f.rarity, boss: !!boss, bossName: boss ? f.name : undefined } };
 }
@@ -254,7 +279,7 @@ function land(p, castId, ok, now) {
   const record = !!prev && c.kg > prev.best;
   p.dex[c.f] = { n: (prev ? prev.n : 0) + 1, best: Math.max(prev ? prev.best : 0, c.kg) };
   p.caught += 1;
-  p.coins += pts;
+  p.bag.push({ f: c.f, kg: c.kg, pts });
   p.week.score += pts;
   p.week.n += 1;
   if (f.rarity >= 0 && (!p.week.big || pts > p.week.big.pts)) p.week.big = { f: c.f, kg: c.kg, pts };
@@ -266,6 +291,39 @@ function land(p, castId, ok, now) {
   }
   questProgress(p, c.f, c.kg, isNew, now);
   return { fish: { id: c.f, kg: c.kg, pts, isNew, record, mult } };
+}
+
+/** Bán cá ở chợ: index là vị trí trong giỏ, hoặc 'all' để bán hết. Trả về { coins } hoặc { error }. */
+function sell(p, index) {
+  upgrade(p);
+  if (!p.bag.length) return { error: 'Giỏ cá đang trống.' };
+  let sold;
+  if (index === 'all') {
+    sold = p.bag;
+    p.bag = [];
+  } else {
+    const i = Number(index);
+    if (!Number.isInteger(i) || !p.bag[i]) return { error: 'Không có con cá này trong giỏ.' };
+    sold = p.bag.splice(i, 1);
+  }
+  const coins = sold.reduce((s, x) => s + x.pts, 0);
+  p.coins += coins;
+  return { coins, n: sold.length };
+}
+
+/** Mua xe mới hoặc đổi sang xe đã có. Đổi sang xe giỏ nhỏ hơn số cá đang chở thì không được. */
+function vehicle(p, id) {
+  upgrade(p);
+  const v = D.VEHICLES[id];
+  if (!v) return 'Không có xe này.';
+  if (p.bag.length > v.bag) return 'Giỏ của xe này không chở hết số cá bạn đang có.';
+  if (!p.vehicles.includes(id)) {
+    if (p.coins < v.price) return 'Bạn chưa đủ xu.';
+    p.coins -= v.price;
+    p.vehicles.push(id);
+  }
+  p.vehicle = id;
+  return null;
 }
 
 /** Mua cần mới, hoặc đổi sang cần đã có. Trả về chuỗi lỗi hoặc null. */
@@ -372,5 +430,5 @@ function board(players, meId, now) {
 
 module.exports = {
   vnHour, vnDay, isNight, weekKey, weekEnd, events, newPlayer, upgrade, rollWeek, rollDaily, claimQuest,
-  rollFish, rollWeight, pointsFor, bossOf, startCast, land, buyRod, bait, buyUpgrade, cosmetic, unlockPlace, board,
+  rollFish, rollWeight, pointsFor, bossOf, bossSpot, bagSize, sell, vehicle, startCast, land, buyRod, bait, buyUpgrade, cosmetic, unlockPlace, board,
 };

@@ -1,6 +1,7 @@
 // Câu Cá Pixel: vòng chơi trên điện thoại (quăng, chờ, giật, kéo), giao diện và nói chuyện với máy chủ.
 import { fishCanvas, drawFisher, drawDecor, FISHER_HAND } from './sprites.js';
 import { drawScene, ripple, darkness } from './scene.js';
+import { getMap, blocked, spotNear, drawAnimated, drawLighting, drawVehicleSprite, T as TILE } from './world.js';
 
 const API = '/api/caucapixel/';
 const $ = (id) => document.getElementById(id);
@@ -141,8 +142,8 @@ function layout() {
   const app = $('app');
   const aw = Math.min(window.innerWidth, Math.round(window.innerHeight * 0.62));
   app.style.width = aw + 'px';
-  W = 160;
-  H = Math.max(270, Math.min(410, Math.round((160 * window.innerHeight) / aw)));
+  W = G.mode === 'world' ? 240 : 160;
+  H = Math.max(270, Math.min(520, Math.round((W * window.innerHeight) / aw)));
   cv.width = W;
   cv.height = H;
 }
@@ -188,13 +189,19 @@ function toast(text, ms = 4200) {
 function renderHud() {
   if (!G.me || !G.cat) return;
   $('hud-coins').textContent = '🪙 ' + G.me.coins.toLocaleString('vi-VN');
-  const pl = G.cat.places.find((p) => p.id === G.me.place);
+  const mapId = G.mode === 'world' ? G.wd.map : G.me.place;
+  const pl = G.cat.places.find((p) => p.id === mapId);
   const h = vnHour();
-  $('hud-place').textContent = `${G.me.place === 'hang' ? '🌋' : h >= 18 || h < 6 ? '🌙' : '☀️'} ${pl ? pl.name : ''}`;
+  const spot = G.mode === 'fish' && G.spotName ? ' · ' + G.spotName : '';
+  $('hud-place').textContent = `${mapId === 'hang' ? '🌋' : h >= 18 || h < 6 ? '🌙' : '☀️'} ${mapId === 'hub' ? 'Sảnh Chính' : pl ? pl.name : ''}${spot}`;
+  $('hud-bag').textContent = `🧺 ${G.me.bag.length}/${G.me.bagSize}`;
+  $('hud-bag').classList.toggle('full', G.me.bag.length >= G.me.bagSize);
   $('hud-week').textContent = '🏆 ' + (G.me.week ? G.me.week.score : 0).toLocaleString('vi-VN');
-  const charge = (G.me.boss || {})[G.me.place] || 0;
+  const charge = (G.me.boss || {})[mapId] || 0;
   const full = charge >= G.cat.bossCharge;
-  $('hud-boss').innerHTML = `<i style="width:${Math.round((charge / G.cat.bossCharge) * 100)}%"></i><span>${full ? '🐉 Thủy quái đang chờ!' : `🐉 ${charge}/${G.cat.bossCharge}`}</span>`;
+  $('hud-boss').classList.toggle('hidden', mapId === 'hub');
+  const bossAt = G.cat.spots[mapId] ? G.cat.spots[mapId][2].name : '';
+  $('hud-boss').innerHTML = `<i style="width:${Math.round((charge / G.cat.bossCharge) * 100)}%"></i><span>${full ? '🐉 Thủy quái chờ ở ' + bossAt + '!' : `🐉 ${charge}/${G.cat.bossCharge}`}</span>`;
   $('hud-boss').classList.toggle('full', full);
   const ev = G.me.events || {};
   const bits = [];
@@ -208,7 +215,10 @@ function renderHud() {
   document.querySelector('#nav [data-panel="quest"]').classList.toggle('dot', qdone > 0);
 }
 function setPlaying(on) {
-  for (const id of ['hud', 'nav', 'mute', 'bait-chip', 'hud-sub']) $(id).classList.toggle('hidden', !on);
+  for (const id of ['hud', 'nav', 'mute', 'hud-sub']) $(id).classList.toggle('hidden', !on);
+  $('bait-chip').classList.toggle('hidden', !on || G.mode === 'world');
+  $('leave').classList.toggle('hidden', !on || G.mode === 'world');
+  if (!on) $('act').classList.add('hidden');
 }
 
 // ---------- vòng chơi ----------
@@ -218,6 +228,7 @@ function toIdle(msg) {
   G.reel = null;
   $('nav').classList.remove('hidden');
   $('bait-chip').classList.remove('hidden');
+  $('leave').classList.remove('hidden');
   hint(msg || 'Giữ màn hình để lấy đà', false, msg ? 2200 : 0);
   if (msg) setTimeout(() => G.state === 'idle' && hint('Giữ màn hình để lấy đà'), 2300);
 }
@@ -230,6 +241,7 @@ function press() {
     G.power = 0;
     $('nav').classList.add('hidden');
     $('bait-chip').classList.add('hidden');
+    $('leave').classList.add('hidden');
     hint('Thả tay để quăng!');
   } else if (G.state === 'wait') {
     // giật sớm: cá chưa cắn
@@ -252,7 +264,7 @@ function doCast() {
   hint('');
   SFX.cast();
   const c = G.cast;
-  api('cast', { place: G.me.place, dist })
+  api('cast', { place: G.me.place, dist, spot: G.spotId })
     .then((r) => {
       if (c.cancelled) {
         api('land', { castId: r.cast.id, ok: false }).catch(() => {});
@@ -561,8 +573,13 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   G.t += dt;
-  update(dt, now);
-  render();
+  if (G.mode === 'world' && G.cat && G.me) {
+    updateWorld(dt);
+    renderWorld();
+  } else {
+    update(dt, now);
+    render();
+  }
   requestAnimationFrame(frame);
 }
 
@@ -652,13 +669,33 @@ function render() {
 }
 
 // ---------- chạm ----------
+const toLogical = (e) => {
+  const r = cv.getBoundingClientRect();
+  return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+};
 cv.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  audio();
+  if (G.mode === 'world') {
+    if (G.state !== 'world') return;
+    const p = toLogical(e);
+    G.joy = { id: e.pointerId, ox: p.x, oy: p.y, x: p.x, y: p.y };
+    try { cv.setPointerCapture(e.pointerId); } catch { /* bỏ qua */ }
+    return;
+  }
   G.holding = true;
   press();
 });
+cv.addEventListener('pointermove', (e) => {
+  if (G.joy && e.pointerId === G.joy.id) {
+    const p = toLogical(e);
+    G.joy.x = p.x;
+    G.joy.y = p.y;
+  }
+});
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
-  cv.addEventListener(ev, () => {
+  cv.addEventListener(ev, (e) => {
+    if (G.joy && e.pointerId === G.joy.id) G.joy = null;
     if (!G.holding) return;
     G.holding = false;
     release();
@@ -690,7 +727,7 @@ function showCatch(fish) {
   $('catch-rar').textContent = rar.name;
   $('catch-rar').style.color = rar.color;
   $('catch-kg').textContent = '⚖️ ' + fish.kg.toLocaleString('vi-VN') + ' kg';
-  $('catch-pts').textContent = '+' + fish.pts + ' 🪙';
+  $('catch-pts').textContent = '+' + fish.pts + ' điểm';
   const tags = [];
   if (fish.isNew && f.rarity >= 0) tags.push('LOÀI MỚI');
   if (fish.record) tags.push('KỶ LỤC');
@@ -707,6 +744,7 @@ function showCatch(fish) {
     : f.rarity < 0 ? JUNK_LINES[Math.floor(Math.random() * JUNK_LINES.length)]
       : f.boss ? 'Huyền thoại của ' + G.cat.places.find((p) => p.id === f.place).name + '! Cả team đã được báo.'
         : f.rarity === 3 ? 'Cả team sẽ được báo tin này!' : fish.isNew ? 'Đã thêm vào Sổ Cá.' : '';
+  $('catch-note').textContent += ` Đã cất vào giỏ (${G.me.bag.length}/${G.me.bagSize}), mang về Chợ Cá ở sảnh để bán lấy xu.`;
   $('catch').classList.remove('hidden');
   hint('');
   if (f.rarity >= 3) SFX.legend();
@@ -718,20 +756,26 @@ $('catch-ok').addEventListener('click', () => {
   SFX.ui();
   $('catch').classList.add('hidden');
   toIdle();
+  if (G.me.bag.length >= G.me.bagSize) hint('Giỏ đầy! Bấm 🚗 Rời chỗ câu rồi về Chợ Cá bán', true, 4000);
 });
 
 // ---------- bảng điều khiển ----------
 let dexTab = 'ao';
 const PANELS = {
   dex: { title: '📖 Sổ Cá', render: renderDex },
-  board: { title: '🏆 Thi Đấu Tuần', render: renderBoard },
-  shop: { title: '🎣 Cửa Hàng', render: renderShop },
+  board: { title: '🏆 Bảng Tin: Thi Đấu Tuần', render: renderBoard },
+  shop: { title: '🎣 Tiệm Đồ Câu', render: renderShop },
   quest: { title: '📜 Nhiệm Vụ & Sự Kiện', render: renderQuest },
+  bag: { title: '🧺 Giỏ Cá', render: (b) => renderBag(b, false) },
+  market: { title: '🐟 Chợ Cá', render: (b) => renderBag(b, true) },
+  garage: { title: '🛵 Tiệm Xe', render: renderGarage },
   map: { title: '🗺️ Chọn Chỗ Câu', render: renderMap },
 };
 let openPanel = null;
 function showPanel(id) {
-  if (G.state !== 'idle') return;
+  if (G.state !== 'idle' && G.state !== 'world') return;
+  G.joy = null;
+  $('act').classList.add('hidden');
   SFX.ui();
   openPanel = id;
   $('panel-title').textContent = PANELS[id].title;
@@ -745,7 +789,11 @@ function showPanel(id) {
 function closePanel() {
   openPanel = null;
   $('panel').classList.add('hidden');
-  toIdle();
+  if (G.mode === 'world') {
+    G.state = 'world';
+    $('nav').classList.remove('hidden');
+    showAction();
+  } else toIdle();
 }
 document.querySelectorAll('#nav button').forEach((b) => b.addEventListener('click', () => showPanel(b.dataset.panel)));
 $('panel-close').addEventListener('click', closePanel);
@@ -1022,9 +1070,16 @@ $('in-pin').addEventListener('keydown', (e) => e.key === 'Enter' && join());
 
 function start(state) {
   setMe(state);
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem('ccp.pos') || 'null');
+  } catch {
+    saved = null;
+  }
+  if (saved && (saved.map === 'hub' || G.me.places.includes(saved.map))) enterWorld(saved.map, saved);
+  else enterWorld('hub');
   setPlaying(true);
-  toIdle();
-  if (G.me.caught === 0) setTimeout(() => toast('🎣 Giữ màn hình để lấy đà, thả tay để quăng. Phao chìm thì chạm thật nhanh!', 6500), 400);
+  if (G.me.caught === 0) setTimeout(() => toast('🕹️ Chạm và kéo trên màn hình để đi. Ra cổng để tới chỗ câu, tới sát mép nước rồi bấm 🎣 Câu cá!', 7000), 400);
   pollFeed();
 }
 
@@ -1045,6 +1100,332 @@ async function pollFeed() {
   setTimeout(pollFeed, 15000);
 }
 
+// ---------- thế giới nhìn từ trên xuống ----------
+G.mode = 'fish'; // trước khi đăng nhập thì vẽ cảnh câu làm nền
+G.wd = { map: 'hub', x: 0, y: 0, ang: -Math.PI / 2, vx: 0, vy: 0, walk: 0, trail: [] };
+G.joy = null;
+let zone = null;
+
+/** Vào một bản đồ (sảnh hoặc chỗ câu). pos: vị trí đã lưu, from: bản đồ vừa rời để đặt ở cổng tương ứng. */
+function enterWorld(mapId, pos, from) {
+  G.mode = 'world';
+  G.state = 'world';
+  G.cast = null;
+  G.reel = null;
+  layout();
+  const m = getMap(mapId, G.cat.spots);
+  G.wd.map = mapId;
+  let p = m.spawn;
+  if (pos && typeof pos.x === 'number' && !blocked(m, pos.x, pos.y)) p = pos;
+  else if (from && m.gates[from]) {
+    const g = m.gates[from];
+    const off = { w: [26, 0], e: [-26, 0], n: [0, 26], s: [0, -26] }[g.side];
+    p = { x: g.x + off[0], y: g.y + off[1] };
+  }
+  G.wd.x = p.x;
+  G.wd.y = p.y;
+  G.wd.vx = 0;
+  G.wd.vy = 0;
+  G.wd.trail = [];
+  G.fade = 1;
+  zone = null;
+  showAction();
+  hint('');
+  $('catch').classList.add('hidden');
+  setPlaying(true);
+  $('nav').classList.remove('hidden');
+  saveWorldPos();
+  renderHud();
+}
+
+function saveWorldPos() {
+  localStorage.setItem('ccp.pos', JSON.stringify({ map: G.wd.map, x: Math.round(G.wd.x), y: Math.round(G.wd.y) }));
+}
+
+/** Ngồi xuống câu ở vũng nước thứ i của bản đồ hiện tại. */
+function enterFishing(i) {
+  const sp = G.cat.spots[G.wd.map][i];
+  G.spotId = sp.id;
+  G.spotName = sp.name;
+  G.mode = 'fish';
+  G.joy = null;
+  $('act').classList.add('hidden');
+  layout();
+  if (G.me.place !== G.wd.map) G.me.place = G.wd.map;
+  setPlaying(true);
+  toIdle();
+  renderHud();
+  if (G.me.bag.length >= G.me.bagSize) hint('Giỏ đầy! Về Chợ Cá ở sảnh bán bớt đã', true, 4000);
+}
+
+function leaveFishing() {
+  if (G.state !== 'idle') return;
+  SFX.ui();
+  enterWorld(G.wd.map, { x: G.wd.x, y: G.wd.y });
+}
+$('leave').addEventListener('click', leaveFishing);
+
+const vehicleOf = () => G.cat.vehicles.find((v) => v.id === G.me.vehicle) || G.cat.vehicles[0];
+
+function updateWorld(dt) {
+  const m = getMap(G.wd.map, G.cat.spots);
+  const w = G.wd;
+  const v = vehicleOf();
+  let jx = 0;
+  let jy = 0;
+  if (G.joy && G.state === 'world') {
+    const dx = G.joy.x - G.joy.ox;
+    const dy = G.joy.y - G.joy.oy;
+    const len = Math.hypot(dx, dy);
+    if (len > 3) {
+      const k = Math.min(1, len / 24);
+      jx = (dx / len) * k;
+      jy = (dy / len) * k;
+    }
+  }
+  const acc = Math.min(1, dt * (w.vx || w.vy ? 6 : 9));
+  w.vx += (jx * v.speed - w.vx) * acc;
+  w.vy += (jy * v.speed - w.vy) * acc;
+  const r = G.me.vehicle === 'dibo' ? 4 : G.me.vehicle === 'xedap' || G.me.vehicle === 'cub' ? 5 : 7;
+  const hit = (x, y) => blocked(m, x, y) || blocked(m, x + r, y) || blocked(m, x - r, y) || blocked(m, x, y + r) || blocked(m, x, y - r);
+  const nx = w.x + w.vx * dt;
+  if (!hit(nx, w.y)) w.x = nx;
+  else w.vx *= -0.2;
+  const ny = w.y + w.vy * dt;
+  if (!hit(w.x, ny)) w.y = ny;
+  else w.vy *= -0.2;
+  const sp = Math.hypot(w.vx, w.vy);
+  if (sp > 4) {
+    const target = Math.atan2(w.vy, w.vx);
+    let d = target - w.ang;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    w.ang += d * Math.min(1, dt * 10);
+    w.walk += dt * sp * 0.4;
+    w.trail.push({ x: w.x, y: w.y });
+    if (w.trail.length > 40) w.trail.shift();
+  }
+  G.fade = Math.max(0, (G.fade || 0) - dt * 2.5);
+  // tìm việc có thể làm ở chỗ đang đứng
+  let z = null;
+  for (const zz of m.zones) if (Math.hypot(zz.x - w.x, zz.y - w.y) < zz.r) z = zz;
+  if (!z && G.wd.map !== 'hub') {
+    const s = spotNear(m, w.x, w.y, 22);
+    if (s >= 0) z = { kind: 'fish', spot: s, label: G.cat.spots[G.wd.map][s].name };
+  }
+  const key = z ? z.kind + (z.to || z.shop || z.spot) : '';
+  if (key !== (zone ? zone.key : '')) {
+    zone = z ? { ...z, key } : null;
+    showAction();
+  }
+  if (Math.floor(G.t) % 3 === 0 && sp > 1) saveWorldPos();
+}
+
+function showAction() {
+  const b = $('act');
+  if (!zone || G.state !== 'world') {
+    b.classList.add('hidden');
+    return;
+  }
+  let text = '';
+  if (zone.kind === 'fish') text = `🎣 Câu ở ${zone.label}`;
+  else if (zone.kind === 'shop') text = { market: '🐟 Vào Chợ Cá bán cá', garage: '🛵 Vào Tiệm Xe', tackle: '🎣 Vào Tiệm Đồ Câu', board: '📜 Xem Bảng Tin' }[zone.shop];
+  else if (zone.kind === 'gate') {
+    if (zone.to === 'hub') text = '🏠 Về Sảnh Chính';
+    else {
+      const pl = G.cat.places.find((p) => p.id === zone.to);
+      text = G.me.places.includes(zone.to) ? `🚪 Tới ${pl.name}` : `🔒 Mở ${pl.name} (🪙 ${pl.price.toLocaleString('vi-VN')})`;
+    }
+  }
+  b.textContent = text;
+  b.classList.remove('hidden');
+}
+
+async function doAction() {
+  if (!zone || G.state !== 'world') return;
+  SFX.ui();
+  if (zone.kind === 'fish') return enterFishing(zone.spot);
+  if (zone.kind === 'shop') {
+    const id = { market: 'market', garage: 'garage', tackle: 'shop', board: 'board' }[zone.shop];
+    return showPanel(id);
+  }
+  if (zone.kind === 'gate') {
+    const from = G.wd.map;
+    if (zone.to === 'hub') return enterWorld('hub', null, from);
+    try {
+      const r = await api('place', { id: zone.to });
+      setMe(r.state);
+      enterWorld(zone.to);
+      SFX.win();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+}
+$('act').addEventListener('click', doAction);
+
+function renderWorld() {
+  const m = getMap(G.wd.map, G.cat.spots);
+  const w = G.wd;
+  const cam = {
+    x: Math.round(Math.max(0, Math.min(m.w * TILE - W, w.x - W / 2))),
+    y: Math.round(Math.max(-30, Math.min(m.h * TILE - H + 56, w.y - H * 0.5))),
+  };
+  ctx.fillStyle = m.theme === 'hang' ? '#140c12' : m.theme === 'bang' ? '#9fb4c8' : m.theme === 'bien' ? '#c8b07a' : '#2f5a26';
+  ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(m.ground, cam.x, cam.y, W, H, 0, 0, W, H);
+  drawAnimated(ctx, m, G.t, cam, W, H);
+  const look = G.me.look || {};
+  // thú cưng chạy theo sau
+  if (look.pet && w.trail.length > 12) {
+    const p = w.trail[w.trail.length - 12];
+    const hop = Math.abs(Math.sin(G.t * 10)) * (Math.hypot(w.vx, w.vy) > 5 ? 1 : 0);
+    const col = { meo: '#d88a3a', cho: '#e0b060', vit: '#ffd83a' }[look.pet];
+    ctx.fillStyle = 'rgba(10,20,20,0.3)';
+    ctx.fillRect(Math.round(p.x - cam.x - 2), Math.round(p.y - cam.y + 2), 6, 2);
+    ctx.fillStyle = col;
+    ctx.fillRect(Math.round(p.x - cam.x - 2), Math.round(p.y - cam.y - 2 - hop), 5, 4);
+    ctx.fillRect(Math.round(p.x - cam.x + 2), Math.round(p.y - cam.y - 4 - hop), 3, 3);
+  }
+  const bagFill = G.me.bag.length / Math.max(1, G.me.bagSize);
+  drawVehicleSprite(ctx, G.me.vehicle, w.x - cam.x, w.y - cam.y, w.ang, w.walk, look, bagFill, 1.5);
+  ctx.drawImage(m.top, cam.x, cam.y, W, H, 0, 0, W, H);
+  // tuyết, tàn lửa, mưa
+  const hour = vnHour();
+  if (m.theme === 'bang' || m.theme === 'hang' || (raining() && m.theme !== 'hang')) {
+    for (let i = 0; i < 60; i++) {
+      const a = Math.sin(i * 91.3) * 43758.5;
+      const b = Math.sin(i * 57.1) * 23421.6;
+      const fx = (a - Math.floor(a)) * W;
+      const fy = (b - Math.floor(b)) * H;
+      if (m.theme === 'bang') {
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillRect(Math.round((fx + G.t * 6 + Math.sin(G.t + i) * 4) % W), Math.round((fy + G.t * 18) % H), 1, 1);
+      } else if (m.theme === 'hang') {
+        ctx.fillStyle = i % 3 ? '#ff8a2a' : '#ffd23a';
+        ctx.fillRect(Math.round((fx + Math.sin(G.t + i) * 5 + W) % W), Math.round(H - ((fy + G.t * 14) % H)), 1, 1);
+      } else {
+        ctx.fillStyle = 'rgba(200,215,235,0.55)';
+        ctx.fillRect(Math.round((fx + G.t * 30) % W), Math.round((fy + G.t * 150) % H), 1, 3);
+      }
+    }
+  }
+  const dark = m.theme === 'hang' ? 0.75 : darkness(hour);
+  const head = Math.hypot(w.vx, w.vy) > 0 && G.me.vehicle !== 'dibo' && G.me.vehicle !== 'xedap'
+    ? [{ x: w.x + Math.cos(w.ang) * 22, y: w.y + Math.sin(w.ang) * 22, r: 26, c: [255, 240, 190] }] : [];
+  drawLighting(ctx, m, cam, W, H, dark, G.t, [...head, { x: w.x, y: w.y, r: 22, c: [255, 220, 170] }]);
+  // tên các nơi
+  ctx.font = 'bold 7px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const labels = [...m.labels, ...m.zones.filter((z) => z.kind === 'gate').map((z) => {
+    const locked = z.to !== 'hub' && !G.me.places.includes(z.to);
+    const g = m.gates[z.to];
+    const off = { w: [26, -10], e: [-26, -10], n: [0, 20], s: [0, -24] }[g.side];
+    return { x: z.x + off[0], y: z.y + off[1], text: (locked ? '🔒 ' : '➜ ') + z.label };
+  })];
+  for (const l of labels) {
+    const x = Math.round(l.x - cam.x);
+    const y = Math.round(l.y - cam.y);
+    if (x < -60 || x > W + 60 || y < -10 || y > H + 10) continue;
+    const tw = ctx.measureText(l.text).width + 6;
+    ctx.fillStyle = 'rgba(14,10,30,0.75)';
+    ctx.fillRect(Math.round(x - tw / 2), y - 5, Math.round(tw), 10);
+    ctx.fillStyle = l.spot === 2 ? '#ffd23a' : '#ffffff';
+    ctx.fillText(l.text, x, y + 0.5);
+  }
+  // cần điều khiển ảo
+  if (G.joy) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(G.joy.ox, G.joy.oy, 18, 0, Math.PI * 2);
+    ctx.stroke();
+    const dx = G.joy.x - G.joy.ox;
+    const dy = G.joy.y - G.joy.oy;
+    const len = Math.min(18, Math.hypot(dx, dy));
+    const a = Math.atan2(dy, dx);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.beginPath();
+    ctx.arc(G.joy.ox + Math.cos(a) * len, G.joy.oy + Math.sin(a) * len, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (G.fade > 0) {
+    ctx.fillStyle = `rgba(0,0,0,${G.fade})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function renderBag(body, market) {
+  const again = () => renderBag(body, market);
+  body.innerHTML = '';
+  const bag = G.me.bag;
+  const total = bag.reduce((s, x) => s + x.pts, 0);
+  body.appendChild(el('p', 'count', `Giỏ có ${bag.length}/${G.me.bagSize} con, trị giá ${coins(total)}. ` + (market ? 'Bà chủ chợ mua hết, giá theo điểm của từng con.' : 'Mang về Chợ Cá ở sảnh chính để bán.')));
+  if (market && bag.length) {
+    const all = el('button', 'big', `Bán tất cả · +${total.toLocaleString('vi-VN')} 🪙`);
+    all.addEventListener('click', async () => {
+      try {
+        const r = await api('sell', { all: true });
+        setMe(r.state);
+        SFX.legend();
+        toast(`💰 Bán ${r.n} con, được ${r.coins.toLocaleString('vi-VN')} xu!`);
+        again();
+      } catch (e) {
+        toast(e.message);
+      }
+    });
+    body.appendChild(all);
+  }
+  if (!bag.length) body.appendChild(el('p', 'count', 'Giỏ trống trơn. Ra chỗ câu kiếm vài con đi!'));
+  bag.forEach((it, i) => {
+    const f = G.cat.fish[it.f];
+    const row = el('div', 'row');
+    const img = fishCanvas(f.sp, 2).cloneNode();
+    img.getContext('2d').drawImage(fishCanvas(f.sp, 2), 0, 0);
+    img.className = 'thumb';
+    row.appendChild(img);
+    const info = el('div', 'grow', `<b style="color:${rarityOf(f).color}">${esc(f.name)}</b><small>${it.kg.toLocaleString('vi-VN')} kg · ${it.pts} điểm</small>`);
+    row.appendChild(info);
+    if (market) {
+      const btn = el('button', '', `+${it.pts} 🪙`);
+      btn.addEventListener('click', async () => {
+        try {
+          const r = await api('sell', { index: i });
+          setMe(r.state);
+          SFX.win();
+          again();
+        } catch (e) {
+          toast(e.message);
+        }
+      });
+      row.appendChild(btn);
+    }
+    body.appendChild(row);
+  });
+}
+
+function renderGarage(body) {
+  const again = () => renderGarage(body);
+  body.innerHTML = '';
+  body.appendChild(el('p', 'count', `Bạn có ${coins(G.me.coins)}. Xe nhanh giúp đi lại lẹ, xe to chở được nhiều cá hơn trước khi phải về chợ.`));
+  for (const v of G.cat.vehicles) {
+    const owned = G.me.vehicles.includes(v.id);
+    const using = G.me.vehicle === v.id;
+    const row = shopRow(v.name, `${v.desc} Tốc độ ${v.speed} · giỏ ${v.bag} con`, using ? 'Đang đi' : owned ? 'Dùng' : coins(v.price),
+      using || (!owned && G.me.coins < v.price), using, () => shopAction('vehicle', { id: v.id }, again));
+    const cvs = document.createElement('canvas');
+    cvs.width = 34;
+    cvs.height = 20;
+    cvs.className = 'thumb';
+    const g = cvs.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    drawVehicleSprite(g, v.id, 17, 10, 0, 1, G.me.look || {}, 0.7);
+    row.insertBefore(cvs, row.firstChild);
+    body.appendChild(row);
+  }
+}
+
 async function boot() {
   requestAnimationFrame(frame);
   try {
@@ -1063,5 +1444,5 @@ async function boot() {
 }
 
 // cho test tự động điều khiển
-window.__ccp = { G, FEEL, win: () => G.reel && (G.reel.prog = 5), showPanel, closePanel, setMe, renderHud };
+window.__ccp = { getMap: (id) => getMap(id, G.cat.spots), G, FEEL, win: () => G.reel && (G.reel.prog = 5), showPanel, closePanel, setMe, renderHud, enterWorld, enterFishing, doAction };
 boot();

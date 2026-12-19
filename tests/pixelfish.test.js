@@ -83,7 +83,11 @@ test('quăng, chờ cá cắn, kéo lên thì được xu, điểm tuần và v�
   const r2 = L.startCast(p, 'ao', 0.5, WED_DAY, seq(0.01, 0.5, 0.5, 0.3));
   const out = L.land(p, r2.cast.id, true, WED_DAY + r2.cast.wait + 1000);
   assert.ok(out.fish.isNew);
+  assert.strictEqual(p.coins, 0, 'cá vào giỏ, chưa thành tiền');
+  assert.strictEqual(p.bag.length, 1);
+  assert.strictEqual(L.sell(p, 'all').coins, out.fish.pts);
   assert.strictEqual(p.coins, out.fish.pts);
+  assert.strictEqual(p.bag.length, 0);
   assert.strictEqual(p.week.score, out.fish.pts);
   assert.strictEqual(p.dex[out.fish.id].n, 1);
   assert.ok(L.land(p, r2.cast.id, true, WED_DAY + 9000).error, 'không báo cùng một lần quăng hai lần');
@@ -133,8 +137,9 @@ function rich() {
   return p;
 }
 /** Quăng rồi kéo lên thành công. */
-function catchOne(p, now = WED_DAY, rng = Math.random, place = 'ao') {
-  const r = L.startCast(p, place, 0.5, now, rng);
+function catchOne(p, now = WED_DAY, rng = Math.random, place = 'ao', spot) {
+  p.bag = []; // bán sạch cho giỏ không đầy
+  const r = L.startCast(p, place, 0.5, now, rng, spot);
   return { cast: r.cast, out: L.land(p, r.cast.id, true, now + r.cast.wait + 1000) };
 }
 
@@ -162,12 +167,13 @@ test('câu đủ cá thì thủy quái cắn câu; thua thì lùi thanh, thắng
   const p = rich();
   for (let i = 0; i < D.BOSS_CHARGE; i++) catchOne(p, WED_DAY, seq(0.01, 0.5, 0.5, 0.3));
   assert.strictEqual(p.boss.ao, D.BOSS_CHARGE);
-  const r = L.startCast(p, 'ao', 0.5, WED_DAY, Math.random);
+  assert.ok(!L.startCast(p, 'ao', 0.5, WED_DAY, Math.random, 'ao_sen').cast.boss, 'thủy quái chỉ ở vũng sâu');
+  const r = L.startCast(p, 'ao', 0.5, WED_DAY, Math.random, 'ao_dinh');
   assert.ok(r.cast.boss && r.cast.diff === 6);
   L.land(p, r.cast.id, false, WED_DAY + 9000);
   assert.strictEqual(p.boss.ao, D.BOSS_RETRY);
   for (let i = 0; i < D.BOSS_CHARGE - D.BOSS_RETRY; i++) catchOne(p, WED_DAY, seq(0.01, 0.5, 0.5, 0.3));
-  const { cast, out } = catchOne(p);
+  const { cast, out } = catchOne(p, WED_DAY, Math.random, 'ao', 'ao_dinh');
   assert.ok(cast.boss);
   assert.strictEqual(out.fish.id, 'boss_ao');
   assert.strictEqual(p.bossWins.ao, 1);
@@ -232,4 +238,39 @@ test('người chơi lưu từ bản cũ được bổ sung các trường mới
   assert.strictEqual(old.bait, 'giun');
   assert.ok(old.owned.includes('nonla'));
   assert.ok(catchOne(old).out.fish);
+});
+
+test('mỗi vũng nước có bộ cá riêng, cá nào cũng có vũng để câu', () => {
+  for (const pl of D.PLACE_ORDER) {
+    const spots = D.SPOTS[pl];
+    assert.strictEqual(spots.length, 3, pl);
+    for (const sp of spots) {
+      assert.ok(sp.fish.length >= 3, sp.id);
+      for (const id of sp.fish) assert.strictEqual(D.FISH[id].place, pl, id);
+    }
+  }
+  for (const [id, f] of Object.entries(D.FISH)) {
+    if (f.place === '*' || f.boss) continue;
+    assert.ok(D.SPOTS[f.place].some((sp) => sp.fish.includes(id)), `${id} không có vũng nào`);
+  }
+  const seen = new Set();
+  for (let i = 0; i < 500; i++) seen.add(L.rollFish('ao', 1, 'tre', WED_NIGHT, seq(i / 500), 'giun', 'ao_ruong'));
+  for (const id of seen) assert.ok(D.FISH[id].place === '*' || D.SPOTS.ao[1].fish.includes(id), id);
+  assert.ok(!seen.has('koi'));
+});
+
+test('giỏ đầy thì không quăng được, bán ở chợ thì có xu; xe to chở được nhiều hơn', () => {
+  const p = L.newPlayer('b', 'Giỏ', WED_DAY);
+  for (let i = 0; i < L.bagSize(p); i++) p.bag.push({ f: 'ro', kg: 0.2, pts: 5 });
+  assert.ok(L.startCast(p, 'ao', 0.5, WED_DAY, Math.random).error);
+  assert.strictEqual(L.sell(p, 0).coins, 5);
+  assert.ok(!L.startCast(p, 'ao', 0.5, WED_DAY, Math.random).error);
+  p.cast = null;
+  assert.ok(L.vehicle(p, 'bagac'), 'chưa đủ xu');
+  p.coins = 5000;
+  assert.strictEqual(L.vehicle(p, 'bagac'), null);
+  assert.ok(L.bagSize(p) > D.VEHICLES.dibo.bag);
+  for (let i = 0; i < 20; i++) p.bag.push({ f: 'ro', kg: 0.2, pts: 5 });
+  assert.ok(L.vehicle(p, 'dibo'), 'không đổi sang xe giỏ nhỏ khi đang chở nhiều cá');
+  assert.ok(L.sell(p, 99).error);
 });

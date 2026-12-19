@@ -74,6 +74,11 @@ function view(p, now) {
     look: p.look,
     daily: L.rollDaily(p, now),
     events: L.events(now),
+    spot: p.spot || null,
+    vehicle: p.vehicle,
+    vehicles: p.vehicles,
+    bag: p.bag,
+    bagSize: L.bagSize(p),
   };
 }
 
@@ -85,6 +90,8 @@ const CATALOG = {
   upgrades: D.UPGRADE_ORDER.map((id) => ({ id, ...D.UPGRADES[id] })),
   cosmetics: Object.entries(D.COSMETICS).map(([id, c]) => ({ id, ...c })),
   bossCharge: D.BOSS_CHARGE,
+  spots: D.SPOTS,
+  vehicles: D.VEHICLE_ORDER.map((id) => ({ id, ...D.VEHICLES[id] })),
   events: D.EVENTS,
   fish: D.FISH,
 };
@@ -116,7 +123,7 @@ const routes = {
   'GET me': (body, now, p) => [200, { state: view(p, now) }],
 
   'POST cast': (body, now, p) => {
-    const r = L.startCast(p, String(body.place || p.place), body.dist, now, Math.random);
+    const r = L.startCast(p, String(body.place || p.place), body.dist, now, Math.random, String(body.spot || ''));
     if (r.error) return [400, { error: r.error }];
     return [200, { ...r, state: view(p, now) }];
   },
@@ -146,6 +153,20 @@ const routes = {
     const err = L.unlockPlace(p, String(body.id || ''));
     if (err) return [400, { error: err }];
     p.place = String(body.id);
+    persist(p);
+    return [200, { state: view(p, now) }];
+  },
+
+  'POST sell': (body, now, p) => {
+    const r = L.sell(p, body.all ? 'all' : body.index);
+    if (r.error) return [400, { error: r.error }];
+    persist(p);
+    return [200, { ...r, state: view(p, now) }];
+  },
+
+  'POST vehicle': (body, now, p) => {
+    const err = L.vehicle(p, String(body.id || ''));
+    if (err) return [400, { error: err }];
     persist(p);
     return [200, { state: view(p, now) }];
   },

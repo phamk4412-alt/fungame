@@ -24,7 +24,55 @@ const PLACES = {
 };
 const PLACE_ORDER = ['ao', 'song', 'suoi', 'bien', 'bang', 'hang'];
 
-/** Câu đủ BOSS_CHARGE con ở một chỗ thì lần quăng sau thủy quái cắn câu; thua thì lùi về BOSS_RETRY. */
+/**
+ * Mỗi bản đồ có 3 vũng nước, mỗi vũng một bộ cá riêng. Thủy quái chỉ cắn câu ở vũng cuối (sâu nhất).
+ * Rác thì vũng nào cũng vớt được.
+ */
+const SPOTS = {
+  ao: [
+    { id: 'ao_sen', name: 'Ao Sen', fish: ['ro', 'diec', 'chep', 'koi', 'taituong'] },
+    { id: 'ao_ruong', name: 'Mương Ruộng', fish: ['ro', 'diec', 'tre', 'loc', 'chep'] },
+    { id: 'ao_dinh', name: 'Hồ Đình Làng', fish: ['loc', 'tre', 'taituong', 'koi', 'chepvang'] },
+  ],
+  song: [
+    { id: 'song_ben', name: 'Bến Đò', fish: ['me', 'tram', 'nganh', 'lang'] },
+    { id: 'song_quanh', name: 'Khúc Sông Quanh', fish: ['me', 'tram', 'chinh', 'bonglau', 'lang'] },
+    { id: 'song_vuc', name: 'Vực Sâu', fish: ['nganh', 'lang', 'ho', 'bonglau', 'tradau'] },
+  ],
+  suoi: [
+    { id: 'suoi_da', name: 'Suối Đá', fish: ['suoi', 'chach', 'bong', 'hoivan'] },
+    { id: 'suoi_thac', name: 'Vũng Chân Thác', fish: ['suoi', 'hoivan', 'chien', 'anhvu'] },
+    { id: 'suoi_ho', name: 'Hồ Rừng Sâu', fish: ['bong', 'chien', 'tam', 'anhvu', 'ngocbich'] },
+  ],
+  bien: [
+    { id: 'bien_cat', name: 'Bãi Cát', fish: ['nuc', 'thu', 'hong'] },
+    { id: 'bien_ghenh', name: 'Ghềnh Đá', fish: ['nuc', 'hong', 'muc', 'mu'] },
+    { id: 'bien_sau', name: 'Mũi Biển Sâu', fish: ['thu', 'mu', 'ngu', 'kiem', 'mattrang'] },
+  ],
+  bang: [
+    { id: 'bang_lo', name: 'Lỗ Khoan Băng', fish: ['tuyet', 'cabang', 'hoido'] },
+    { id: 'bang_tuyet', name: 'Hồ Tuyết', fish: ['hoi', 'tuyet', 'cacho', 'cucquang'] },
+    { id: 'bang_vuc', name: 'Vực Băng Xanh', fish: ['hoido', 'cacho', 'tamtrang', 'cucquang', 'kylan'] },
+  ],
+  hang: [
+    { id: 'hang_ngam', name: 'Vũng Nước Ngầm', fish: ['muhang', 'denlong', 'thanhong'] },
+    { id: 'hang_sang', name: 'Hồ Phát Sáng', fish: ['denlong', 'thanhong', 'luonlua', 'rongden'] },
+    { id: 'hang_lua', name: 'Hồ Dung Nham', fish: ['holua', 'luonlua', 'duoilua', 'rongden', 'phuongngu'] },
+  ],
+};
+
+/** Xe ở Tiệm Xe: speed là tốc độ chạy trên bản đồ (pixel/giây), bag là số con cá chở được trong giỏ. */
+const VEHICLES = {
+  dibo: { name: 'Đi Bộ', price: 0, speed: 38, bag: 10, desc: 'Xách giỏ đi bộ, chậm mà chắc.' },
+  xedap: { name: 'Xe Đạp Cào Cào', price: 150, speed: 62, bag: 15, desc: 'Nhẹ nhàng, có giỏ sau yên.' },
+  cub: { name: 'Xe Cub 50', price: 800, speed: 92, bag: 22, desc: 'Huyền thoại đường làng, thùng cá sau xe.' },
+  bagac: { name: 'Xe Ba Gác', price: 1800, speed: 78, bag: 50, desc: 'Chở được cả thùng cá lớn.' },
+  jeep: { name: 'Xe Jeep Địa Hình', price: 4500, speed: 118, bag: 40, desc: 'Chạy nhanh, đi đâu cũng được.' },
+  bantai: { name: 'Xe Bán Tải Vua Câu', price: 9000, speed: 128, bag: 80, desc: 'Thùng sau chở cả một chợ cá.' },
+};
+const VEHICLE_ORDER = ['dibo', 'xedap', 'cub', 'bagac', 'jeep', 'bantai'];
+
+/** Câu đủ BOSS_CHARGE con ở một bản đồ thì quăng ở vũng sâu nhất sẽ gặp thủy quái; thua thì lùi về BOSS_RETRY. */
 const BOSS_CHARGE = 15;
 const BOSS_RETRY = 10;
 
@@ -254,6 +302,6 @@ const TZ_OFFSET_MS = 7 * 3600 * 1000;
 
 module.exports = {
   RARITY, JUNK_WEIGHT, PLACES, PLACE_ORDER, FISH, RODS, ROD_ORDER, BAITS, BAIT_ORDER, UPGRADES, UPGRADE_ORDER,
-  COSMETICS, DEFAULT_LOOK, EVENTS, QUESTS, BOSS_CHARGE, BOSS_RETRY,
+  COSMETICS, DEFAULT_LOOK, EVENTS, QUESTS, BOSS_CHARGE, BOSS_RETRY, SPOTS, VEHICLES, VEHICLE_ORDER,
   BITE_MIN_MS, BITE_MAX_MS, CAST_TTL_MS, TZ_OFFSET_MS,
 };

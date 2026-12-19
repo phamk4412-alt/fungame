@@ -20,7 +20,8 @@
 
     <header id="hud" class="hidden">
       <div class="pill" id="hud-coins">🪙 0</div>
-      <div class="pill center" id="hud-place">Ao Làng</div>
+      <div class="pill center" id="hud-place">Sảnh Chính</div>
+      <div class="pill" id="hud-bag">🧺 0</div>
       <div class="pill" id="hud-week">🏆 0</div>
     </header>
     <div id="hud-sub" class="hidden">
@@ -33,10 +34,9 @@
 
     <nav id="nav" class="hidden">
       <button data-panel="dex"><span>📖</span>Sổ Cá</button>
-      <button data-panel="board"><span>🏆</span>Thi Tuần</button>
+      <button data-panel="bag"><span>🧺</span>Giỏ Cá</button>
       <button data-panel="quest"><span>📜</span>Nhiệm Vụ</button>
-      <button data-panel="shop"><span>🛒</span>Cửa Hàng</button>
-      <button data-panel="map"><span>🗺️</span>Đi Câu</button>
+      <button data-panel="board"><span>🏆</span>Thi Tuần</button>
     </nav>
 
     <section id="panel" class="sheet hidden">
@@ -72,6 +72,8 @@
 
     <button id="mute" class="hidden" aria-label="Âm thanh">🔊</button>
     <button id="bait-chip" class="hidden">🪱 Giun ∞</button>
+    <button id="act" class="hidden"></button>
+    <button id="leave" class="hidden">🚗 Rời chỗ câu</button>
   </div>
   <script type="module" src="game.js"></script>
 </body>
