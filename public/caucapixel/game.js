@@ -1322,6 +1322,10 @@ function renderWorld() {
   drawVehicleSprite(ctx, G.me.vehicle, w.x - cam.x, w.y - cam.y, w.ang, Math.hypot(w.vx, w.vy) > 4 ? w.walk : 0, look, bagFill, 1.5);
   ctx.drawImage(m.top, cam.x, cam.y, W, H, 0, 0, W, H);
   drawLeaves(ctx, m, cam, W, H, G.t);
+  // nhân vật đi sau tán cây, mái nhà vẫn thấy được bóng mờ
+  ctx.globalAlpha = 0.42;
+  drawVehicleSprite(ctx, G.me.vehicle, w.x - cam.x, w.y - cam.y, w.ang, Math.hypot(w.vx, w.vy) > 4 ? w.walk : 0, look, bagFill, 1.5);
+  ctx.globalAlpha = 1;
   // tuyết, tàn lửa, mưa
   const hour = vnHour();
   if (m.theme === 'bang' || m.theme === 'hang' || (raining() && m.theme !== 'hang')) {

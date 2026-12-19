@@ -45,13 +45,13 @@ function mix(a, b, t) {
 
 // ---------- bảng màu theo từng bản đồ ----------
 const THEMES = {
-  hub: { ground: ['#4f8f3a', '#5c9e40', '#68ab48', '#76b853'], tuft: '#8cc95e', path: ['#b9925c', '#a88250'], edge: '#3f7a30', shallow: '#59b8cf', deep: '#1f6a8f', rim: '#d8c48a' },
-  ao: { ground: ['#4c8a34', '#5a9a3c', '#67a845', '#74b44f'], tuft: '#93cc62', path: ['#b48a54', '#a07a48'], edge: '#3d7429', shallow: '#5fae9c', deep: '#21645e', rim: '#8a7a48' },
-  song: { ground: ['#6a9440', '#77a248', '#84ae50', '#90b95a'], tuft: '#a8cc6a', path: ['#c09a62', '#ab8752'], edge: '#557a34', shallow: '#7aa89a', deep: '#2f5e64', rim: '#9a8a5a' },
-  suoi: { ground: ['#2f6a2e', '#387836', '#43843d', '#4f9246'], tuft: '#6aae56', path: ['#9a7a52', '#86683f'], edge: '#255a24', shallow: '#5ac8c0', deep: '#16607a', rim: '#7a7a6a' },
-  bien: { ground: ['#e2cc8e', '#e8d498', '#eedca4', '#f3e4b2'], tuft: '#d4bc7a', path: ['#cdb27a', '#c0a46c'], edge: '#d0b878', shallow: '#4cc8dc', deep: '#0f4e8c', rim: '#f8f0d8' },
-  bang: { ground: ['#d6e2ee', '#e0eaf4', '#e9f0f8', '#f3f7fc'], tuft: '#c4d4e6', path: ['#b8c4d4', '#a8b6c8'], edge: '#c2d0e2', shallow: '#78c6e6', deep: '#1e4f86', rim: '#ffffff' },
-  hang: { ground: ['#2e2230', '#352834', '#3d2e3a', '#463642'], tuft: '#55414e', path: ['#5a4648', '#4c3a3e'], edge: '#261c28', shallow: '#2ab8b8', deep: '#0a2a44', rim: '#6affee' },
+  hub: { ground: ['#4f8f3a', '#5c9e40', '#68ab48', '#76b853'], tuft: '#8cc95e', path: ['#b9925c', '#a88250'], edge: '#3f7a30', shallow: '#59b8cf', deep: '#1f6a8f', rim: '#d8c48a', cliff: ['#9a7a52', '#7a5a3a', '#5a3e26'], lip: '#4f8f3a' },
+  ao: { ground: ['#4c8a34', '#5a9a3c', '#67a845', '#74b44f'], tuft: '#93cc62', path: ['#b48a54', '#a07a48'], edge: '#3d7429', shallow: '#5fae9c', deep: '#21645e', rim: '#8a7a48', cliff: ['#a07a4a', '#7e5a34', '#5a3e22'], lip: '#3d7429' },
+  song: { ground: ['#6a9440', '#77a248', '#84ae50', '#90b95a'], tuft: '#a8cc6a', path: ['#c09a62', '#ab8752'], edge: '#557a34', shallow: '#7aa89a', deep: '#2f5e64', rim: '#9a8a5a', cliff: ['#b08a58', '#8a6840', '#644a2a'], lip: '#557a34' },
+  suoi: { ground: ['#2f6a2e', '#387836', '#43843d', '#4f9246'], tuft: '#6aae56', path: ['#9a7a52', '#86683f'], edge: '#255a24', shallow: '#5ac8c0', deep: '#16607a', rim: '#7a7a6a', cliff: ['#8a8470', '#686252', '#47423a'], lip: '#255a24' },
+  bien: { ground: ['#e2cc8e', '#e8d498', '#eedca4', '#f3e4b2'], tuft: '#d4bc7a', path: ['#cdb27a', '#c0a46c'], edge: '#d0b878', shallow: '#4cc8dc', deep: '#0f4e8c', rim: '#f8f0d8', cliff: ['#c8a878', '#a8865a', '#7a5e3e'], lip: '#d0b878' },
+  bang: { ground: ['#d6e2ee', '#e0eaf4', '#e9f0f8', '#f3f7fc'], tuft: '#c4d4e6', path: ['#b8c4d4', '#a8b6c8'], edge: '#c2d0e2', shallow: '#78c6e6', deep: '#1e4f86', rim: '#ffffff', cliff: ['#7a8aa4', '#5a6884', '#3e4a64'], lip: '#ffffff' },
+  hang: { ground: ['#2e2230', '#352834', '#3d2e3a', '#463642'], tuft: '#55414e', path: ['#5a4648', '#4c3a3e'], edge: '#261c28', shallow: '#2ab8b8', deep: '#0a2a44', rim: '#6affee', cliff: ['#5a4452', '#40303c', '#281c26'], lip: '#55414e' },
 };
 
 // ---------- dựng bản đồ ----------
@@ -61,7 +61,7 @@ function newMap(id, theme, w, h, seed) {
     id, theme, w, h, seed,
     water: new Float32Array(n), path: new Float32Array(n), plaza: new Float32Array(n),
     lava: new Float32Array(n), ice: new Float32Array(n), field: new Float32Array(n),
-    block: new Uint8Array(n), keep: new Uint8Array(n), spot: new Int8Array(n).fill(-1), depth: new Float32Array(n),
+    block: new Uint8Array(n), keep: new Uint8Array(n), hi: new Float32Array(n), elev: new Uint8Array(n), stair: new Uint8Array(n), face: new Uint8Array(n), frozen: new Float32Array(n), stairReq: [], falls: [], spot: new Int8Array(n).fill(-1), depth: new Float32Array(n),
     objects: [], zones: [], lights: [], labels: [], spawn: { x: (w * T) / 2, y: (h - 2) * T }, gates: {},
   };
 }
@@ -146,7 +146,7 @@ function scatter(m, r, kind, count, opts = {}) {
         if (!inside(m, x + dx, y + dy)) continue;
         const j = idx(m, x + dx, y + dy);
         if (m.water[j] > 0 && !opts.onWater) ok = false;
-        if (m.path[j] > 0 || m.plaza[j] > 0 || m.lava[j] > 0 || m.block[j] || m.field[j] > 0 || m.keep[j]) ok = false;
+        if (m.path[j] > 0 || m.plaza[j] > 0 || m.lava[j] > 0 || m.block[j] || m.field[j] > 0 || m.keep[j] || m.frozen[j] > 0 || m.face[j]) ok = false;
       }
     }
     if (opts.onWater) ok = m.water[idx(m, x, y)] > 0 && m.depth[idx(m, x, y)] >= (opts.minDepth || 1);
@@ -233,98 +233,35 @@ function addLamp(m, x, y) {
   m.lights.push({ x: x * T + 8, y: y * T - 2, r: 46, c: [255, 210, 130] });
 }
 
-/** Bản đồ câu cá: cổng về sảnh ở dưới, đường đất vòng qua 3 vũng nước. */
+/** Bản đồ câu cá: mỗi nơi một bố cục riêng, có địa hình nhiều tầng (vách đất, bậc đá), điểm nhấn và khu bí mật. */
 function buildFishing(place, spots) {
   const seed = { ao: 11, song: 23, suoi: 37, bien: 41, bang: 53, hang: 67 }[place];
   const m = newMap(place, place, 34, 46, seed);
   const r = rng(seed * 101);
-  const loop = [[17, 45], [17, 37], [9, 31], [8, 22], [13, 16], [21, 16], [26, 22], [26, 31], [17, 37]];
-  line(m, 'path', loop, 1);
-  // ba vũng nước: gần cổng, bên phải, vũng sâu phía trên
-  const W = {
-    ao: [[6, 39, 3.5, 2.6], [28, 27, 3.6, 5], [16, 8, 9, 5]],
-    song: [[6, 39, 4, 2.5], [30, 26, 3, 7], [17, 7, 15, 4.5]],
-    suoi: [[6, 39, 3, 2.4], [29, 26, 3.4, 4.2], [15, 8, 8, 5]],
-    bien: [[6, 40, 4, 3], [29, 27, 3.8, 4.4], [17, 4, 20, 6.5]],
-    bang: [[6, 39, 2.6, 2.2], [28, 27, 4, 4.6], [16, 8, 9.5, 5.2]],
-    hang: [[6, 39, 3.2, 2.4], [28, 27, 3.8, 4.6], [16, 8, 9, 5]],
-  }[place];
-  W.forEach(([cx, cy, rx, ry], i) => blob(m, 'water', cx, cy, rx, ry, seed + i, 1, i));
-  if (place === 'song') line(m, 'water', [[33, 13], [31, 20], [30, 30], [33, 36]], 1.6, 1, 1); // nhánh sông chảy qua
-  if (place === 'suoi') line(m, 'water', [[15, 12], [20, 18], [24, 21], [29, 24]], 0.9, 1, 1); // dòng suối nối hai vũng
-  // nối đường tới mép từng vũng
-  line(m, 'path', [[9, 34], [8, 37]], 0.8);
-  line(m, 'path', [[26, 26], [24, 27]], 0.6);
-  line(m, 'path', [[16, 16], [16, 14]], 0.8);
-  // đường không được chạy qua nước: chỗ trùng thì làm cầu ván
+  const deco = LAYOUTS[place](m, r);
+  finishFishing(m, spots, r, deco);
+  return m;
+}
+
+/** Phần chung sau khi vẽ bố cục: cầu qua nước/dung nham, độ sâu, vách đất, cột mốc chỗ câu, cổng, trang trí. */
+function finishFishing(m, spots, r, deco) {
+  // đường đè lên nước thì thành cầu gỗ, đè lên dung nham thì thành cầu đá
   for (let i = 0; i < m.w * m.h; i++) {
+    const x = i % m.w;
+    const y = Math.floor(i / m.w);
     if (m.path[i] > 0 && m.water[i] > 0) {
+      const vert = (inside(m, x - 1, y) && m.water[idx(m, x - 1, y)] > 0 && m.path[idx(m, x - 1, y)] <= 0) || (inside(m, x + 1, y) && m.water[idx(m, x + 1, y)] > 0 && m.path[idx(m, x + 1, y)] <= 0);
+      m.objects.push({ kind: 'bridge', x: x * T, y: y * T, v: vert ? 1 : 0, edgeL: vert && !(m.path[idx(m, x - 1, y)] > 0), edgeR: vert && !(m.path[idx(m, x + 1, y)] > 0), edgeT: !vert && !(inside(m, x, y - 1) && m.path[idx(m, x, y - 1)] > 0), edgeB: !vert && !(inside(m, x, y + 1) && m.path[idx(m, x, y + 1)] > 0), sortY: y * T - 8 });
       m.water[i] = 0;
       m.spot[i] = -1;
-      m.objects.push({ kind: 'bridge', x: (i % m.w) * T, y: Math.floor(i / m.w) * T });
+    }
+    if (m.path[i] > 0 && m.lava[i] > 0) {
+      m.lava[i] = 0;
+      m.objects.push({ kind: 'lavabridge', x: x * T, y: y * T, sortY: y * T - 8 });
     }
   }
   computeDepth(m);
-  // địa hình riêng
-  if (place === 'ao') {
-    rect(m, 'field', 19, 33, 31, 41);
-    rect(m, 'field', 1, 24, 5, 32);
-    for (let i = 0; i < m.w * m.h; i++) if (m.path[i] > 0) m.field[i] = 0;
-    for (let i = 0; i < m.w * m.h; i++) if (m.field[i] > 0) m.block[i] = 1;
-    scatter(m, r, 'lotus', 22, { onWater: true, minDepth: 1 });
-    scatter(m, r, 'tree', 30, { pad: 1, solid: true, extra: { t: 'bamboo' } });
-    scatter(m, r, 'tree', 14, { pad: 1, solid: true, extra: { t: 'round' } });
-    m.objects.push({ kind: 'hut', x: 27 * T, y: 9 * T });
-    rect(m, 'block', 26, 8, 29, 10);
-    scatter(m, r, 'buffalo', 2, { pad: 2, solid: true });
-  } else if (place === 'song') {
-    scatter(m, r, 'boat', 3, { onWater: true, minDepth: 2 });
-    scatter(m, r, 'reed', 30, { pad: 0, area: (x, y) => nearWater(m, x, y, 2) });
-    scatter(m, r, 'tree', 36, { pad: 1, solid: true, extra: { t: 'round' } });
-    scatter(m, r, 'tree', 10, { pad: 1, solid: true, extra: { t: 'palm' } });
-  } else if (place === 'suoi') {
-    m.objects.push({ kind: 'falls', x: 15 * T, y: 1 * T });
-    rect(m, 'block', 9, 0, 22, 2);
-    scatter(m, r, 'rock', 14, { onWater: true, minDepth: 1 });
-    scatter(m, r, 'rock', 16, { pad: 1, solid: true });
-    scatter(m, r, 'tree', 70, { pad: 0, solid: true, extra: { t: 'pine' } });
-    scatter(m, r, 'tree', 20, { pad: 1, solid: true, extra: { t: 'round' } });
-  } else if (place === 'bien') {
-    scatter(m, r, 'tree', 24, { pad: 1, solid: true, extra: { t: 'palm' } });
-    scatter(m, r, 'rock', 18, { pad: 0, solid: true, area: (x, y) => x > 22 && y > 20 && y < 34 });
-    scatter(m, r, 'shell', 30, { pad: 0 });
-    scatter(m, r, 'umbrella', 4, { pad: 1, solid: true });
-    scatter(m, r, 'boat', 2, { onWater: true, minDepth: 3 });
-  } else if (place === 'bang') {
-    for (let i = 0; i < m.w * m.h; i++) {
-      const x = i % m.w;
-      const y = Math.floor(i / m.w);
-      if (m.water[i] <= 0 && nearWater(m, x, y, 2) && m.path[i] <= 0) m.ice[i] = 1;
-    }
-    scatter(m, r, 'tree', 46, { pad: 1, solid: true, extra: { t: 'pine', snow: 1 } });
-    m.objects.push({ kind: 'igloo', x: 4 * T, y: 16 * T });
-    rect(m, 'block', 3, 15, 5, 16);
-    scatter(m, r, 'rock', 8, { pad: 1, solid: true, extra: { snow: 1 } });
-  } else if (place === 'hang') {
-    for (let y = 0; y < m.h; y++) {
-      for (let x = 0; x < m.w; x++) {
-        const edge = Math.min(x, y, m.w - 1 - x) + vnoise(x * 0.4, y * 0.4, 5) * 3;
-        if (edge < 2.2 && m.water[idx(m, x, y)] <= 0 && m.path[idx(m, x, y)] <= 0) m.block[idx(m, x, y)] = 2;
-      }
-    }
-    blob(m, 'lava', 25, 39, 4, 2.5, 3);
-    blob(m, 'lava', 4, 22, 2, 3, 4);
-    blob(m, 'lava', 28, 9, 2.6, 2, 5);
-    for (let i = 0; i < m.w * m.h; i++) if (m.path[i] > 0) m.lava[i] = 0;
-    for (let i = 0; i < m.w * m.h; i++) if (m.lava[i] > 0) m.block[i] = 1;
-    scatter(m, r, 'crystal', 26, { pad: 1, solid: true });
-    scatter(m, r, 'stalag', 30, { pad: 1, solid: true });
-    for (const o of m.objects) if (o.kind === 'crystal') m.lights.push({ x: o.x, y: o.y - 4, r: 30, c: [120, 255, 230] });
-    for (const [x, y] of [[25, 39], [4, 22], [28, 9]]) m.lights.push({ x: x * T, y: y * T, r: 70, c: [255, 120, 40] });
-  }
-  if (place !== 'hang') scatter(m, r, 'bush', 24, { pad: 0 });
-  if (['ao', 'song', 'suoi'].includes(place)) scatter(m, r, 'flower', 50, { pad: 0 });
-  // chỗ câu: mỗi vũng một cột mốc có đèn và tên
+  finalizeElev(m);
   spots.forEach((sp, i) => {
     const s = shoreNearPath(m, i);
     if (!s) return;
@@ -332,14 +269,390 @@ function buildFishing(place, spots) {
     m.lights.push({ x: s.x, y: s.y - 10, r: 40, c: [255, 220, 140] });
     m.labels.push({ x: s.x, y: s.y - 22, text: sp.name, spot: i });
   });
-  m.spawn = { x: 17 * T + 8, y: 42 * T };
-  const rd = rng(seed * 313);
-  decorateFishing(m, rd, place);
-  decorateExtra(m, rd, place);
   gate(m, 'hub', 17, 45, 'Sảnh Chính', 'hub', 's');
   m.spawn = { x: 17 * T + 8, y: 42 * T };
-  return m;
+  for (const o of m.objects) if (o.kind === 'marker') reserve(m, o.x, o.y, 2);
+  reserve(m, 17 * T + 8, 45 * T, 3);
+  reserve(m, m.spawn.x, m.spawn.y, 1);
+  for (let i = 0; i < m.w * m.h; i++) if (m.stair[i]) m.keep[i] = 1;
+  deco();
+  if (m.theme !== 'hang') addPiers(m);
 }
+
+/** Từ trường độ cao (hi) tính tầng đất, mặt vách phía nam, thác nước chảy qua vách. */
+function finalizeElev(m) {
+  m.falls = [];
+  for (let i = 0; i < m.w * m.h; i++) m.elev[i] = Math.round(m.hi[i]);
+  // bậc đá: tìm hàng vách gần vị trí yêu cầu trong cùng cột
+  for (const [x, y] of m.stairReq) {
+    for (const dy of [0, 1, -1, 2, -2, 3, -3]) {
+      const yy = y + dy;
+      if (!inside(m, x, yy) || yy < 1) continue;
+      if (m.elev[idx(m, x, yy - 1)] > m.elev[idx(m, x, yy)]) {
+        m.stair[idx(m, x, yy)] = 1;
+        m.path[idx(m, x, yy)] = 1;
+        if (m.block[idx(m, x, yy)] === 2) m.block[idx(m, x, yy)] = 0;
+        break;
+      }
+    }
+  }
+  for (let y = 1; y < m.h; y++) {
+    for (let x = 0; x < m.w; x++) {
+      const i = idx(m, x, y);
+      if (m.elev[i - m.w] > m.elev[i]) {
+        m.face[i] = 1;
+        if (m.water[i] > 0) m.falls.push(x, y);
+        else if (!m.stair[i]) m.block[i] = m.block[i] || 3;
+      }
+    }
+  }
+}
+/** Tầng đất tại một điểm (theo ô). */
+function elevAt(m, px, py) {
+  const tx = Math.floor(px / T);
+  const ty = Math.floor(py / T);
+  if (!inside(m, tx, ty)) return 0;
+  return m.elev[idx(m, tx, ty)];
+}
+function stairAt(m, px, py) {
+  const tx = Math.floor(px / T);
+  const ty = Math.floor(py / T);
+  return inside(m, tx, ty) && m.stair[idx(m, tx, ty)] > 0;
+}
+/** Bậc đá: đặt ở hàng vách (ngay dưới mép tầng cao), rộng w ô. */
+function stairs(m, x0, y, w) {
+  for (let x = x0; x < x0 + w; x++) m.stairReq.push([x, y]);
+}
+function place(m, kind, tx, ty, extra = {}, solid = null) {
+  const o = { kind, x: tx * T + 8, y: ty * T + 12, s: hash2(tx, ty, 77), ...extra };
+  m.objects.push(o);
+  if (solid) rect(m, 'block', solid[0], solid[1], solid[2], solid[3]);
+  return o;
+}
+
+const LAYOUTS = {
+  /** Ao Làng: đường làng đi lên đình trên gò cao, ao sen bên trái, mương giữa ruộng lúa bên phải, rặng tre giấu miếu nhỏ. */
+  ao(m, r) {
+    // gò đình phía bắc
+    rect(m, 'hi', 3, 0, 30, 11);
+    blob(m, 'hi', 17, 11, 9, 1.6, 4);
+    stairs(m, 9, 12, 2);
+    // đường làng
+    line(m, 'path', [[17, 45], [17, 31]], 1);
+    line(m, 'path', [[17, 31], [10, 28], [9.5, 20], [9.5, 12]], 0.8);
+    line(m, 'path', [[9.5, 11], [9.5, 7], [17, 6.6], [24, 7]], 0.8);
+    line(m, 'path', [[17, 31], [24, 29], [27.5, 26]], 0.7);
+    blob(m, 'plaza', 17, 32, 3.4, 2.6, 2);
+    // ao sen (vũng 0), mương ruộng (vũng 1), hồ bán nguyệt trước đình (vũng 2)
+    blob(m, 'water', 5.5, 27, 4, 3.6, 11, 1, 0);
+    line(m, 'path', [[10, 28], [7, 30.5], [3, 33]], 0.6);
+    line(m, 'water', [[21, 14], [21, 22], [21.5, 40]], 0.9, 1, 1);
+    rect(m, 'field', 23, 15, 32, 25);
+    rect(m, 'field', 23, 31, 32, 40);
+    rect(m, 'field', 1, 36, 9, 41);
+    for (let i = 0; i < m.w * m.h; i++) if (m.path[i] > 0 || m.water[i] > 0) m.field[i] = 0;
+    for (let i = 0; i < m.w * m.h; i++) if (m.field[i] > 0) m.block[i] = 1;
+    blob(m, 'water', 17, 9.2, 4.6, 1.8, 13, 1, 2);
+    return () => {
+      place(m, 'dinh', 17, 4, {}, [12, 1, 22, 5]);
+      m.lights.push({ x: 17 * T, y: 5 * T, r: 60, c: [255, 170, 90] }, { x: 13 * T, y: 5 * T, r: 30, c: [255, 120, 80] }, { x: 21 * T, y: 5 * T, r: 30, c: [255, 120, 80] });
+      // cây đa đầu làng và miếu thờ dưới gốc
+      place(m, 'tree', 27, 4, { t: 'banyan', s: 0.9 }, [26, 3, 28, 4]);
+      place(m, 'shrine', 25, 7, {}, [25, 7, 25, 7]);
+      // giếng và cây bàng ở sân làng
+      place(m, 'well', 14, 31, {}, [14, 31, 14, 31]);
+      place(m, 'tree', 20, 33, { t: 'round', s: 0.95 }, [20, 33, 20, 33]);
+      // nhà dân quanh sân làng, mỗi nhà một vườn rau rào gỗ
+      for (const [x, y, w, v] of [[3, 30, 4, 'thatch'], [11, 35, 3, 'tile'], [23, 41, 4, 'thatch'], [11, 40, 3, 'thatch']]) {
+        m.objects.push({ kind: 'house2', x: x * T, y: y * T, w, h: 3, v, s: hash2(x, y, 3) });
+        rect(m, 'block', x, y, x + w - 1, y + 2);
+        m.lights.push({ x: (x + w / 2) * T, y: (y + 3) * T, r: 34, c: [255, 190, 110] });
+      }
+      m.objects.push({ kind: 'garden', x: 12 * T, y: 23 * T, w: 4, h: 3 }, { kind: 'garden', x: 5 * T, y: 42 * T, w: 4, h: 2 });
+      rect(m, 'block', 12, 23, 15, 25);
+      place(m, 'haystack', 26, 28, {}, [26, 28, 26, 28]);
+      place(m, 'haystack', 30, 28, {}, [30, 28, 30, 28]);
+      place(m, 'hut', 27.5, 26.5, {}, null);
+      for (let k = 0; k < 4; k++) place(m, 'scarecrow', 25 + k * 2.5, 19 + (k % 2) * 16, {}, null);
+      // rặng tre phía tây che lối mòn tới miếu nhỏ (khu bí mật)
+      for (let y = 13; y < 23; y++) for (let x = 0; x < 6; x++) if (r() < 0.75 && !(y === 17 && x > 0)) { m.objects.push({ kind: 'tree', t: 'bamboo', x: x * T + 4 + r() * 8, y: y * T + 6 + r() * 8, s: r() }); m.block[idx(m, x, y)] = 1; }
+      carve(m, [[9, 19], [5, 17.5], [2, 17]], 0.45, null);
+      place(m, 'shrine', 1.6, 16.2, {}, null);
+      place(m, 'chest', 3, 17.4, { glow: [255, 210, 80] }, null);
+      pathLanterns(m, r, 16);
+      forest(m, r, [{ t: 'round' }, { t: 'bamboo' }, { t: 'banana' }, { t: 'round', c: 1 }], { edge: 2.4, clump: 0.7 });
+      props(m, r, 'chicken', 8, { area: (x, y) => y > 26 });
+      props(m, r, 'tallgrass', 70);
+      props(m, r, 'flower', 50);
+      props(m, r, 'bush', 14);
+      scatter(m, r, 'lotus', 22, { onWater: true, minDepth: 1 });
+    };
+  },
+
+  /** Sông Quê: con sông lớn chảy chéo qua bản đồ, cầu ngói bắc qua, bến đò, cù lao giữa sông, vực sâu dưới thác nhỏ trên gò. */
+  song(m, r) {
+    line(m, 'water', [[36, 5], [29, 10], [22, 15.5], [16, 19], [10, 21], [4, 25], [-2, 28]], 2.3);
+    for (let i = 0; i < m.w * m.h; i++) if (m.water[i] > 0) m.spot[i] = (i % m.w) < 15 ? 0 : 1;
+    // cù lao giữa sông với đá kê chân (khu bí mật)
+    blob(m, 'water', 9, 23.4, 1.6, 1.1, 5, 0);
+    for (let i = 0; i < m.w * m.h; i++) if (m.water[i] <= 0 && m.spot[i] >= 0) m.spot[i] = -1;
+    // gò cao phía tây bắc với vực sâu (vũng 2), thác nhỏ đổ xuống sông
+    blob(m, 'hi', 7, 6, 9, 7, 3);
+    rect(m, 'hi', 0, 0, 13, 9);
+    blob(m, 'water', 7, 5.5, 4.2, 2.8, 17, 1, 2);
+    line(m, 'water', [[9, 8], [10, 13], [11, 18]], 0.7, 1, 2);
+    // đường: từ cổng lên cầu ngói, rẽ trái ra bến đò, rẽ phải lên vườn cam, lên bậc tới vực sâu
+    line(m, 'path', [[17, 45], [17, 31], [18, 25], [18, 11], [24, 6], [30, 3]], 0.9);
+    line(m, 'path', [[17, 28], [11, 30], [6, 29.5]], 0.7);
+    line(m, 'path', [[18, 11], [14, 12], [14, 9]], 0.7);
+    stairs(m, 13, 12, 2);
+    line(m, 'path', [[14, 8.5], [11, 9.2]], 0.6);
+    return () => {
+      // cầu ngói: mái che trên đoạn cầu qua sông
+      const br = m.objects.filter((o) => o.kind === 'bridge' && Math.abs(o.x / T - 18) < 2 && o.y / T > 11 && o.y / T < 25);
+      if (br.length) {
+        const y0 = Math.min(...br.map((o) => o.y));
+        const y1 = Math.max(...br.map((o) => o.y));
+        const x0 = Math.min(...br.map((o) => o.x));
+        m.objects.push({ kind: 'roofbridge', x: x0, y: y0, h: y1 - y0 + T, w: Math.max(...br.map((o) => o.x)) - x0 + T, sortY: y1 + T });
+        m.lights.push({ x: x0 + 16, y: y0 - 4, r: 40, c: [255, 160, 90] }, { x: x0 + 16, y: y1 + 20, r: 40, c: [255, 160, 90] });
+      }
+      // bến đò: đò neo, chòi lá, cọc gỗ
+      place(m, 'ferry', 4, 27.4, {}, null);
+      place(m, 'hut', 2, 31, {}, [2, 32, 5, 33]);
+      // đá kê chân ra cù lao, rương báu
+      for (const [x, y] of [[11.6, 25.3], [10.6, 24.6]]) m.objects.push({ kind: 'steppingstone', x: x * T, y: y * T });
+      for (const [x, y] of [[11, 25], [10, 24]]) { m.water[idx(m, x, y)] = 0; m.spot[idx(m, x, y)] = -1; }
+      place(m, 'chest', 9, 22.8, { glow: [255, 210, 80] }, null);
+      // vườn cam ngay ngắn bên bờ bắc, hàng rào quanh
+      for (let y = 1; y < 6; y += 2) for (let x = 20; x < 32; x += 3) if (m.path[idx(m, x, y)] <= 0 && m.water[idx(m, x, y)] <= 0) place(m, 'tree', x, y, { t: 'fruit', s: 0.7 }, [x, y, x, y]);
+      m.objects.push({ kind: 'fence', x: 19 * T, y: 7 * T + 6, len: 13 * T });
+      // xóm nhỏ phía nam
+      for (const [x, y, w, v] of [[9, 35, 4, 'tile'], [22, 34, 3, 'thatch'], [24, 40, 4, 'tile']]) {
+        m.objects.push({ kind: 'house2', x: x * T, y: y * T, w, h: 3, v, s: 0.3 });
+        rect(m, 'block', x, y, x + w - 1, y + 2);
+        m.lights.push({ x: (x + w / 2) * T, y: (y + 3) * T, r: 34, c: [255, 190, 110] });
+      }
+      place(m, 'woodpile', 14, 37, {}, [14, 37, 14, 37]);
+      place(m, 'rack', 6.5, 32.5, {}, null);
+      scatter(m, r, 'boat', 2, { onWater: true, minDepth: 2 });
+      props(m, r, 'reed', 40, { area: (x, y) => nearWater(m, x, y, 1) });
+      pathLanterns(m, r, 20);
+      forest(m, r, [{ t: 'round' }, { t: 'round', c: 1 }, { t: 'fruit' }, { t: 'banana' }, { t: 'round' }, { t: 'round', c: 1 }, { t: 'blossom' }, { t: 'pine' }], { edge: 2.6, clump: 0.62 });
+      props(m, r, 'tallgrass', 70);
+      props(m, r, 'flower', 40);
+      props(m, r, 'bush', 16);
+    };
+  },
+
+  /** Suối Thác Rừng: ba tầng đất, hồ trên cùng đổ thác xuống vũng chân thác, suối chảy tiếp xuống suối đá; tượng đá cổ và cây cổ thụ. */
+  suoi(m, r) {
+    rect(m, 'hi', 0, 0, 33, 26, 1);
+    rect(m, 'hi', 0, 0, 33, 12, 2);
+    blob(m, 'hi', 6, 13, 5, 1.6, 7, 2);
+    blob(m, 'hi', 28, 27, 5, 1.4, 8, 1);
+    // nước: hồ trên (2), thác, vũng chân thác (1), suối, thác nhỏ, suối đá (0)
+    blob(m, 'water', 17, 6, 7.5, 3.6, 21, 1, 2);
+    line(m, 'water', [[17, 9], [17, 13.2]], 1.1, 1, 1);
+    blob(m, 'water', 17, 16.2, 4.2, 2.6, 22, 1, 1);
+    line(m, 'water', [[16, 18], [13, 22], [12, 27.2]], 0.8, 1, 0);
+    blob(m, 'water', 11, 31, 3.8, 2.6, 23, 1, 0);
+    line(m, 'water', [[8, 32], [3, 35], [-1, 37]], 0.8, 1, 0);
+    // đường mòn zic zắc lên các tầng
+    line(m, 'path', [[17, 45], [18, 36], [21, 31], [21, 27]], 0.8);
+    stairs(m, 20, 27, 2);
+    line(m, 'path', [[21, 26], [22, 20], [23, 14]], 0.75);
+    stairs(m, 23, 13, 2);
+    line(m, 'path', [[24, 12], [25, 9], [24, 5]], 0.75);
+    line(m, 'path', [[21, 22], [8, 20], [6, 19]], 0.6);
+    blob(m, 'plaza', 6, 19, 2.6, 2.2, 9);
+    line(m, 'path', [[18, 36], [14, 34]], 0.6);
+    return () => {
+      place(m, 'tree', 3.2, 17.6, { t: 'giant', s: 1.15 }, [2, 17, 4, 17]);
+      place(m, 'statue', 6, 18.6, {}, [6, 18, 6, 18]);
+      for (const a of [0, 1.2, 2.4, 3.6, 4.8]) place(m, 'rock', 6 + Math.cos(a) * 2.6, 19 + Math.sin(a) * 2, { mossy: 1 }, null);
+      m.lights.push({ x: 6 * T + 8, y: 18 * T, r: 44, c: [140, 255, 180] });
+      // khu bí mật: lối mòn xuyên rừng phía đông ra hang đá có rương báu
+      carve(m, [[18, 36], [24, 37.5], [29, 36]], 0.45, [30, 35.5, 1.6]);
+      place(m, 'shrine', 30, 34.6, {}, null);
+      place(m, 'chest', 31.4, 36.2, { glow: [255, 210, 80] }, null);
+      m.lights.push({ x: 30 * T, y: 34 * T, r: 40, c: [255, 160, 90] });
+      const tp = { x: 26, y: 22 };
+      m.objects.push({ kind: 'tent', x: tp.x * T + 16, y: tp.y * T + 24 }, { kind: 'campfire', x: tp.x * T + 16, y: tp.y * T + 42 });
+      m.lights.push({ x: tp.x * T + 16, y: tp.y * T + 40, r: 60, c: [255, 150, 60] });
+      rect(m, 'block', 26, 22, 27, 23);
+      scatter(m, r, 'rock', 14, { onWater: true, minDepth: 1 });
+      forest(m, r, [{ t: 'pine' }, { t: 'pine' }, { t: 'round', c: 1 }, { t: 'pine' }, { t: 'round' }], { edge: 3.4, clump: 0.55, dens: 0.95 });
+      scatter(m, r, 'tree', 6, { pad: 1, solid: true, extra: { t: 'giant' } });
+      props(m, r, 'fern', 40);
+      props(m, r, 'mushroom', 26);
+      props(m, r, 'log', 6, { solid: true });
+      props(m, r, 'stump', 8, { solid: true });
+      props(m, r, 'tallgrass', 50);
+      props(m, r, 'rock', 12, { solid: true, extra: { mossy: 1 } });
+    };
+  },
+
+  /** Biển Đảo: biển phía bắc và đông, mũi đá có hải đăng, cầu tàu dài ra biển sâu, làng chài nhà sàn, xác tàu trên rạn san hô. */
+  bien(m, r) {
+    for (let y = 0; y < m.h; y++) {
+      for (let x = 0; x < m.w; x++) {
+        const coast = 11 + Math.sin(x * 0.35) * 1.5 + vnoise(x * 0.3, 1, 4) * 2;
+        const east = 27 + Math.sin(y * 0.3) * 1.2 + vnoise(1, y * 0.3, 6) * 2 + Math.max(0, y - 30) * 0.6;
+        if (y < coast || (x > east && y < 36)) {
+          m.water[idx(m, x, y)] = 1;
+          m.spot[idx(m, x, y)] = x < 12 ? 1 : 2;
+        }
+      }
+    }
+    // mũi đá cao phía tây bắc nhô ra biển
+    blob(m, 'hi', 4, 12, 6, 6, 9);
+    rect(m, 'hi', 0, 7, 8, 18);
+    for (let i = 0; i < m.w * m.h; i++) if (m.hi[i] > 0) { m.water[i] = 0; m.spot[i] = -1; }
+    // vũng triều trên bãi cát (vũng 0)
+    blob(m, 'water', 8, 33, 3.6, 2.6, 31, 1, 0);
+    // đường lát gỗ: cổng lên bãi, cầu tàu dài ra biển, lối lên mũi đá
+    line(m, 'path', [[17, 45], [17, 18], [17, 3]], 0.8);
+    line(m, 'path', [[17, 26], [10, 27], [7, 22], [7, 20]], 0.6);
+    stairs(m, 6, 19, 2);
+    line(m, 'path', [[7, 18], [6, 14], [8, 11]], 0.6);
+    line(m, 'path', [[17, 30], [23, 30], [25, 26]], 0.6);
+    return () => {
+      place(m, 'lighthouse', 3.4, 12, {}, [2, 10, 4, 12]);
+      m.lights.push({ x: 3.4 * T + 8, y: 9 * T, r: 90, c: [255, 240, 170] });
+      for (const [x, y] of [[9, 9], [10, 11], [9.5, 13.5], [1, 6.5]]) place(m, 'rock', x, y, { big: 1 }, null);
+      // làng chài nhà sàn dọc bờ đông
+      for (const [x, y] of [[23, 15], [23, 21], [22, 34]]) {
+        m.objects.push({ kind: 'house2', x: x * T, y: y * T, w: 3, h: 3, v: 'beach', s: 0.5 });
+        rect(m, 'block', x, y, x + 2, y + 2);
+        m.lights.push({ x: (x + 1.5) * T, y: (y + 3) * T, r: 34, c: [255, 190, 110] });
+      }
+      place(m, 'rack', 25.5, 25, {}, null);
+      place(m, 'boat', 26, 28.5, { beached: 1 }, null);
+      place(m, 'boat', 20.5, 12.6, { beached: 1 }, null);
+      for (const [x, y] of [[19, 22], [20, 23], [13, 24], [14, 38]]) place(m, 'crate', x, y, {}, [Math.floor(x), Math.floor(y), Math.floor(x), Math.floor(y)]);
+      place(m, 'barrel', 21, 24, {}, [21, 24, 21, 24]);
+      // xác tàu trên rạn, rương báu ở hang dưới mũi đá
+      place(m, 'wreck', 27, 4, {}, null);
+      place(m, 'chest', 1.2, 21, { glow: [255, 210, 80] }, null);
+      place(m, 'cave', 1.4, 19.4, {}, null);
+      scatter(m, r, 'coral', 50, { onWater: true, minDepth: 1 });
+      m.objects = m.objects.filter((o) => !(o.kind === 'coral' && !inWater(m, o)));
+      for (let k = 0; k < 8; k++) place(m, 'umbrella', 11 + (k % 4) * 2.2, 36 + Math.floor(k / 4) * 3, {}, null);
+      props(m, r, 'beachchair', 6, { area: (x, y) => y > 34 });
+      forest(m, r, [{ t: 'palm' }, { t: 'palm' }, { t: 'palm' }, { t: 'banana' }], { edge: 2, clump: 0.7, dens: 0.7 });
+      props(m, r, 'tallgrass', 50, { extra: { dune: 1 } });
+      props(m, r, 'starfish', 20);
+      props(m, r, 'shell', 40);
+      props(m, r, 'driftwood', 8);
+      for (const [x, y] of [[12, 16], [13, 17], [11, 17.5], [27, 38], [28, 39], [5, 40], [6, 41.4], [30, 41]]) place(m, 'tree', x, y, { t: 'palm', s: 0.9 }, [Math.floor(x), Math.floor(y), Math.floor(x), Math.floor(y)]);
+      props(m, r, 'crab', 6);
+      props(m, r, 'rock', 10, { solid: true });
+    };
+  },
+
+  /** Hồ Băng Cực Quang: hồ đóng băng đi lại được, có lỗ khoan câu cá; vực băng xanh trên cao nguyên dưới tháp băng cổ. */
+  bang(m, r) {
+    blob(m, 'frozen', 17, 22, 12, 7.5, 41);
+    blob(m, 'water', 12, 23, 1.6, 1.4, 43, 1, 0);
+    blob(m, 'water', 27.6, 18.4, 3.2, 3, 44, 1, 1);
+    rect(m, 'hi', 0, 0, 33, 10);
+    blob(m, 'hi', 17, 10, 11, 1.8, 46);
+    blob(m, 'water', 17, 5.5, 5.5, 2.6, 45, 1, 2);
+    for (let i = 0; i < m.w * m.h; i++) if (m.water[i] > 0) m.frozen[i] = 0;
+    line(m, 'path', [[17, 45], [17, 31]], 0.8);
+    line(m, 'path', [[17, 31], [7, 27], [5, 18], [7, 13]], 0.7);
+    stairs(m, 7, 12, 2);
+    line(m, 'path', [[7.5, 11], [12, 8.5]], 0.7);
+    line(m, 'path', [[17, 31], [26, 31], [29, 26], [30, 21]], 0.6);
+    return () => {
+      place(m, 'icecastle', 17, 2, {}, [12, 0, 22, 2]);
+      m.lights.push({ x: 17 * T, y: 2 * T, r: 80, c: [140, 220, 255] });
+      for (const [x, y] of [[9, 5], [25, 4], [27, 7], [7, 8]]) place(m, 'icecrystal', x, y, { glow: [140, 230, 255], s: 0.9 }, [Math.floor(x), Math.floor(y), Math.floor(x), Math.floor(y)]);
+      // vết nứt trên mặt hồ
+      for (let k = 0; k < 9; k++) {
+        const pts = [];
+        let x = 8 + r() * 18;
+        let y = 16 + r() * 12;
+        for (let j = 0; j < 6; j++) {
+          pts.push([x * T, y * T]);
+          x += (r() - 0.5) * 2.4;
+          y += (r() - 0.5) * 1.6;
+        }
+        m.objects.push({ kind: 'crack', pts, x: pts[0][0], y: 0 });
+      }
+      // lều câu băng cạnh lỗ khoan, làng lều tuyết phía đông nam
+      place(m, 'tent', 10, 21.5, { snow: 1 }, [10, 21, 10, 21]);
+      place(m, 'campfire', 13.6, 25.4, {}, null);
+      m.lights.push({ x: 13.6 * T, y: 25 * T, r: 50, c: [255, 150, 60] });
+      for (const [x, y] of [[24, 36], [28, 39], [22, 40]]) { m.objects.push({ kind: 'igloo', x: x * T, y: y * T }); rect(m, 'block', x, y, x + 1, y + 1); }
+      place(m, 'snowman', 26, 34, {}, [26, 34, 26, 34]);
+      place(m, 'snowman', 20, 32.6, {}, [20, 32, 20, 32]);
+      place(m, 'woodpile', 25, 41, { snow: 1 }, [25, 41, 25, 41]);
+      // khu bí mật: hang băng ở vách đông bắc, có rương báu
+      carve(m, [[30, 21], [31, 15], [31, 12]], 0.45, null);
+      place(m, 'cave', 31, 10.4, { ice: 1 }, null);
+      place(m, 'chest', 32, 12.4, { glow: [140, 230, 255] }, null);
+      forest(m, r, [{ t: 'pine', snow: 1 }, { t: 'pine', snow: 1 }, { t: 'pine' }, { t: 'deadtree' }], { edge: 3, clump: 0.6 });
+      props(m, r, 'icespike', 16, { solid: true });
+      props(m, r, 'rock', 10, { solid: true, extra: { snow: 1 } });
+      props(m, r, 'bush', 12);
+    };
+  },
+
+  /** Hang Dung Nham: hang đá khoét từng gian, sông dung nham chảy qua có cầu đá, đền đá đen quanh hồ dung nham ở gian trên cao. */
+  hang(m, r) {
+    const cave = new Float32Array(m.w * m.h);
+    const mm = { ...m, cave };
+    blob(mm, 'cave', 17, 39, 6, 5, 1);
+    blob(mm, 'cave', 8, 31, 6, 5, 2);
+    blob(mm, 'cave', 26, 25, 6.5, 6, 3);
+    blob(mm, 'cave', 17, 9, 11, 7.5, 4);
+    blob(mm, 'cave', 13, 22, 5, 4, 5);
+    line(mm, 'cave', [[17, 45], [17, 39], [12, 34], [10, 28], [13, 22], [22, 25], [24, 18], [21, 14]], 1.6);
+    line(mm, 'cave', [[8, 31], [3, 28], [2, 23]], 1);
+    line(mm, 'cave', [[34, 30], [27, 33], [20, 31], [14, 28], [6, 37], [-1, 40]], 2.4);
+    blob(mm, 'cave', 30, 12, 4, 3, 8);
+    line(mm, 'cave', [[30, 12], [27, 18]], 1.4);
+    blob(mm, 'cave', 2.5, 21, 2, 2, 6);
+    for (let i = 0; i < m.w * m.h; i++) if (cave[i] <= 0) m.block[i] = 2;
+    // sông dung nham chảy chéo
+    line(m, 'lava', [[34, 30], [27, 33], [20, 31], [14, 28], [6, 37], [-1, 40]], 1.3);
+    blob(m, 'lava', 30, 12, 3, 2.2, 7);
+    for (let i = 0; i < m.w * m.h; i++) if (m.block[i] === 2) m.lava[i] = 0;
+    // vũng nước ngầm (0), hồ phát sáng (1), hồ dung nham của thủy quái (2) trên tầng cao
+    blob(m, 'water', 6.5, 31, 2.8, 2.2, 61, 1, 0);
+    blob(m, 'water', 28, 23, 3.4, 3, 62, 1, 1);
+    rect(m, 'hi', 0, 0, 33, 14);
+    blob(m, 'water', 17, 7, 6, 3, 63, 1, 2);
+    for (let i = 0; i < m.w * m.h; i++) if (m.block[i] === 2) { m.water[i] = 0; m.spot[i] = -1; }
+    line(m, 'path', [[17, 45], [17, 39], [12, 34], [10, 28], [13, 22], [22, 25], [24, 18], [21, 16]], 0.7);
+    stairs(m, 20, 15, 2);
+    line(m, 'path', [[20.5, 14], [20, 11]], 0.6);
+    line(m, 'path', [[10, 32], [9, 31]], 0.5);
+    return () => {
+      place(m, 'temple', 17, 2.4, {}, [12, 0, 22, 2]);
+      for (const dx of [-7, 7]) { place(m, 'pillar', 17 + dx, 9.6, {}, [17 + dx, 9, 17 + dx, 9]); place(m, 'brazier', 17 + dx * 0.6, 11, {}, [Math.floor(17 + dx * 0.6), 11, Math.floor(17 + dx * 0.6), 11]); m.lights.push({ x: (17 + dx * 0.6) * T + 8, y: 10.4 * T, r: 56, c: [255, 120, 40] }); }
+      m.lights.push({ x: 17 * T, y: 3 * T, r: 90, c: [255, 90, 40] });
+      // đường ray xe goòng trong đường hầm
+      m.objects.push({ kind: 'rails', pts: [[17, 44], [17, 39], [12, 34], [10.4, 30]], x: 0, y: 0 });
+      place(m, 'minecart', 15.6, 41, {}, [15, 41, 15, 41]);
+      // khu bí mật: khe nứt phía tây dẫn tới kho đá quý
+      const cols = ['#ff4a8a', '#4ae0ff', '#b86aff', '#ffd23a', '#6aff8a'];
+      for (let k = 0; k < 5; k++) place(m, 'gem', 1.6 + (k % 3) * 1.1, 20 + Math.floor(k / 3) * 1.4, { c: cols[k], glow: hex(cols[k]) }, null);
+      place(m, 'chest', 3.6, 21.6, { glow: [255, 210, 80] }, null);
+      for (const o of m.objects) if (o.kind === 'gem') m.lights.push({ x: o.x, y: o.y - 4, r: 24, c: o.glow });
+      props(m, r, 'crystal', 22, { solid: true, pad: 1 });
+      props(m, r, 'stalag', 26, { solid: true });
+      props(m, r, 'glowmush', 24);
+      props(m, r, 'bones', 8);
+      props(m, r, 'rock', 12, { solid: true, extra: { dark: 1 } });
+      for (const o of m.objects) if (o.kind === 'crystal') m.lights.push({ x: o.x, y: o.y - 4, r: 30, c: [120, 255, 230] });
+      for (const o of m.objects) if (o.kind === 'glowmush') m.lights.push({ x: o.x, y: o.y - 2, r: 18, c: [120, 200, 255] });
+      for (let i = 0; i < m.w * m.h; i += 3) if (m.lava[i] > 0) m.lights.push({ x: (i % m.w) * T + 8, y: Math.floor(i / m.w) * T + 8, r: 46, c: [255, 110, 30] });
+    };
+  },
+};
 
 function nearWater(m, x, y, r) {
   for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (inside(m, x + dx, y + dy) && m.water[idx(m, x + dx, y + dy)] > 0) return true;
@@ -394,6 +707,11 @@ export function blocked(m, px, py) {
   const ty = Math.floor(py / T);
   if (m.block[idx(m, tx, ty)]) return true;
   if (waterVal(m, px, py) > 0.5) return true;
+  // không đi xuyên qua mép tầng đất, trừ chỗ có bậc đá
+  const e = elevAt(m, px, py);
+  for (const [dx, dy] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
+    if (elevAt(m, px + dx, py + dy) !== e && !stairAt(m, px, py) && !stairAt(m, px + dx, py + dy)) return true;
+  }
   if (sample(m, m.lava, px, py) > 0.55) return true;
   return false;
 }
@@ -451,6 +769,8 @@ function paintGround(m) {
   const iceC = [hex('#cfe6f6'), hex('#bcdcf0'), hex('#e4f2fc')];
   const lavaC = [hex('#ff5a10'), hex('#ffb02a'), hex('#c02a08')];
   const fieldC = [hex('#6cbf3a'), hex('#5aa832'), hex('#3f8f9a')];
+  const cliff = (th.cliff || ['#9a7a52', '#7a5a3a', '#5a3e26']).map(hex);
+  const lip = hex(th.lip || th.edge);
   m.sparkles = [];
   m.shore = [];
   for (let py = 0; py < H; py++) {
@@ -511,6 +831,49 @@ function paintGround(m) {
           c = iceC[Math.floor(vnoise(px / 6, py / 6, 2) * 2.99)];
           if (hash2(px, py, 6) < 0.01) c = [255, 255, 255];
         }
+      }
+      // địa hình nhiều tầng: vách đất phía nam, mép tầng, bóng đổ xuống tầng thấp, mặt hồ đóng băng
+      const tx = px >> 4;
+      const ty = py >> 4;
+      const ti = ty * m.w + tx;
+      const lx = px & 15;
+      const fy = py & 15;
+      if (m.theme === 'bang' && sample(m, m.frozen, px, py) > 0.2) {
+        if (wv <= 0.42 && softVal(m, m.frozen, px, py, 8) > 0.5) {
+          const k = vnoise(px / 14, py / 9, 31);
+          c = mix([168, 214, 240], [214, 238, 252], k);
+          if (vnoise(px / 3, py / 40, 32) > 0.72) c = mix(c, [255, 255, 255], 0.35);
+          if (hash2(px, py, 33) < 0.006) c = [255, 255, 255];
+          if (softVal(m, m.frozen, px, py, 8) < 0.56) c = [236, 246, 255];
+        }
+      }
+      if (m.face[ti] && tb !== 2) {
+        if (m.stair[ti]) {
+          const step = fy % 4;
+          c = step === 0 ? cliff[2] : step === 1 ? mix(cliff[0], [255, 255, 255], 0.25) : cliff[0];
+          if (lx < 2 || lx > 13) c = cliff[1];
+        } else if (wv <= 0.5) {
+          const k = vnoise(px / 4, py / 3, 15);
+          c = k > 0.6 ? cliff[0] : k > 0.32 ? cliff[1] : cliff[2];
+          if ((py + Math.floor(vnoise(px / 6, 1, 16) * 4)) % 5 === 0) c = mix(c, [0, 0, 0], 0.22);
+          if (hash2(px >> 1, py, 17) < 0.03) c = mix(c, [0, 0, 0], 0.3);
+          if (fy < 2) c = lip;
+          else if (fy < 4) c = mix(c, [0, 0, 0], 0.35);
+          if (fy > 13) c = mix(c, [0, 0, 0], 0.3);
+          if (m.theme === 'bang' && fy < 5 && hash2(px, 1, 18) < 0.4) c = [240, 248, 255];
+        }
+      } else if (m.elev[ti] > 0 || ty > 0) {
+        const e = m.elev[ti];
+        const L = tx > 0 ? m.elev[ti - 1] : e;
+        const R = tx < m.w - 1 ? m.elev[ti + 1] : e;
+        const U = ty > 0 ? m.elev[ti - m.w] : e;
+        if (e > 0 && !m.face[ti]) c = mix(c, [255, 250, 230], 0.05 * e);
+        if (L < e && lx < 3 && !m.stair[ti]) c = lx === 0 ? cliff[2] : mix(c, cliff[1], 0.6);
+        if (R < e && lx > 12 && !m.stair[ti]) c = lx === 15 ? cliff[2] : mix(c, cliff[1], 0.6);
+        if (U < e && fy < 2 && !(ty > 0 && m.face[ti - m.w])) c = mix(c, [0, 0, 0], 0.25);
+        // bóng đổ ở chân vách và bên phải tầng cao
+        if (ty > 0 && m.face[ti - m.w] && fy < 5) c = mix(c, [10, 14, 30], 0.32 * (1 - fy / 5));
+        if (L > e && lx < 4 && !m.face[ti]) c = mix(c, [10, 14, 30], 0.25 * (1 - lx / 4));
       }
       const o = (py * W + px) * 4;
       d[o] = c[0];
@@ -577,6 +940,26 @@ function drawTree(g, top, o) {
       for (let i = 1; i < 9 * s; i++) P(top, x + Math.cos(a) * i, y - 8 + Math.sin(a) * i * 0.8 + (i * i) / 30, 2, 1, cols[i % 3]);
     }
     disc(top, x, y - 8, 2, '#6a4a2a');
+    return;
+  }
+  if (o.t === 'deadtree') {
+    shadow(g, x + 2, y + 2, 5);
+    P(g, x - 1, y - 14, 3, 16, '#5a4636');
+    for (const [bx, by, l, dir] of [[0, -12, 6, -1], [1, -9, 5, 1], [0, -6, 4, -1]]) for (let k = 0; k < l; k++) P(top, x + bx + dir * k, y + by - (k >> 1), 1, 1, '#6a5444');
+    P(top, x - 2, y - 15, 5, 1, '#f4f8ff');
+    return;
+  }
+  if (o.t === 'banyan') {
+    // cây đa: thân to nhiều rễ phụ, tán rất rộng
+    shadow(g, x + 4, y + 4, 26, 0.45);
+    P(g, x - 6, y - 10, 12, 13, '#5a3e26');
+    P(g, x - 6, y - 10, 3, 13, '#7a5636');
+    for (let k = 0; k < 7; k++) P(g, x - 10 + k * 3.4, y - 6 + (k % 2) * 2, 1, 9, '#6a4a2e');
+    P(g, x - 12, y + 1, 24, 2, '#4a2e1a');
+    canopy(top, x - 9, y - 20, 13, LEAVES[1], 0.3);
+    canopy(top, x + 9, y - 19, 13, LEAVES[1], 0.6);
+    canopy(top, x, y - 27, 15, LEAVES[0], 0.8);
+    for (let k = 0; k < 6; k++) P(top, x - 14 + k * 6, y - 8, 1, 6, '#6a4a2e');
     return;
   }
   if (o.t === 'banana') {
@@ -677,8 +1060,9 @@ function drawObject(g, top, o, m) {
       return;
     case 'rock':
       shadow(g, x, y + 1, 5);
-      disc(g, x, y - 1, 5, o.dark ? '#3a2e38' : '#6a6a72', 0.7);
-      disc(g, x - 1, y - 2, 3.5, o.dark ? '#4e3e4a' : '#8a8a92', 0.7);
+      disc(g, x, y - 1, o.big ? 9 : 5, o.dark ? '#3a2e38' : '#6a6a72', 0.7);
+      disc(g, x - 1, y - 2, o.big ? 7 : 3.5, o.dark ? '#4e3e4a' : '#8a8a92', 0.7);
+      if (o.mossy) { disc(g, x - 1, y - 4, 3, '#4a8a3a', 0.5); P(g, x - 2, y - 5, 2, 1, '#7ac05a'); }
       P(g, x - 2, y - 4, 2, 1, '#b0b0b8');
       if (o.snow) disc(g, x - 1, y - 3, 3, '#f4f8ff', 0.5);
       return;
@@ -710,9 +1094,29 @@ function drawObject(g, top, o, m) {
       P(g, x - 2, y - 2, 4, 5, '#d8c48a');
       return;
     case 'bridge':
-      for (let k = 0; k < 4; k++) P(g, o.x, o.y + k * 4, T, 3, k % 2 ? '#9a6a3a' : '#b07a44');
-      P(g, o.x, o.y, 1, T, '#5a3a20');
-      P(g, o.x + T - 1, o.y, 1, T, '#5a3a20');
+      if (o.v) {
+        // cầu chạy dọc: ván ngang, lan can hai bên
+        for (let k = 0; k < 4; k++) {
+          P(g, o.x, o.y + k * 4, T, 3, k % 2 ? '#9a6a3a' : '#b07a44');
+          P(g, o.x, o.y + k * 4 + 3, T, 1, '#5a3a20');
+          P(g, o.x + 2 + ((k * 5) % 9), o.y + k * 4 + 1, 1, 1, '#7a4a28');
+        }
+        if (o.edgeL) { P(g, o.x, o.y, 2, T, '#5a3a20'); P(top, o.x, o.y - 4, 2, 6, '#6a4426'); P(top, o.x, o.y - 5, 2, 1, '#8a5a32'); }
+        if (o.edgeR) { P(g, o.x + T - 2, o.y, 2, T, '#5a3a20'); P(top, o.x + T - 2, o.y - 4, 2, 6, '#6a4426'); P(top, o.x + T - 2, o.y - 5, 2, 1, '#8a5a32'); }
+      } else {
+        for (let k = 0; k < 4; k++) {
+          P(g, o.x + k * 4, o.y, 3, T, k % 2 ? '#9a6a3a' : '#b07a44');
+          P(g, o.x + k * 4 + 3, o.y, 1, T, '#5a3a20');
+        }
+        if (o.edgeT) { P(g, o.x, o.y, T, 2, '#5a3a20'); P(top, o.x, o.y - 5, T, 2, '#8a5a32'); P(top, o.x + 7, o.y - 5, 2, 6, '#6a4426'); }
+        if (o.edgeB) { P(g, o.x, o.y + T - 2, T, 2, '#5a3a20'); P(g, o.x + 7, o.y + T - 6, 2, 6, '#6a4426'); }
+      }
+      disc(g, o.x + T / 2 + 2, o.y + T + 1, 6, 'rgba(5,20,30,0.25)', 0.3);
+      return;
+    case 'lavabridge':
+      for (let k = 0; k < 4; k++) for (let j = 0; j < 2; j++) P(g, o.x + j * 8 + (k % 2) * 4 - 2, o.y + k * 4, 8, 4, ['#5a5058', '#6a606a', '#4a424a'][(k + j) % 3]);
+      P(g, o.x, o.y, 1, T, '#2a2228');
+      P(g, o.x + T - 1, o.y, 1, T, '#2a2228');
       return;
     case 'falls':
       // vách đá phía trên vũng sâu, nước đổ xuống vẽ động trong drawAnimated
@@ -883,7 +1287,7 @@ function reserve(m, px, py, rad) {
 function freeTile(m, x, y) {
   if (!inside(m, x, y)) return false;
   const j = idx(m, x, y);
-  return m.water[j] <= 0 && m.path[j] <= 0 && m.plaza[j] <= 0 && m.lava[j] <= 0 && !m.block[j] && m.field[j] <= 0 && !m.keep[j];
+  return m.water[j] <= 0 && m.path[j] <= 0 && m.plaza[j] <= 0 && m.lava[j] <= 0 && !m.block[j] && m.field[j] <= 0 && !m.keep[j] && m.frozen[j] <= 0 && !m.face[j];
 }
 /** Trồng rừng: rất dày sát mép bản đồ, và thành từng lùm bên trong theo nhiễu. */
 function forest(m, r, kinds, opts = {}) {
@@ -901,7 +1305,7 @@ function forest(m, r, kinds, opts = {}) {
         for (let dx = -1; dx <= 1 && ok; dx++) {
           if (!inside(m, x + dx, y + dy)) continue;
           const j = idx(m, x + dx, y + dy);
-          if (m.path[j] > 0 || m.water[j] > 0 || m.plaza[j] > 0 || m.keep[j] || m.lava[j] > 0) ok = false;
+          if (m.path[j] > 0 || m.water[j] > 0 || m.plaza[j] > 0 || m.keep[j] || m.lava[j] > 0 || m.frozen[j] > 0 || m.face[j]) ok = false;
         }
       }
       if (!ok) continue;
@@ -941,81 +1345,6 @@ function houses(m, r, n, variants, area) {
 }
 function props(m, r, kind, n, opts = {}) {
   scatter(m, r, kind, n, { pad: opts.pad ?? 0, solid: opts.solid, area: opts.area, extra: opts.extra });
-}
-
-/** Trang trí thêm cho bản đồ câu cá, sau khi đã cắm cột mốc chỗ câu và cổng. */
-function decorateFishing(m, r, place) {
-  for (const o of m.objects) if (o.kind === 'marker') reserve(m, o.x, o.y, 2);
-  reserve(m, 17 * T + 8, 45 * T, 3);
-  reserve(m, m.spawn.x, m.spawn.y, 1);
-  if (place === 'ao') {
-    houses(m, r, 3, ['thatch', 'tile', 'thatch']);
-    for (let i = 0; i < 2; i++) {
-      const p = fitRect(m, r, 4, 3);
-      if (p) m.objects.push({ kind: 'garden', x: p.x * T, y: p.y * T, w: 4, h: 3 });
-    }
-    props(m, r, 'haystack', 5, { solid: true, pad: 1 });
-    props(m, r, 'well', 1, { solid: true, pad: 1 });
-    props(m, r, 'chicken', 7);
-    forest(m, r, [{ t: 'round' }, { t: 'bamboo' }, { t: 'banana' }, { t: 'round', c: 1 }, { t: 'bamboo' }], { edge: 3, clump: 0.6 });
-    props(m, r, 'tallgrass', 70);
-    props(m, r, 'stump', 4, { solid: true });
-  } else if (place === 'song') {
-    houses(m, r, 2, ['thatch', 'tile']);
-    props(m, r, 'woodpile', 3, { solid: true, pad: 1 });
-    props(m, r, 'log', 5, { solid: true });
-    props(m, r, 'rack', 2, { pad: 1 });
-    forest(m, r, [{ t: 'round' }, { t: 'banana' }, { t: 'round', c: 1 }, { t: 'blossom' }, { t: 'round' }, { t: 'fruit' }, { t: 'palm' }, { t: 'round', c: 1 }], { edge: 3, clump: 0.6 });
-    props(m, r, 'tallgrass', 70);
-    props(m, r, 'chicken', 4);
-  } else if (place === 'suoi') {
-    const tp = fitRect(m, r, 2, 2);
-    if (tp) {
-      m.objects.push({ kind: 'tent', x: tp.x * T + 16, y: tp.y * T + 24 }, { kind: 'campfire', x: tp.x * T + 16, y: tp.y * T + 42 });
-      m.lights.push({ x: tp.x * T + 16, y: tp.y * T + 40, r: 60, c: [255, 150, 60] });
-    }
-    props(m, r, 'log', 8, { solid: true });
-    props(m, r, 'stump', 10, { solid: true });
-    forest(m, r, [{ t: 'pine' }, { t: 'pine' }, { t: 'round', c: 1 }, { t: 'pine' }], { edge: 4, clump: 0.56, dens: 0.95 });
-    props(m, r, 'mushroom', 30);
-    props(m, r, 'tallgrass', 60);
-    props(m, r, 'rock', 10, { solid: true });
-  } else if (place === 'bien') {
-    houses(m, r, 2, ['beach', 'beach'], (x, y) => y > 18);
-    props(m, r, 'crate', 6, { solid: true });
-    props(m, r, 'barrel', 5, { solid: true });
-    props(m, r, 'beachchair', 5, { pad: 1 });
-    props(m, r, 'umbrella', 3, { solid: true, pad: 1 });
-    forest(m, r, [{ t: 'palm' }, { t: 'palm' }, { t: 'banana' }], { edge: 3, clump: 0.66, dens: 0.75 });
-    props(m, r, 'tallgrass', 40, { extra: { dune: 1 } });
-    props(m, r, 'starfish', 16);
-  } else if (place === 'bang') {
-    props(m, r, 'snowman', 3, { solid: true, pad: 1 });
-    const tp = fitRect(m, r, 2, 2);
-    if (tp) {
-      m.objects.push({ kind: 'tent', x: tp.x * T + 16, y: tp.y * T + 24, snow: 1 }, { kind: 'campfire', x: tp.x * T + 16, y: tp.y * T + 42 });
-      m.lights.push({ x: tp.x * T + 16, y: tp.y * T + 40, r: 60, c: [255, 150, 60] });
-    }
-    props(m, r, 'woodpile', 2, { solid: true, pad: 1, extra: { snow: 1 } });
-    forest(m, r, [{ t: 'pine', snow: 1 }, { t: 'pine', snow: 1 }, { t: 'pine' }], { edge: 3, clump: 0.6 });
-    props(m, r, 'icespike', 14, { solid: true });
-    props(m, r, 'rock', 8, { solid: true, extra: { snow: 1 } });
-  } else if (place === 'hang') {
-    for (const o of m.objects) if (o.kind === 'crystal') o.lit = 1;
-    props(m, r, 'crystal', 20, { solid: true, pad: 1 });
-    props(m, r, 'stalag', 24, { solid: true });
-    props(m, r, 'glowmush', 26);
-    props(m, r, 'bones', 8);
-    props(m, r, 'minecart', 2, { solid: true, pad: 1 });
-    props(m, r, 'rock', 12, { solid: true, extra: { dark: 1 } });
-    for (const o of m.objects) {
-      if (o.kind === 'crystal' && !o.lit) {
-        o.lit = 1;
-        m.lights.push({ x: o.x, y: o.y - 4, r: 30, c: [120, 255, 230] });
-      }
-      if (o.kind === 'glowmush') m.lights.push({ x: o.x, y: o.y - 2, r: 18, c: [120, 200, 255] });
-    }
-  }
 }
 
 /** Trang trí thêm cho sảnh: hàng cây viền, nhà dân, chậu hoa, thùng hàng trước chợ. */
@@ -1100,67 +1429,6 @@ function pathLanterns(m, r, every) {
   }
 }
 
-/** Lớp chi tiết thứ hai cho từng bản đồ: vườn rau, hàng rào, cầu tàu, khu bí mật, tàu đắm, đá quý, khu thủy quái. */
-function decorateExtra(m, r, place) {
-  if (place !== 'hang') addPiers(m);
-  if (place === 'ao') {
-    for (const h of m.objects.filter((o) => o.kind === 'house2')) {
-      m.objects.push({ kind: 'fence', x: h.x - 26, y: h.y + h.h * T + 4, len: 22 }, { kind: 'fence', x: h.x + h.w * T + 4, y: h.y + h.h * T + 4, len: 22 });
-    }
-    pathLanterns(m, r, 22);
-    props(m, r, 'fern', 12);
-  } else if (place === 'song') {
-    scatter(m, r, 'tree', 10, { pad: 1, solid: true, extra: { t: 'fruit' } });
-    pathLanterns(m, r, 30);
-    props(m, r, 'fern', 10);
-  } else if (place === 'suoi') {
-    // khu bí mật: lối mòn nhỏ xuyên rừng phía tây dẫn tới miếu cổ và rương báu
-    carve(m, [[8, 26], [5, 28], [3, 31]], 0.55, [2.6, 32, 1.7]);
-    m.objects.push({ kind: 'shrine', x: 2 * T + 10, y: 31 * T + 6 }, { kind: 'chest', x: 4 * T + 2, y: 33 * T + 2, glow: [255, 210, 80] });
-    rect(m, 'block', 2, 31, 2, 31);
-    m.lights.push({ x: 2 * T + 10, y: 31 * T, r: 40, c: [255, 160, 90] });
-    for (let k = 0; k < 6; k++) m.objects.push({ kind: 'glowmush', x: (1.4 + r() * 3) * T, y: (32 + r() * 2) * T, s: r() });
-    scatter(m, r, 'tree', 6, { pad: 1, solid: true, extra: { t: 'giant' } });
-    props(m, r, 'fern', 30);
-  } else if (place === 'bien') {
-    props(m, r, 'coral', 28, { extra: {} });
-    scatter(m, r, 'coral', 28, { onWater: true, minDepth: 1 });
-    m.objects = m.objects.filter((o) => !(o.kind === 'coral' && !inWater(m, o)));
-    for (const [tx, ty] of [[9, 3], [25, 3], [8, 5]]) {
-      if (m.water[idx(m, tx, ty)] > 0 && m.depth[idx(m, tx, ty)] >= 2) {
-        m.objects.push({ kind: 'wreck', x: tx * T, y: ty * T + 8 });
-        break;
-      }
-    }
-    const c = fitRect(m, r, 1, 1, (x, y) => y < 16);
-    if (c) m.objects.push({ kind: 'chest', x: c.x * T + 8, y: c.y * T + 12, glow: [255, 210, 80] });
-  } else if (place === 'bang') {
-    props(m, r, 'icecrystal', 8, { solid: true, pad: 1, extra: { glow: [140, 230, 255] } });
-  } else if (place === 'hang') {
-    const cols = ['#ff4a8a', '#4ae0ff', '#b86aff', '#ffd23a', '#6aff8a'];
-    for (let k = 0; k < 12; k++) {
-      const before = m.objects.length;
-      props(m, r, 'gem', 1, { solid: true, pad: 1 });
-      if (m.objects.length > before) {
-        const o = m.objects[m.objects.length - 1];
-        o.c = cols[k % cols.length];
-        o.glow = hex(o.c);
-      }
-    }
-    // khu thủy quái: hai lò lửa và hai cột sọ hai bên chỗ câu sâu nhất
-    const mk = m.objects.find((o) => o.kind === 'marker' && o.i === 2);
-    if (mk) {
-      for (const [dx, kind] of [[-30, 'brazier'], [30, 'brazier'], [-46, 'pillar'], [46, 'pillar']]) {
-        const tx = Math.floor((mk.x + dx) / T);
-        const ty = Math.floor((mk.y + 6) / T);
-        if (!inside(m, tx, ty) || m.water[idx(m, tx, ty)] > 0) continue;
-        m.objects.push({ kind, x: mk.x + dx, y: mk.y + 6 });
-        m.block[idx(m, tx, ty)] = 1;
-        if (kind === 'brazier') m.lights.push({ x: mk.x + dx, y: mk.y - 10, r: 56, c: [255, 120, 40] });
-      }
-    }
-  }
-}
 function inWater(m, o) {
   const i = idx(m, Math.floor(o.x / T), Math.floor(o.y / T));
   return m.water[i] > 0 && m.depth[i] <= 3;
@@ -1695,6 +1963,192 @@ function drawProp(g, top, o, m) {
         P(top, gx, y - gh, 1, 1, '#ffffff');
       }
       return;
+    case 'dinh': {
+      // đình làng: nền đá, cột đỏ, mái ngói cong hai tầng, đầu đao vểnh
+      const x0 = x - 5 * T;
+      const y0 = y - 3 * T - 12;
+      const wd = 10 * T + 8;
+      shadow(g, x + 6, y + 2, wd / 2, 0.15);
+      P(g, x0 - 4, y0 + 52, wd + 8, 12, '#9a9088');
+      P(g, x0 - 4, y0 + 52, wd + 8, 2, '#c8c0b4');
+      for (let k = 0; k < 4; k++) P(g, x - 12 + k * 6, y0 + 60 + k * 0, 24 - k * 6 > 0 ? 6 : 6, 4, '#b8b0a4');
+      P(g, x0, y0 + 30, wd, 22, '#6a2a1a');
+      for (let k = 0; k <= 8; k++) { P(g, x0 + 2 + k * (wd - 6) / 8, y0 + 30, 3, 22, '#b02a1a'); P(g, x0 + 2 + k * (wd - 6) / 8, y0 + 30, 1, 22, '#d8442a'); }
+      P(g, x - 10, y0 + 36, 20, 16, '#3a1a10');
+      P(g, x - 9, y0 + 37, 8, 15, '#7a2a14');
+      P(g, x + 1, y0 + 37, 8, 15, '#7a2a14');
+      P(g, x - 1, y0 + 40, 2, 3, '#ffd23a');
+      for (let rr = 0; rr < 22; rr++) {
+        const sag = Math.round(Math.sin((rr / 22) * Math.PI) * 0);
+        const t2 = rr / 22;
+        P(g, x0 - 8 + sag, y0 + 8 + rr, wd + 16, 1, t2 < 0.1 ? '#e07a50' : t2 < 0.6 ? '#b84a2a' : '#8a3420');
+        if (rr % 3 === 2) P(g, x0 - 8, y0 + 8 + rr, wd + 16, 1, 'rgba(0,0,0,0.18)');
+      }
+      for (let rr = 0; rr < 10; rr++) P(g, x0 + 18, y0 - 2 + rr, wd - 36, 1, rr < 2 ? '#e07a50' : '#a8442a');
+      P(g, x0 + 14, y0 - 4, wd - 28, 3, '#5a2a1a');
+      P(g, x - 6, y0 - 8, 12, 4, '#d8b040');
+      P(g, x - 3, y0 - 11, 6, 3, '#ffd23a');
+      for (const sx of [-1, 1]) {
+        const ex = sx < 0 ? x0 - 8 : x0 + wd + 8;
+        for (let k = 0; k < 6; k++) P(g, ex + sx * k * 0.6 - (sx > 0 ? 2 : 0), y0 + 8 - k, 2, 2, '#c85a2a');
+        for (let k = 0; k < 4; k++) P(g, ex + (sx < 0 ? 14 : -16) + sx * k, y0 - 1 - k, 2, 2, '#c85a2a');
+      }
+      P(g, x - 14, y0 + 26, 28, 6, '#2a1a10');
+      P(g, x - 13, y0 + 27, 26, 4, '#d8b040');
+      for (const lx2 of [x0 + 8, x0 + wd - 12]) { P(g, lx2, y0 + 32, 5, 7, '#e03a2a'); P(g, lx2 + 1, y0 + 31, 3, 1, '#ffd23a'); P(g, lx2 + 2, y0 + 39, 1, 3, '#ffd23a'); }
+      return;
+    }
+    case 'scarecrow':
+      shadow(g, x, y + 1, 4);
+      P(g, x, y - 16, 1, 17, '#6a4426');
+      P(g, x - 6, y - 12, 13, 1, '#6a4426');
+      P(g, x - 3, y - 12, 7, 7, '#5a7ab0');
+      P(g, x - 3, y - 6, 7, 1, '#d8b040');
+      disc(g, x, y - 15, 2.6, '#e8d8a8');
+      P(g, x - 4, y - 18, 9, 2, '#d8b040');
+      P(g, x - 2, y - 20, 5, 2, '#c8a030');
+      return;
+    case 'statue':
+      shadow(g, x + 2, y + 2, 9, 0.4);
+      P(g, x - 8, y - 4, 16, 6, '#6a6a62');
+      P(g, x - 8, y - 4, 16, 1, '#8a8a80');
+      P(top, x - 5, y - 20, 10, 17, '#7a7a70');
+      P(top, x - 5, y - 20, 3, 17, '#9a9a8e');
+      disc(top, x, y - 24, 5, '#8a8a80');
+      disc(top, x - 1, y - 25, 3, '#a8a89c');
+      P(top, x - 2, y - 25, 1, 1, '#3a3a34');
+      P(top, x + 1, y - 25, 1, 1, '#3a3a34');
+      for (let k = 0; k < 14; k++) P(top, x - 6 + hash2(k, 1, 5) * 12, y - 26 + hash2(k, 2, 5) * 24, 2, 1, k % 2 ? '#4a8a3a' : '#6aa84a');
+      P(top, x - 2, y - 14, 4, 4, '#6affc8');
+      P(top, x - 1, y - 13, 2, 2, '#d8fff0');
+      return;
+    case 'lighthouse':
+      shadow(g, x + 6, y + 2, 12, 0.35);
+      P(g, x - 9, y - 6, 18, 8, '#8a8a90');
+      for (let rr = 0; rr < 44; rr++) {
+        const hw = Math.round(7 - rr * 0.06);
+        P(top, x - hw, y - 6 - rr, hw * 2, 1, Math.floor(rr / 7) % 2 ? '#f4f0e8' : '#c8302a');
+        P(top, x + hw - 2, y - 6 - rr, 2, 1, 'rgba(0,0,0,0.18)');
+      }
+      P(top, x - 6, y - 52, 12, 2, '#3a3a42');
+      P(top, x - 4, y - 58, 8, 6, '#fff4a0');
+      P(top, x - 4, y - 58, 1, 6, '#3a3a42');
+      P(top, x + 3, y - 58, 1, 6, '#3a3a42');
+      P(top, x - 5, y - 61, 10, 3, '#c8302a');
+      P(top, x - 1, y - 63, 2, 2, '#3a3a42');
+      P(top, x - 2, y - 24, 4, 5, '#3a5a7a');
+      P(g, x - 2, y - 4, 4, 6, '#4a2c18');
+      return;
+    case 'cave':
+      disc(g, x, y, 9, '#1a1218', 0.9);
+      disc(g, x, y + 1, 7, '#0a060a', 0.9);
+      P(g, x - 9, y - 9, 18, 2, o.ice ? '#c8e8ff' : '#5a4a3a');
+      if (o.ice) for (let k = 0; k < 6; k++) P(top, x - 8 + k * 3, y - 8, 1, 3 + (k % 3), '#e8f8ff');
+      return;
+    case 'icecastle': {
+      shadow(g, x + 4, y + 16, 46, 0.2);
+      const cols = ['#a8d8f0', '#c8ecfc', '#80b8dc', '#e8f8ff'];
+      for (const [tx2, w2, h2] of [[-40, 14, 38], [-22, 12, 28], [-6, 16, 52], [12, 12, 30], [28, 14, 42]]) {
+        for (let k = 0; k < h2; k++) P(top, x + tx2, y + 14 - k, w2, 1, cols[(k >> 2) % 3]);
+        P(top, x + tx2, y + 14 - h2, w2, 2, cols[3]);
+        for (let k = 0; k < w2; k += 4) P(top, x + tx2 + k, y + 12 - h2, 2, 2, cols[3]);
+        P(top, x + tx2 + w2 / 2 - 2, y + 4 - h2 / 2, 4, 6, '#3a6a9a');
+        for (let k = 0; k < w2; k += 3) P(top, x + tx2 + k, y + 15, 1, 2 + (k % 4), '#e8f8ff');
+      }
+      P(top, x - 6, y + 6, 16, 10, '#2a4a6a');
+      disc(top, x + 2, y + 6, 8, '#2a4a6a');
+      for (let k = 0; k < 12; k++) P(top, x - 44 + k * 8, y + 16, 2, 3 + (k % 3), '#ffffff');
+      return;
+    }
+    case 'crack':
+      g.strokeStyle = 'rgba(70,120,170,0.7)';
+      g.lineWidth = 1;
+      g.beginPath();
+      o.pts.forEach(([px2, py2], i) => (i ? g.lineTo(Math.round(px2) + 0.5, Math.round(py2) + 0.5) : g.moveTo(Math.round(px2) + 0.5, Math.round(py2) + 0.5)));
+      g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.6)';
+      g.beginPath();
+      o.pts.forEach(([px2, py2], i) => (i ? g.lineTo(Math.round(px2) + 1.5, Math.round(py2) + 1.5) : g.moveTo(Math.round(px2) + 1.5, Math.round(py2) + 1.5)));
+      g.stroke();
+      return;
+    case 'temple': {
+      shadow(g, x + 4, y + 16, 44, 0.2);
+      P(g, x - 44, y + 6, 88, 12, '#2a2028');
+      for (let k = 0; k < 4; k++) P(g, x - 40 + k * 2, y + 6 + k * 3, 80 - k * 4, 3, k % 2 ? '#3a3038' : '#4a4048');
+      for (const px2 of [-36, -20, 14, 30]) {
+        P(top, x + px2, y - 26, 7, 34, '#2a2028');
+        P(top, x + px2, y - 26, 2, 34, '#4a3e48');
+        P(top, x + px2 + 2, y - 10, 3, 3, '#ff5a1a');
+      }
+      for (let rr = 0; rr < 12; rr++) P(top, x - 44 + rr, y - 38 + rr, 88 - rr * 2, 1, rr % 3 ? '#3a2e38' : '#1a141a');
+      P(top, x - 12, y - 24, 24, 30, '#0a060a');
+      disc(top, x, y - 24, 12, '#0a060a');
+      disc(top, x, y - 40, 8, '#e8e0d0');
+      P(top, x - 4, y - 42, 3, 3, '#ff3a1a');
+      P(top, x + 2, y - 42, 3, 3, '#ff3a1a');
+      P(top, x - 4, y - 35, 9, 2, '#b8b0a0');
+      for (let k = 0; k < 4; k++) P(top, x - 3 + k * 2, y - 33, 1, 2, '#e8e0d0');
+      return;
+    }
+    case 'rails':
+      for (let i = 0; i < o.pts.length - 1; i++) {
+        const [ax, ay] = o.pts[i];
+        const [bx, by] = o.pts[i + 1];
+        const n = Math.ceil(Math.hypot(bx - ax, by - ay) * T / 5);
+        const nx = -(by - ay);
+        const ny = bx - ax;
+        const l = Math.hypot(nx, ny) || 1;
+        for (let k = 0; k <= n; k++) {
+          const px2 = (ax + ((bx - ax) * k) / n) * T + 8;
+          const py2 = (ay + ((by - ay) * k) / n) * T + 8;
+          P(g, px2 - (nx / l) * 5, py2 - (ny / l) * 5, Math.abs(ny) > Math.abs(nx) ? 11 : 2, Math.abs(ny) > Math.abs(nx) ? 2 : 11, '#4a3020');
+          P(g, px2 - (nx / l) * 4, py2 - (ny / l) * 4, 1, 1, '#8a8a92');
+          P(g, px2 + (nx / l) * 4, py2 + (ny / l) * 4, 1, 1, '#8a8a92');
+        }
+      }
+      return;
+    case 'ferry':
+      shadow(g, x, y + 3, 14, 0.3);
+      for (let i = -14; i <= 14; i++) {
+        const hh = Math.round(4.5 * Math.sqrt(1 - (i / 15) ** 2));
+        P(g, x + i, y - hh, 1, hh * 2 + 1, '#5a3a20');
+        if (Math.abs(i) < 12) P(g, x + i, y - hh + 1, 1, hh * 2 - 1, '#8a5a30');
+      }
+      for (let i = -6; i <= 6; i++) P(top, x + i, y - 6 - Math.round(Math.sqrt(36 - i * i) * 0.5), 1, 5, i % 2 ? '#3a5a2a' : '#4a6a34');
+      P(g, x + 15, y - 1, 6, 1, '#6a4426');
+      P(g, x + 20, y - 8, 2, 12, '#5a3a20');
+      return;
+    case 'roofbridge': {
+      // mái ngói che cầu: hai mái dốc trái phải, nóc ở giữa, hàng ngói vảy cá, đầu hồi có cột đỏ
+      const half = (o.w + 12) / 2;
+      for (let k = 0; k < o.h; k++) {
+        const yy = o.y + k - 18;
+        for (let i = 0; i < o.w + 12; i++) {
+          const left = i < half;
+          const d = left ? half - i : i - half;
+          let c = left ? (d < 3 ? '#e8885a' : '#c8583a') : d < 3 ? '#a84428' : '#8a3420';
+          if ((k + (Math.floor(d / 4) % 2) * 2) % 4 === 0) c = left ? '#a84428' : '#6a2618';
+          P(top, o.x - 6 + i, yy, 1, 1, c);
+        }
+        P(top, o.x - 6 + half - 1, yy, 2, 1, '#f0a070');
+      }
+      P(top, o.x - 7, o.y - 19, o.w + 14, 2, '#5a2014');
+      P(top, o.x - 7, o.y + o.h - 19, o.w + 14, 3, '#5a2014');
+      for (const yy of [o.y - 2, o.y + o.h - 6]) for (const xx of [o.x - 2, o.x + o.w]) P(g, xx, yy - 14, 3, 14, '#8a2a1a');
+      return;
+    }
+    case 'steppingstone':
+      disc(g, x + 8, y + 9, 5, '#5a6a72', 0.6);
+      disc(g, x + 7, y + 8, 4, '#8a9aa2', 0.6);
+      P(g, x + 5, y + 6, 2, 1, '#c0ccd2');
+      return;
+    case 'driftwood':
+      P(g, x - 7, y - 1, 14, 3, '#a89070');
+      P(g, x - 7, y - 1, 14, 1, '#c8b090');
+      P(g, x + 3, y - 4, 2, 4, '#a89070');
+      return;
+    case 'crab':
+      return;
     default:
   }
 }
@@ -1953,7 +2407,7 @@ export function getMap(id, spots) {
   m.leafG = leaf.getContext('2d');
   m.leaf = leaf;
   const g = m.ground.getContext('2d');
-  m.objects.sort((a, b) => a.y - b.y);
+  m.objects.sort((a, b) => (a.sortY ?? a.y) - (b.sortY ?? b.y));
   for (const o of m.objects) drawObject(g, tg, o, m);
   delete m.leafG;
   m.top = top;
@@ -2017,18 +2471,22 @@ export function drawAnimated(ctx, m, t, cam, vw, vh) {
     ctx.restore();
     if (f.gold && Math.sin(t * 4 + f.x) > 0.8) P(ctx, f.x - cam.x, f.y - cam.y - 3, 1, 1, '#fff6c0');
   }
-  if (m.theme === 'suoi') {
-    // thác nước đổ vào vũng sâu
-    for (let x = 13 * T; x < 18 * T; x++) {
-      for (let y = 20; y < 40; y++) {
-        if (!inView(x, y, 2)) continue;
-        const v = Math.sin(y * 0.6 - t * 16 + x * 1.7);
-        P(ctx, x - cam.x, y - cam.y, 1, 1, v > 0.2 ? 'rgba(255,255,255,0.9)' : 'rgba(150,220,240,0.9)');
+  // thác nước chảy qua vách: dòng trắng xanh đổ xuống, bọt tung ở chân thác
+  for (let i = 0; i < m.falls.length; i += 2) {
+    const fx = m.falls[i] * T;
+    const fy = m.falls[i + 1] * T;
+    if (!inView(fx + 8, fy + 8, 24)) continue;
+    for (let x = 0; x < T; x++) {
+      for (let y = 0; y < T; y++) {
+        const v = Math.sin((fy + y) * 0.7 - t * 14 + (fx + x) * 2.3);
+        P(ctx, fx + x - cam.x, fy + y - cam.y, 1, 1, v > 0.35 ? '#f4fcff' : v > -0.3 ? '#9ae0f4' : '#5ab8d8');
       }
     }
-    for (let i = 0; i < 30; i++) {
-      const a = (t * 1.2 + i / 30) % 1;
-      P(ctx, 13 * T + hash2(i, 3, 1) * 5 * T - cam.x, 40 + a * 10 - cam.y, 2, 1, `rgba(255,255,255,${0.8 - a * 0.8})`);
+    P(ctx, fx - cam.x, fy - cam.y, T, 1, '#ffffff');
+    for (let k = 0; k < 10; k++) {
+      const a = (t * 1.4 + k / 10) % 1;
+      const bx = fx + hash2(k, i, 3) * T;
+      P(ctx, bx - cam.x + Math.sin(k + t * 3) * a * 4, fy + T + a * 7 - Math.sin(a * Math.PI) * 5 - cam.y, 2, 2, `rgba(255,255,255,${0.9 - a * 0.9})`);
     }
   }
   for (const o of m.objects) {
@@ -2087,12 +2545,16 @@ function collectFx(m) {
   m.lavaPts = [];
   for (let i = 0; i < m.w * m.h; i++) if (m.lava[i] > 0.4) m.lavaPts.push(((i % m.w) + r()) * T, (Math.floor(i / m.w) + r()) * T, r() * 6.28);
   m.glows = m.objects.filter((o) => o.glow);
+  m.crabs = m.objects.filter((o) => o.kind === 'crab').map((o) => ({ x: o.x, y: o.y, p: r() * 6.28 }));
+  m.seaPts = [];
+  if (m.theme === 'bien') for (let k = 0; k < 400 && m.seaPts.length < 14; k++) { const x = r() * m.w * T; const y = r() * m.h * T; if (waterVal(m, x, y) > 0.8 && sample(m, m.depth, x, y) > 2.5) m.seaPts.push({ x, y, p: r() * 20 }); }
   m.motes = [];
   for (let k = 0; k < 40; k++) m.motes.push({ x: r() * m.w * T, y: r() * m.h * T, p: r() * 6.28, v: 0.5 + r() });
 }
 
 /** Gợn sóng, nước chảy, sóng vỗ bờ biển, dung nham sôi và hào quang vật quý (gọi sau drawAnimated). */
 export function drawWaterFx(ctx, m, t, cam, vw, vh) {
+  if (m.theme === 'bien') drawSeaLife(ctx, m, t, cam, vw, vh);
   const inView = (x, y, pad = 8) => x > cam.x - pad && y > cam.y - pad && x < cam.x + vw + pad && y < cam.y + vh + pad;
   const flow = m.theme === 'song' || m.theme === 'suoi';
   for (const w of m.waves) {
@@ -2125,6 +2587,47 @@ export function drawWaterFx(ctx, m, t, cam, vw, vh) {
       ctx.strokeRect(Math.round(x - cam.x - rr), Math.round(y - cam.y - rr * 0.6), Math.round(rr * 2), Math.round(rr * 1.2));
     } else if (ph < 1.4) P(ctx, x - cam.x, y - cam.y, 2, 2, '#fff0a0');
     else P(ctx, x - cam.x, y - cam.y, 2, 1, `rgba(255,${120 + Math.round(Math.sin(t * 3 + i) * 60)},40,0.8)`);
+  }
+}
+
+
+/** Sinh vật biển: cua bò ngang trên cát, cá nhảy khỏi mặt nước, cá heo trồi lên. */
+function drawSeaLife(ctx, m, t, cam, vw, vh) {
+  for (const c of m.crabs || []) {
+    const x = Math.round(c.x + Math.sin(t * 0.6 + c.p) * 10 - cam.x);
+    const y = Math.round(c.y - cam.y);
+    if (x < -8 || y < -8 || x > vw + 8 || y > vh + 8) continue;
+    const leg = Math.floor(t * 8 + c.p) % 2;
+    P(ctx, x - 3, y - 2, 6, 3, '#e0502a');
+    P(ctx, x - 2, y - 3, 4, 1, '#ff7a4a');
+    P(ctx, x - 5, y - 4 + leg, 2, 2, '#e0502a');
+    P(ctx, x + 3, y - 4 + (1 - leg), 2, 2, '#e0502a');
+    P(ctx, x - 4, y + 1, 1, 1 + leg, '#b8401a');
+    P(ctx, x + 3, y + 1, 1, 2 - leg, '#b8401a');
+    P(ctx, x - 1, y - 3, 1, 1, '#1a1a1a');
+    P(ctx, x + 1, y - 3, 1, 1, '#1a1a1a');
+  }
+  for (const f of m.seaPts || []) {
+    const ph = (t + f.p) % 7;
+    const x = f.x - cam.x;
+    const y = f.y - cam.y;
+    if (x < -20 || y < -30 || x > vw + 20 || y > vh + 20) continue;
+    if (f.p > 14) {
+      // vây cá heo trồi lên rồi lặn
+      if (ph < 2.4) {
+        const k = Math.sin((ph / 2.4) * Math.PI);
+        const fx = x + ph * 10;
+        for (let i = 0; i < 5; i++) P(ctx, fx + i, y - Math.round(k * (5 - i * 0.8)), 1, Math.round(k * (5 - i * 0.8)) + 1, '#3a4a5a');
+        P(ctx, fx - 3, y + 1, 10, 1, 'rgba(255,255,255,0.6)');
+      }
+    } else if (ph < 1) {
+      const fx = x + ph * 14;
+      const fy = y - Math.sin(ph * Math.PI) * 14;
+      P(ctx, fx - 2, fy - 1, 5, 2, '#c8d8e8');
+      P(ctx, fx - 3, fy - 2, 1, 1, '#c8d8e8');
+      P(ctx, fx + 3, fy - 1, 1, 1, '#8aa0b8');
+      if (ph < 0.15 || ph > 0.85) P(ctx, (ph < 0.5 ? x : x + 14) - 3, y, 7, 1, 'rgba(255,255,255,0.8)');
+    }
   }
 }
 
@@ -2174,6 +2677,24 @@ export function drawAmbient(ctx, m, cam, vw, vh, t, o) {
       P(ctx, sx, sy - 1, 1, 3, 'rgba(255,255,230,0.9)');
     }
   }
+  // đèn hải đăng quét vòng ban đêm
+  if (dark > 0.2) {
+    for (const o of m.objects) {
+      if (o.kind !== 'lighthouse') continue;
+      const lx = o.x - cam.x;
+      const ly = o.y - 55 - cam.y;
+      const a = t * 0.8;
+      const gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, 150);
+      gr.addColorStop(0, `rgba(255,240,170,${0.45 * dark})`);
+      gr.addColorStop(1, 'rgba(255,240,170,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.arc(lx, ly, 150, a - 0.18, a + 0.18);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
   // đom đóm ban đêm
   if (dark > 0.35 && ['ao', 'song', 'suoi', 'hub'].includes(m.theme)) {
     for (const f of m.motes) {
@@ -2207,6 +2728,35 @@ export function drawAmbient(ctx, m, cam, vw, vh, t, o) {
     }
   }
   ctx.restore();
+  // khói bốc lên từ dung nham
+  if (m.lavaPts && m.lavaPts.length) {
+    for (let i = 0; i < m.lavaPts.length; i += 9) {
+      const a = (t * 0.25 + m.lavaPts[i + 2]) % 1;
+      const x = m.lavaPts[i] - cam.x + Math.sin(t + i) * 6 * a;
+      const y = m.lavaPts[i + 1] - cam.y - a * 40;
+      if (x < -20 || y < -20 || x > vw + 20 || y > vh + 20) continue;
+      const rr = 4 + a * 10;
+      ctx.fillStyle = `rgba(70,60,66,${0.32 * (1 - a)})`;
+      ctx.beginPath();
+      ctx.arc(Math.round(x), Math.round(y), rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // hải âu bay trên biển, có bóng dưới đất
+  if (m.theme === 'bien' && dark < 0.6) {
+    for (let i = 0; i < 4; i++) {
+      const x = ((t * (14 + i * 3) + i * 140) % (vw + 80)) - 40;
+      const y = 40 + i * 50 + Math.sin(t * 0.7 + i) * 12;
+      const fl = Math.sin(t * 9 + i * 2) > 0 ? 1 : 0;
+      ctx.fillStyle = 'rgba(10,30,40,0.18)';
+      ctx.fillRect(Math.round(x + 14), Math.round(y + 26), 7, 2);
+      P(ctx, x, y, 3, 1, '#f4f4f4');
+      P(ctx, x + 4, y, 3, 1, '#f4f4f4');
+      P(ctx, x + 3, y + 1, 1, 1, '#d8d8d8');
+      P(ctx, x - 1, y - fl, 1, 1, '#3a3a3a');
+      P(ctx, x + 7, y - fl, 1, 1, '#3a3a3a');
+    }
+  }
   // lá rơi, cánh hoa (ban ngày) hoặc tàn tro trong hang
   if (dark < 0.5 && ['ao', 'song', 'suoi', 'hub'].includes(m.theme)) {
     const col = m.theme === 'song' || m.theme === 'hub' ? '#f8a8c4' : m.theme === 'suoi' ? '#d8a030' : '#9ad060';
@@ -2224,7 +2774,7 @@ export function drawAmbient(ctx, m, cam, vw, vh, t, o) {
       const fx = ((i * 131 + t * (4 + i)) % (vw + 160)) - 80;
       const fy = (i * 83) % vh;
       const gr = ctx.createRadialGradient(fx, fy, 0, fx, fy, 70);
-      const c = m.theme === 'hang' ? '255,150,110' : '220,230,245';
+      const c = { hang: '255,140,100', suoi: '200,235,215', bang: '235,245,255', bien: '215,235,245', ao: '225,232,240', song: '215,228,240', hub: '225,230,245' }[m.theme];
       gr.addColorStop(0, `rgba(${c},${0.13 * fog})`);
       gr.addColorStop(1, `rgba(${c},0)`);
       ctx.fillStyle = gr;
