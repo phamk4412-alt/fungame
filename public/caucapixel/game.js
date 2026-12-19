@@ -1126,6 +1126,7 @@ function enterWorld(mapId, pos, from) {
   G.wd.y = p.y;
   G.wd.vx = 0;
   G.wd.vy = 0;
+  G.wd.ang = Math.PI / 2;
   G.wd.trail = [];
   G.fade = 1;
   zone = null;
@@ -1288,7 +1289,7 @@ function renderWorld() {
     ctx.fillRect(Math.round(p.x - cam.x + 2), Math.round(p.y - cam.y - 4 - hop), 3, 3);
   }
   const bagFill = G.me.bag.length / Math.max(1, G.me.bagSize);
-  drawVehicleSprite(ctx, G.me.vehicle, w.x - cam.x, w.y - cam.y, w.ang, w.walk, look, bagFill, 1.5);
+  drawVehicleSprite(ctx, G.me.vehicle, w.x - cam.x, w.y - cam.y, w.ang, Math.hypot(w.vx, w.vy) > 4 ? w.walk : 0, look, bagFill, 1.5);
   ctx.drawImage(m.top, cam.x, cam.y, W, H, 0, 0, W, H);
   // tuyết, tàn lửa, mưa
   const hour = vnHour();
@@ -1420,7 +1421,8 @@ function renderGarage(body) {
     cvs.className = 'thumb';
     const g = cvs.getContext('2d');
     g.imageSmoothingEnabled = false;
-    drawVehicleSprite(g, v.id, 17, 10, 0, 1, G.me.look || {}, 0.7);
+    if (v.id === 'dibo') drawVehicleSprite(g, v.id, 17, 19, Math.PI / 2, 0, G.me.look || {}, 0.7, 0.8);
+    else drawVehicleSprite(g, v.id, 17, 10, 0, 1, G.me.look || {}, 0.7);
     row.insertBefore(cvs, row.firstChild);
     body.appendChild(row);
   }
