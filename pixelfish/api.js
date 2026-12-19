@@ -50,6 +50,7 @@ function authed(req) {
 const cleanName = (n) => String(n || '').replace(/[<>&"'\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 
 function view(p, now) {
+  L.upgrade(p);
   L.rollWeek(p, now);
   return {
     now,
@@ -64,6 +65,15 @@ function view(p, now) {
     week: p.week,
     night: L.isNight(now),
     hour: L.vnHour(now),
+    bait: p.bait,
+    baits: p.baits,
+    up: p.up,
+    boss: p.boss,
+    bossWins: p.bossWins,
+    owned: p.owned,
+    look: p.look,
+    daily: L.rollDaily(p, now),
+    events: L.events(now),
   };
 }
 
@@ -71,6 +81,11 @@ const CATALOG = {
   rarity: D.RARITY,
   places: D.PLACE_ORDER.map((id) => ({ id, ...D.PLACES[id] })),
   rods: D.ROD_ORDER.map((id) => ({ id, ...D.RODS[id] })),
+  baits: D.BAIT_ORDER.map((id) => ({ id, ...D.BAITS[id] })),
+  upgrades: D.UPGRADE_ORDER.map((id) => ({ id, ...D.UPGRADES[id] })),
+  cosmetics: Object.entries(D.COSMETICS).map(([id, c]) => ({ id, ...c })),
+  bossCharge: D.BOSS_CHARGE,
+  events: D.EVENTS,
   fish: D.FISH,
 };
 
@@ -103,7 +118,7 @@ const routes = {
   'POST cast': (body, now, p) => {
     const r = L.startCast(p, String(body.place || p.place), body.dist, now, Math.random);
     if (r.error) return [400, { error: r.error }];
-    return [200, r];
+    return [200, { ...r, state: view(p, now) }];
   },
 
   'POST land': (body, now, p) => {
@@ -111,7 +126,7 @@ const routes = {
     if (r.error) return [400, { error: r.error }];
     if (r.fish) {
       const f = D.FISH[r.fish.id];
-      if (f.rarity >= 2 || r.fish.isNew && f.rarity >= 1) {
+      if (f.rarity >= 2 || (r.fish.isNew && f.rarity >= 1)) {
         feed.push({ seq: ++feedSeq, name: p.name, f: r.fish.id, kg: r.fish.kg, at: now });
         if (feed.length > 30) feed.shift();
       }
@@ -131,6 +146,34 @@ const routes = {
     const err = L.unlockPlace(p, String(body.id || ''));
     if (err) return [400, { error: err }];
     p.place = String(body.id);
+    persist(p);
+    return [200, { state: view(p, now) }];
+  },
+
+  'POST bait': (body, now, p) => {
+    const err = L.bait(p, String(body.id || ''), !!body.buy);
+    if (err) return [400, { error: err }];
+    persist(p);
+    return [200, { state: view(p, now) }];
+  },
+
+  'POST upgrade': (body, now, p) => {
+    const err = L.buyUpgrade(p, String(body.id || ''));
+    if (err) return [400, { error: err }];
+    persist(p);
+    return [200, { state: view(p, now) }];
+  },
+
+  'POST cosmetic': (body, now, p) => {
+    const err = L.cosmetic(p, String(body.id || ''));
+    if (err) return [400, { error: err }];
+    persist(p);
+    return [200, { state: view(p, now) }];
+  },
+
+  'POST quest': (body, now, p) => {
+    const err = L.claimQuest(p, Number(body.i), now);
+    if (err) return [400, { error: err }];
     persist(p);
     return [200, { state: view(p, now) }];
   },

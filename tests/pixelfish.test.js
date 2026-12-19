@@ -38,10 +38,11 @@ test('mỗi loài có đủ số liệu, đúng địa điểm và độ hiếm'
     assert.ok(f.place === '*' || D.PLACES[f.place], id);
     assert.ok(f.rarity >= -1 && f.rarity < D.RARITY.length, id);
     assert.ok(f.w[0] > 0 && f.w[1] >= f.w[0], id);
-    assert.ok(f.diff >= 1 && f.diff <= 5, id);
+    assert.ok(f.diff >= 1 && f.diff <= (f.boss ? 6 : 5), id);
     assert.ok(['any', 'day', 'night'].includes(f.time), id);
   }
   for (const pl of D.PLACE_ORDER) {
+    assert.ok(L.bossOf(pl), `${pl} thiếu thủy quái`);
     for (let r = 0; r < D.RARITY.length; r++) {
       assert.ok(Object.values(D.FISH).some((f) => f.place === pl && f.rarity === r), `${pl} thiếu cá độ hiếm ${r}`);
     }
@@ -123,4 +124,112 @@ test('sang tuần mới điểm tuần về 0, bảng xếp hạng có nhà vô 
   assert.deepStrictEqual(bd.rows.map((r) => r.name), ['An']);
   assert.strictEqual(bd.champ.name, 'An');
   assert.strictEqual(bd.rows[0].me, true);
+});
+
+/** Người chơi đã câu nhiều, có sẵn xu. */
+function rich() {
+  const p = L.newPlayer('r', 'Giàu', WED_DAY);
+  p.coins = 100000;
+  return p;
+}
+/** Quăng rồi kéo lên thành công. */
+function catchOne(p, now = WED_DAY, rng = Math.random, place = 'ao') {
+  const r = L.startCast(p, place, 0.5, now, rng);
+  return { cast: r.cast, out: L.land(p, r.cast.id, true, now + r.cast.wait + 1000) };
+}
+
+test('mồi xịn tăng tỉ lệ cá quý, hết mồi thì quay về giun', () => {
+  const count = (bait) => {
+    let n = 0;
+    for (let i = 0; i < 1000; i++) if (D.FISH[L.rollFish('bien', 0.9, 'tre', WED_NIGHT, seq(i / 1000), bait)].rarity >= 3) n++;
+    return n;
+  };
+  assert.ok(count('vang') > count('giun') * 2);
+  const p = rich();
+  assert.strictEqual(L.bait(p, 'vang', true), null);
+  assert.strictEqual(p.baits.vang, D.BAITS.vang.pack);
+  for (let i = 0; i < D.BAITS.vang.pack; i++) catchOne(p);
+  assert.strictEqual(p.baits.vang, 0);
+  assert.strictEqual(p.bait, 'giun');
+  assert.ok(L.bait(p, 'vang', false), 'không chọn được mồi đã hết');
+});
+
+test('vàng thần không bao giờ vớt phải rác', () => {
+  for (let i = 0; i < 500; i++) assert.ok(D.FISH[L.rollFish('ao', 0.1, 'tre', WED_DAY, seq(i / 500), 'vang')].rarity >= 0);
+});
+
+test('câu đủ cá thì thủy quái cắn câu; thua thì lùi thanh, thắng thì ghi chiến công', () => {
+  const p = rich();
+  for (let i = 0; i < D.BOSS_CHARGE; i++) catchOne(p, WED_DAY, seq(0.01, 0.5, 0.5, 0.3));
+  assert.strictEqual(p.boss.ao, D.BOSS_CHARGE);
+  const r = L.startCast(p, 'ao', 0.5, WED_DAY, Math.random);
+  assert.ok(r.cast.boss && r.cast.diff === 6);
+  L.land(p, r.cast.id, false, WED_DAY + 9000);
+  assert.strictEqual(p.boss.ao, D.BOSS_RETRY);
+  for (let i = 0; i < D.BOSS_CHARGE - D.BOSS_RETRY; i++) catchOne(p, WED_DAY, seq(0.01, 0.5, 0.5, 0.3));
+  const { cast, out } = catchOne(p);
+  assert.ok(cast.boss);
+  assert.strictEqual(out.fish.id, 'boss_ao');
+  assert.strictEqual(p.bossWins.ao, 1);
+  assert.strictEqual(p.boss.ao, 0);
+});
+
+test('nâng cấp tốn xu theo cấp và dừng ở cấp tối đa; phao nhạy làm cá cắn sớm hơn', () => {
+  const p = rich();
+  const before = p.coins;
+  for (let i = 0; i < 5; i++) assert.strictEqual(L.buyUpgrade(p, 'float'), null);
+  assert.ok(L.buyUpgrade(p, 'float'));
+  assert.strictEqual(before - p.coins, D.UPGRADES.float.cost.reduce((a, b) => a + b, 0));
+  const slow = L.startCast(L.newPlayer('x', 'X', WED_DAY), 'ao', 0.5, WED_DAY, seq(0.5));
+  const fast = L.startCast(p, 'ao', 0.5, WED_DAY, seq(0.5));
+  assert.ok(fast.cast.wait < slow.cast.wait);
+});
+
+test('trang trí: mua thì mặc luôn, bấm lại thú cưng thì cất đi, không đủ xu thì báo lỗi', () => {
+  const p = L.newPlayer('c', 'C', WED_DAY);
+  assert.ok(L.cosmetic(p, 'meo'));
+  p.coins = 1000;
+  assert.strictEqual(L.cosmetic(p, 'meo'), null);
+  assert.strictEqual(p.look.pet, 'meo');
+  assert.strictEqual(L.cosmetic(p, 'meo'), null);
+  assert.strictEqual(p.look.pet, null);
+  assert.strictEqual(L.cosmetic(p, 'muluoitrai'), null);
+  assert.strictEqual(L.cosmetic(p, 'nonla'), null);
+  assert.strictEqual(p.look.hat, 'nonla', 'nón đổi qua lại được, không cất được');
+});
+
+test('nhiệm vụ hằng ngày cố định trong ngày, đổi qua ngày mới, xong thì nhận thưởng một lần', () => {
+  const p = rich();
+  const a = JSON.stringify(L.rollDaily(p, WED_DAY).quests.map((q) => q.text));
+  assert.strictEqual(JSON.stringify(L.rollDaily(p, WED_DAY + 3600000).quests.map((q) => q.text)), a);
+  assert.strictEqual(L.rollDaily(p, WED_DAY).quests.length, 3);
+  const q = p.daily.quests[0];
+  assert.ok(L.claimQuest(p, 0, WED_DAY), 'chưa xong thì không nhận được');
+  q.prog = q.n;
+  const c = p.coins;
+  assert.strictEqual(L.claimQuest(p, 0, WED_DAY), null);
+  assert.strictEqual(p.coins, c + q.reward);
+  assert.ok(L.claimQuest(p, 0, WED_DAY));
+  L.rollDaily(p, WED_DAY + 86400000);
+  assert.ok(p.daily.quests.every((x) => !x.claimed));
+});
+
+test('Giờ Vàng nhân đôi điểm, Cá của ngày giống nhau với mọi người', () => {
+  const noon = Date.UTC(2026, 11, 16, 5, 30); // 12h30 giờ VN
+  assert.strictEqual(L.events(noon).golden, true);
+  assert.strictEqual(L.events(WED_DAY).golden, false);
+  assert.strictEqual(L.events(WED_DAY).featured, L.events(WED_DAY + 3600000).featured);
+  assert.strictEqual(L.events(Date.UTC(2026, 11, 19, 3)).weekend, true);
+  const p = L.newPlayer('g', 'G', noon);
+  const { out } = catchOne(p, noon);
+  assert.ok(out.fish.mult >= 2);
+});
+
+test('người chơi lưu từ bản cũ được bổ sung các trường mới', () => {
+  const old = { ...L.newPlayer('o', 'Cũ', WED_DAY) };
+  for (const k of ['bait', 'baits', 'up', 'boss', 'bossWins', 'owned', 'look', 'daily']) delete old[k];
+  L.upgrade(old);
+  assert.strictEqual(old.bait, 'giun');
+  assert.ok(old.owned.includes('nonla'));
+  assert.ok(catchOne(old).out.fish);
 });

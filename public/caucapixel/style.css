@@ -36,14 +36,14 @@ html, body {
 @keyframes slide { from { transform: translateY(-14px); opacity: 0; } }
 
 #nav {
-  position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
-  padding: 0 8px calc(env(safe-area-inset-bottom) + 8px);
+  position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
+  padding: 0 6px calc(env(safe-area-inset-bottom) + 8px);
 }
 #nav button, .big, .row button {
   font: inherit; color: #f4f1e6; background: #3a2a5a; border: 2px solid #f4f1e6; border-radius: 4px;
   box-shadow: 0 4px 0 #120c22; font-weight: 800; touch-action: manipulation;
 }
-#nav button { padding: 6px 2px 5px; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 1px; background: rgba(42, 30, 70, 0.88); }
+#nav button { position: relative; padding: 6px 1px 5px; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 1px; background: rgba(42, 30, 70, 0.88); }
 #nav button span { font-size: 20px; }
 #nav button:active, .big:active, .row button:active { transform: translateY(3px); box-shadow: 0 1px 0 #120c22; }
 
@@ -113,3 +113,25 @@ html, body {
 @keyframes blink { 50% { filter: brightness(1.35); } }
 .card.legend { border-color: #ffd23a; box-shadow: 0 0 0 3px #b06a00, 0 0 30px rgba(255, 210, 58, 0.55), 6px 6px 0 rgba(0, 0, 0, 0.5); }
 .card.epic { border-color: #c27bff; box-shadow: 0 0 0 3px #5a2a8a, 0 0 22px rgba(194, 123, 255, 0.45), 6px 6px 0 rgba(0, 0, 0, 0.5); }
+
+#nav button.dot::after { content: ''; position: absolute; top: -5px; right: -3px; width: 12px; height: 12px; background: #ff4a3a; border: 2px solid #fff; border-radius: 50%; }
+#hud-sub { position: absolute; left: 10px; right: 52px; top: calc(env(safe-area-inset-top) + 46px); pointer-events: none; display: flex; flex-direction: column; gap: 4px; }
+#hud-boss { position: relative; height: 18px; width: 150px; background: rgba(10, 12, 28, 0.72); border: 2px solid #f4f1e6; border-radius: 3px; overflow: hidden; }
+#hud-boss i { position: absolute; left: 0; top: 0; bottom: 0; background: #a8281e; }
+#hud-boss span { position: relative; display: block; font-size: 11px; font-weight: 800; padding: 0 5px; line-height: 14px; white-space: nowrap; }
+#hud-boss.full { border-color: #ff5a4a; animation: blink 0.8s steps(2) infinite; }
+#hud-event { font-size: 11px; font-weight: 800; color: #ffe68a; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; line-height: 1.35; }
+#hud-event:empty { display: none; }
+#bait-chip {
+  position: absolute; left: 8px; bottom: calc(env(safe-area-inset-bottom) + 68px); font: inherit; font-size: 12px; font-weight: 800; color: #fff;
+  background: rgba(42, 30, 70, 0.88); border: 2px solid #f4f1e6; border-radius: 4px; padding: 4px 8px; box-shadow: 0 3px 0 #120c22;
+}
+#hint { bottom: calc(env(safe-area-inset-bottom) + 104px) !important; }
+.tabs { flex-wrap: wrap; }
+.tabs button { flex: 1 1 30%; }
+.row .ico { font-size: 24px; width: 30px; text-align: center; }
+h3.slot { margin: 14px 0 6px; font-size: 15px; color: #ffd23a; }
+.bar { height: 7px; background: #120c22; border: 1px solid #4a3f7a; margin: 5px 0 3px; border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #5ad06a; }
+.cell.boss { background: #3a1418; }
+.cell.feat { box-shadow: 0 0 0 2px #ffd23a inset; }

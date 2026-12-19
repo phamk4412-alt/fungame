@@ -36,7 +36,7 @@ const { chromium } = require('playwright');
       c.save();
       c.translate(24, 26);
       c.rotate(-0.5);
-      c.drawImage(fishCanvas(cat.fish.chepvang.sp, 1), -18, -10);
+      c.drawImage(fishCanvas(cat.fish.chepvang.sp, 1), -20, -12);
       c.restore();
       c.fillStyle = 'rgba(255,255,255,0.8)';
       for (const [x, y] of [[8, 36], [12, 33], [36, 30], [40, 34], [10, 40]]) c.fillRect(x, y, 1, 1);

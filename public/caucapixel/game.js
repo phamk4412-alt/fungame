@@ -1,5 +1,5 @@
 // Câu Cá Pixel: vòng chơi trên điện thoại (quăng, chờ, giật, kéo), giao diện và nói chuyện với máy chủ.
-import { fishCanvas, drawFisher, FISHER_HAND } from './sprites.js';
+import { fishCanvas, drawFisher, drawDecor, FISHER_HAND } from './sprites.js';
 import { drawScene, ripple, darkness } from './scene.js';
 
 const API = '/api/caucapixel/';
@@ -98,6 +98,7 @@ const SFX = {
   legend: () => [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone(f, 0.2, 'triangle', 0.08, 0, i * 0.1)),
   lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.18, 'triangle', 0.07, 0, i * 0.12)),
   ui: () => tone(660, 0.05, 'square', 0.04),
+  boss: () => { tone(110, 0.6, 'sawtooth', 0.09, -40); tone(82, 0.8, 'sawtooth', 0.08, -20, 0.2); noise(0.5, 0.12, 300); },
 };
 
 // ---------- máy chủ ----------
@@ -189,11 +190,25 @@ function renderHud() {
   $('hud-coins').textContent = '🪙 ' + G.me.coins.toLocaleString('vi-VN');
   const pl = G.cat.places.find((p) => p.id === G.me.place);
   const h = vnHour();
-  $('hud-place').textContent = `${h >= 18 || h < 6 ? '🌙' : '☀️'} ${pl ? pl.name : ''}`;
+  $('hud-place').textContent = `${G.me.place === 'hang' ? '🌋' : h >= 18 || h < 6 ? '🌙' : '☀️'} ${pl ? pl.name : ''}`;
   $('hud-week').textContent = '🏆 ' + (G.me.week ? G.me.week.score : 0).toLocaleString('vi-VN');
+  const charge = (G.me.boss || {})[G.me.place] || 0;
+  const full = charge >= G.cat.bossCharge;
+  $('hud-boss').innerHTML = `<i style="width:${Math.round((charge / G.cat.bossCharge) * 100)}%"></i><span>${full ? '🐉 Thủy quái đang chờ!' : `🐉 ${charge}/${G.cat.bossCharge}`}</span>`;
+  $('hud-boss').classList.toggle('full', full);
+  const ev = G.me.events || {};
+  const bits = [];
+  if (ev.golden) bits.push('⭐ Giờ Vàng: điểm x2');
+  if (ev.featured && G.cat.fish[ev.featured]) bits.push(`🎯 Cá của ngày: ${G.cat.fish[ev.featured].name} x3`);
+  if (ev.weekend) bits.push('🎉 Cuối tuần: cá quý dễ gặp');
+  $('hud-event').textContent = bits.join(' · ');
+  const b = G.cat.baits.find((x) => x.id === G.me.bait) || G.cat.baits[0];
+  $('bait-chip').textContent = `${b.icon} ${b.name} ${b.id === 'giun' ? '∞' : '×' + (G.me.baits[b.id] || 0)}`;
+  const qdone = (G.me.daily ? G.me.daily.quests : []).filter((q) => q.prog >= q.n && !q.claimed).length;
+  document.querySelector('#nav [data-panel="quest"]').classList.toggle('dot', qdone > 0);
 }
 function setPlaying(on) {
-  for (const id of ['hud', 'nav', 'mute']) $(id).classList.toggle('hidden', !on);
+  for (const id of ['hud', 'nav', 'mute', 'bait-chip', 'hud-sub']) $(id).classList.toggle('hidden', !on);
 }
 
 // ---------- vòng chơi ----------
@@ -202,6 +217,7 @@ function toIdle(msg) {
   G.cast = null;
   G.reel = null;
   $('nav').classList.remove('hidden');
+  $('bait-chip').classList.remove('hidden');
   hint(msg || 'Giữ màn hình để lấy đà', false, msg ? 2200 : 0);
   if (msg) setTimeout(() => G.state === 'idle' && hint('Giữ màn hình để lấy đà'), 2300);
 }
@@ -213,6 +229,7 @@ function press() {
     G.chargeT = 0;
     G.power = 0;
     $('nav').classList.add('hidden');
+    $('bait-chip').classList.add('hidden');
     hint('Thả tay để quăng!');
   } else if (G.state === 'wait') {
     // giật sớm: cá chưa cắn
@@ -242,6 +259,7 @@ function doCast() {
         return;
       }
       Object.assign(c, r.cast, { biteAt: performance.now() + r.cast.wait + 150 });
+      if (r.state) setMe(r.state);
     })
     .catch((e) => {
       if (G.cast === c) toIdle(e.message);
@@ -276,7 +294,11 @@ function startReel() {
     diff: c.diff,
   };
   SFX.bite();
-  hint(c.rarity >= 2 ? '⚡ Cá lớn cắn câu! Giữ để kéo' : 'Giữ để nâng thanh xanh theo cá', true, 1800);
+  if (c.boss) {
+    G.reel.prog = 0.25;
+    G.shake = 0.8;
+    hint('🐉 ' + c.bossName + '! Giữ chặt!', true, 2500);
+  } else hint(c.rarity >= 2 ? '⚡ Cá lớn cắn câu! Giữ để kéo' : 'Giữ để nâng thanh xanh theo cá', true, 1800);
 }
 
 function stepReel(dt) {
@@ -307,7 +329,16 @@ function stepReel(dt) {
     r.bv = 0;
   }
   r.inside = r.fp >= r.bp && r.fp <= r.bp + r.bar;
-  r.prog += (r.inside ? FEEL.gain : -(FEEL.loss + d * 0.025)) * dt;
+  const up = G.me.up || {};
+  const gain = FEEL.gain * (1 + 0.1 * (up.reel || 0)) * (G.cast.boss ? 0.55 : 1);
+  const loss = (FEEL.loss + d * 0.025) * (1 - 0.1 * (up.line || 0));
+  r.prog += (r.inside ? gain : -loss) * dt;
+  if (G.cast.boss && Math.random() < dt * 0.5) {
+    // thủy quái quẫy mạnh: rung màn hình và giật cá đi xa
+    G.shake = 0.35;
+    r.ft = r.fp > 0.5 ? 0.05 : 0.95;
+    r.retarget = 0.8;
+  }
   if (G.holding) {
     r.click -= dt;
     if (r.click <= 0) {
@@ -507,7 +538,7 @@ function drawReelMeter() {
   ctx.fillRect(x + 1, by + bh - 1, 12, 1);
   // con cá
   const fy = y + Math.round((1 - r.fp) * mh) - 2;
-  const col = G.cast.rarity >= 3 ? '#ffd23a' : G.cast.rarity === 2 ? '#c27bff' : G.cast.rarity === 1 ? '#4fb3ff' : '#d8e2ea';
+  const col = G.cast.rarity >= 4 ? '#ff4a3a' : G.cast.rarity >= 3 ? '#ffd23a' : G.cast.rarity === 2 ? '#c27bff' : G.cast.rarity === 1 ? '#4fb3ff' : '#d8e2ea';
   ctx.fillStyle = '#141018';
   ctx.fillRect(x + 2, fy - 1, 10, 6);
   ctx.fillStyle = col;
@@ -555,7 +586,11 @@ function update(dt, now) {
       G.biteT = 0;
       SFX.bite();
       G.ripples.push({ x: G.cast.bx, y: G.cast.by, r: 1, a: 0.9 });
-      hint('CHẠM NGAY!', true);
+      if (G.cast.boss) {
+        G.shake = 1.2;
+        hint('⚠️ THỦY QUÁI! CHẠM NGAY!', true);
+        SFX.boss();
+      } else hint('CHẠM NGAY!', true);
       if (navigator.vibrate) navigator.vibrate(40);
     } else if (Math.random() < dt * 0.35 && G.nibble < -0.6) {
       // cá rỉa mồi cho hồi hộp
@@ -565,11 +600,13 @@ function update(dt, now) {
     }
   } else if (G.state === 'bite') {
     G.biteT += dt;
-    if (G.biteT > FEEL.biteWindow - (G.cast.diff || 1) * 0.07) cancelCast('Chậm quá, cá ăn mất mồi rồi!');
+    const win = FEEL.biteWindow - (G.cast.diff || 1) * 0.07 + (G.me.up ? G.me.up.float : 0) * 0.12 + (G.cast.boss ? 0.5 : 0);
+    if (G.biteT > win) cancelCast(G.cast.boss ? 'Thủy quái lặn mất rồi! Lần sau nhanh tay hơn.' : 'Chậm quá, cá ăn mất mồi rồi!');
   } else if (G.state === 'reel') {
     stepReel(dt);
     if (Math.random() < dt * 4) G.ripples.push({ x: G.cast.bx, y: G.cast.by, r: 1, a: 0.6 });
   }
+  G.shake = Math.max(0, (G.shake || 0) - dt);
   for (const r of G.ripples) {
     r.r += dt * 9;
     r.a -= dt * 0.7;
@@ -587,18 +624,28 @@ function update(dt, now) {
 function render() {
   const hour = vnHour();
   const place = G.me ? G.me.place : 'ao';
-  drawScene(ctx, W, H, { place, hour, t: G.t, rain: raining() });
-  const dark = darkness(hour);
+  const look = (G.me && G.me.look) || {};
+  const shake = G.shake > 0 ? Math.round((Math.random() - 0.5) * 3) : 0;
+  ctx.save();
+  ctx.translate(shake, 0);
+  drawScene(ctx, W, H, { place, hour, t: G.t, rain: place !== 'hang' && raining(), lit: !!look.light });
+  const dark = place === 'hang' ? 0.55 : darkness(hour);
+  drawDecor(ctx, look, dockTop(), G.t, dark, W, H);
   for (const r of G.ripples) ripple(ctx, r.x, r.y, r.r, Math.max(0, r.a));
   const f = fisherPos();
   const bob = G.state === 'reel' ? Math.round(Math.sin(G.t * 10)) : 0;
-  drawFisher(ctx, f.x, f.y, bob);
+  drawFisher(ctx, f.x, f.y, bob, look);
   if (G.state !== 'boot') drawRodAndLine(dark);
   for (const s of G.splash) plot(s.x, s.y, '#e8f4ff');
-  if (dark > 0.4) {
+  if (dark > 0.4 && place !== 'hang') {
     ctx.fillStyle = `rgba(10,14,40,${(dark - 0.4) * 0.35})`;
     ctx.fillRect(0, 0, W, H);
   }
+  if (G.cast && G.cast.boss && ['bite', 'reel', 'landing'].includes(G.state)) {
+    ctx.fillStyle = `rgba(170,0,0,${0.18 + Math.sin(G.t * 4) * 0.06})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
   if (G.state === 'charge') drawPowerMeter();
   if (G.state === 'bite') drawBiteMark();
   if (G.state === 'reel' && G.reel) drawReelMeter();
@@ -626,6 +673,11 @@ document.addEventListener('touchmove', (e) => {
 function rarityOf(f) {
   return f.rarity < 0 ? { name: 'Rác', color: '#8a9aa8' } : G.cat.rarity[f.rarity];
 }
+const BOTTLE_LINES = [
+  'Lá thư viết: "Ai nhặt được thì cầm số xu này mà mua mồi nhé!"',
+  'Lá thư viết: "Kho báu ở Hang Dung Nham..." phần còn lại bị nhòe.',
+  'Lá thư viết: "Gửi người câu cá may mắn nhất hồ." Kèm theo ít xu.',
+];
 const JUNK_LINES = ['Ai đánh rơi dép ở đây vậy trời...', 'Giữ lại, biết đâu sau này có chiếc còn lại.', 'Ít ra hồ cũng sạch hơn một chút.'];
 function showCatch(fish) {
   const f = G.cat.fish[fish.id];
@@ -633,7 +685,7 @@ function showCatch(fish) {
   const cc = $('catch-fish').getContext('2d');
   cc.clearRect(0, 0, 216, 120);
   cc.imageSmoothingEnabled = false;
-  cc.drawImage(fishCanvas(f.sp, 6), 0, 0);
+  cc.drawImage(fishCanvas(f.sp, 5), 8, 0);
   $('catch-name').textContent = f.name;
   $('catch-rar').textContent = rar.name;
   $('catch-rar').style.color = rar.color;
@@ -642,16 +694,23 @@ function showCatch(fish) {
   const tags = [];
   if (fish.isNew && f.rarity >= 0) tags.push('LOÀI MỚI');
   if (fish.record) tags.push('KỶ LỤC');
+  if (f.boss) tags.unshift('HẠ THỦY QUÁI');
+  const ev = G.me.events || {};
+  if (fish.mult > 1 && ev.golden) tags.push('GIỜ VÀNG x2');
+  if (fish.id === ev.featured) tags.push('CÁ CỦA NGÀY x3');
   $('catch-tags').innerHTML = tags.map((t) => `<span class="tag">${t}</span>`).join('');
   const card = $('catch-card');
-  card.classList.toggle('legend', f.rarity === 3);
+  card.classList.toggle('legend', f.rarity >= 3);
   card.classList.toggle('epic', f.rarity === 2);
   card.style.borderColor = rar.color;
-  $('catch-note').textContent = f.rarity < 0 ? JUNK_LINES[Math.floor(Math.random() * JUNK_LINES.length)]
-    : f.rarity === 3 ? 'Cả team sẽ được báo tin này!' : fish.isNew ? 'Đã thêm vào Sổ Cá.' : '';
+  $('catch-note').textContent = fish.id === 'chai' ? BOTTLE_LINES[Math.floor(Math.random() * BOTTLE_LINES.length)]
+    : f.rarity < 0 ? JUNK_LINES[Math.floor(Math.random() * JUNK_LINES.length)]
+      : f.boss ? 'Huyền thoại của ' + G.cat.places.find((p) => p.id === f.place).name + '! Cả team đã được báo.'
+        : f.rarity === 3 ? 'Cả team sẽ được báo tin này!' : fish.isNew ? 'Đã thêm vào Sổ Cá.' : '';
   $('catch').classList.remove('hidden');
   hint('');
   if (f.rarity >= 3) SFX.legend();
+  if (f.boss) G.shake = 0.6;
   else SFX.win();
   G.state = 'result';
 }
@@ -666,7 +725,8 @@ let dexTab = 'ao';
 const PANELS = {
   dex: { title: '📖 Sổ Cá', render: renderDex },
   board: { title: '🏆 Thi Đấu Tuần', render: renderBoard },
-  shop: { title: '🎣 Cửa Hàng Cần', render: renderShop },
+  shop: { title: '🎣 Cửa Hàng', render: renderShop },
+  quest: { title: '📜 Nhiệm Vụ & Sự Kiện', render: renderQuest },
   map: { title: '🗺️ Chọn Chỗ Câu', render: renderMap },
 };
 let openPanel = null;
@@ -677,6 +737,7 @@ function showPanel(id) {
   $('panel-title').textContent = PANELS[id].title;
   $('panel').classList.remove('hidden');
   $('nav').classList.add('hidden');
+  $('bait-chip').classList.add('hidden');
   hint('');
   PANELS[id].render($('panel-body'));
   G.state = 'menu';
@@ -710,14 +771,14 @@ function renderDex(body) {
   }
   body.appendChild(tabs);
   const list = Object.entries(G.cat.fish).filter(([, f]) => f.place === dexTab || (f.place === '*' && dexTab === 'ao'));
-  const real = list.filter(([, f]) => f.rarity >= 0);
+  const real = list.filter(([, f]) => f.rarity >= 0 && !f.boss);
   const got = real.filter(([id]) => G.me.dex[id]).length;
   body.appendChild(el('p', 'count', `Đã câu được ${got}/${real.length} loài ở đây · Tổng cộng ${G.me.caught} con`));
   const grid = el('div', 'grid');
   for (const [id, f] of list) {
     const mine = G.me.dex[id];
     const rar = rarityOf(f);
-    const cell = el('div', 'cell');
+    const cell = el('div', 'cell' + (f.boss ? ' boss' : '') + (id === (G.me.events || {}).featured ? ' feat' : ''));
     cell.style.borderColor = mine ? rar.color : '#3d3470';
     const img = fishCanvas(f.sp, 3, !mine).cloneNode();
     img.getContext('2d').drawImage(fishCanvas(f.sp, 3, !mine), 0, 0);
@@ -731,6 +792,7 @@ function renderDex(body) {
       if (f.time === 'night') tips.push('🌙 đêm');
       if (f.time === 'day') tips.push('☀️ ngày');
       if (f.far >= 0.5) tips.push('quăng xa');
+      if (f.boss) tips.splice(0, 1, `🐉 câu ${G.cat.bossCharge} con để gọi`);
       cell.appendChild(el('span', 'q', tips.join(' · ')));
     }
     grid.appendChild(cell);
@@ -764,29 +826,113 @@ async function renderBoard(body) {
   }
 }
 
+let shopTab = 'rod';
+/** Gọi API mua/đổi đồ rồi vẽ lại cửa hàng. */
+async function shopAction(path, body, rerender) {
+  try {
+    const res = await api(path, body);
+    setMe(res.state);
+    SFX.win();
+    rerender();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+function shopRow(title, desc, label, disabled, on, onClick, icon) {
+  const row = el('div', 'row' + (on ? ' me' : ''));
+  row.innerHTML = (icon ? `<div class="ico">${icon}</div>` : '') + `<div class="grow"><b>${esc(title)}</b><small>${esc(desc)}</small></div>`;
+  const btn = el('button', '', label);
+  btn.disabled = disabled;
+  btn.addEventListener('click', onClick);
+  row.appendChild(btn);
+  return row;
+}
+const coins = (n) => '🪙 ' + n.toLocaleString('vi-VN');
+const SLOT_NAMES = { hat: '🎩 Mũ', shirt: '👕 Áo', pet: '🐾 Thú cưng', light: '🏮 Đèn', deco: '🪴 Trang trí' };
+const COS_ICON = { meo: '🐈', cho: '🐕', vit: '🦆', denlong: '🏮', dayden: '💡', chauhoa: '🌺', odu: '⛱️', radio: '📻' };
+
 function renderShop(body) {
+  const again = () => renderShop(body);
   body.innerHTML = '';
-  body.appendChild(el('p', 'count', `Bạn có 🪙 ${G.me.coins.toLocaleString('vi-VN')}. Cần tốt cho thanh kéo dài hơn và dễ gặp cá quý.`));
-  for (const r of G.cat.rods) {
-    const owned = G.me.rods.includes(r.id);
-    const using = G.me.rod === r.id;
-    const row = el('div', 'row' + (using ? ' me' : ''));
-    row.innerHTML = `<div class="grow"><b>${esc(r.name)}</b><small>${esc(r.desc)} Thanh kéo ${Math.round(r.bar * 100)}% · may mắn x${r.luck}</small></div>`;
-    const btn = el('button', '', using ? 'Đang dùng' : owned ? 'Dùng' : `🪙 ${r.price.toLocaleString('vi-VN')}`);
-    btn.disabled = using || (!owned && G.me.coins < r.price);
-    btn.addEventListener('click', async () => {
-      try {
-        const res = await api('rod', { id: r.id });
-        setMe(res.state);
-        SFX.win();
-        renderShop(body);
-      } catch (e) {
-        toast(e.message);
-      }
+  const tabs = el('div', 'tabs');
+  for (const [id, name] of [['rod', 'Cần'], ['bait', 'Mồi'], ['up', 'Nâng Cấp'], ['cos', 'Trang Trí']]) {
+    const b = el('button', id === shopTab ? 'on' : '', name);
+    b.addEventListener('click', () => {
+      shopTab = id;
+      again();
     });
+    tabs.appendChild(b);
+  }
+  body.appendChild(tabs);
+  body.appendChild(el('p', 'count', `Bạn có ${coins(G.me.coins)}.`));
+  if (shopTab === 'rod') {
+    for (const r of G.cat.rods) {
+      const owned = G.me.rods.includes(r.id);
+      const using = G.me.rod === r.id;
+      body.appendChild(shopRow(r.name, `${r.desc} Thanh kéo ${Math.round(r.bar * 100)}% · may mắn x${r.luck}`,
+        using ? 'Đang dùng' : owned ? 'Dùng' : coins(r.price), using || (!owned && G.me.coins < r.price), using,
+        () => shopAction('rod', { id: r.id }, again), '🎣'));
+    }
+  } else if (shopTab === 'bait') {
+    body.appendChild(el('p', 'count', 'Mỗi lần quăng tốn 1 mồi (trừ giun). Chạm nút mồi trên màn hình câu để đổi nhanh.'));
+    for (const b of G.cat.baits) {
+      const have = b.id === 'giun' ? '∞' : G.me.baits[b.id] || 0;
+      const using = G.me.bait === b.id;
+      const row = shopRow(`${b.name} (còn ${have})`, b.desc, b.price ? `${coins(b.price)} / ${b.pack}` : 'Miễn phí',
+        b.price ? G.me.coins < b.price : true, using, () => shopAction('bait', { id: b.id, buy: true }, again), b.icon);
+      if (!using && (b.id === 'giun' || G.me.baits[b.id] > 0)) {
+        const use = el('button', '', 'Dùng');
+        use.addEventListener('click', () => shopAction('bait', { id: b.id }, again));
+        row.insertBefore(use, row.lastChild);
+      }
+      body.appendChild(row);
+    }
+  } else if (shopTab === 'up') {
+    for (const u of G.cat.upgrades) {
+      const lv = G.me.up[u.id] || 0;
+      const max = lv >= u.cost.length;
+      const stars = '★'.repeat(lv) + '☆'.repeat(u.cost.length - lv);
+      body.appendChild(shopRow(`${u.name} ${stars}`, `${u.desc}. Mỗi cấp +${Math.round(u.per * 100)}%.`,
+        max ? 'Tối đa' : coins(u.cost[lv]), max || G.me.coins < u.cost[lv], false,
+        () => shopAction('upgrade', { id: u.id }, again), u.icon));
+    }
+  } else {
+    for (const slot of Object.keys(SLOT_NAMES)) {
+      body.appendChild(el('h3', 'slot', SLOT_NAMES[slot]));
+      for (const c of G.cat.cosmetics.filter((x) => x.slot === slot)) {
+        const owned = G.me.owned.includes(c.id);
+        const on = G.me.look[c.slot] === c.id;
+        const canOff = ['pet', 'light', 'deco'].includes(slot);
+        const label = on ? (canOff ? 'Cất đi' : 'Đang dùng') : owned ? 'Dùng' : coins(c.price);
+        body.appendChild(shopRow(c.name, owned ? 'Đã có' : 'Chưa có', label, (on && !canOff) || (!owned && G.me.coins < c.price), on,
+          () => shopAction('cosmetic', { id: c.id }, again), COS_ICON[c.id] || (slot === 'hat' ? '👒' : '👕')));
+      }
+    }
+  }
+}
+
+function renderQuest(body) {
+  const again = () => renderQuest(body);
+  body.innerHTML = '';
+  const ev = G.me.events || {};
+  const f = ev.featured && G.cat.fish[ev.featured];
+  let info = `🎯 <b>Cá của ngày:</b> ${f ? esc(f.name) + ' (' + esc(G.cat.places.find((p) => p.id === f.place)?.name || '') + ')' : '?'}, điểm x${G.cat.events.featuredMult}`;
+  info += `<br>⭐ <b>Giờ Vàng</b> ${G.cat.events.goldenHours.map((h) => `${h}h-${h + 1}h`).join(' và ')} mỗi ngày: điểm x${G.cat.events.goldenMult}${ev.golden ? ' <b>(đang diễn ra!)</b>' : ''}`;
+  info += `<br>🎉 <b>Lễ hội cuối tuần</b> thứ Bảy, Chủ nhật: cá Quý, Huyền thoại dễ gặp hơn${ev.weekend ? ' <b>(đang diễn ra!)</b>' : ''}`;
+  info += `<br>🐉 <b>Thủy quái:</b> câu đủ ${G.cat.bossCharge} con ở một chỗ thì thủy quái chỗ đó cắn câu.`;
+  body.appendChild(el('div', 'banner', info));
+  body.appendChild(el('h3', 'slot', '📜 Nhiệm vụ hôm nay'));
+  (G.me.daily ? G.me.daily.quests : []).forEach((q, i) => {
+    const done = q.prog >= q.n;
+    const row = el('div', 'row' + (done && !q.claimed ? ' me' : ''));
+    row.innerHTML = `<div class="grow"><b>${esc(q.text)}</b><div class="bar"><i style="width:${Math.min(100, (q.prog / q.n) * 100)}%"></i></div><small>${Math.min(q.prog, q.n)}/${q.n} · thưởng ${coins(q.reward)}</small></div>`;
+    const btn = el('button', '', q.claimed ? 'Đã nhận' : 'Nhận');
+    btn.disabled = q.claimed || !done;
+    btn.addEventListener('click', () => shopAction('quest', { i }, again));
     row.appendChild(btn);
     body.appendChild(row);
-  }
+  });
+  body.appendChild(el('p', 'count', 'Nhiệm vụ mới mỗi ngày lúc 0h.'));
 }
 
 function renderMap(body) {
@@ -794,10 +940,12 @@ function renderMap(body) {
   for (const pl of G.cat.places) {
     const owned = G.me.places.includes(pl.id);
     const here = G.me.place === pl.id;
-    const real = Object.values(G.cat.fish).filter((f) => f.place === pl.id);
-    const got = Object.keys(G.me.dex).filter((id) => G.cat.fish[id] && G.cat.fish[id].place === pl.id).length;
+    const real = Object.values(G.cat.fish).filter((f) => f.place === pl.id && !f.boss);
+    const got = Object.keys(G.me.dex).filter((id) => G.cat.fish[id] && G.cat.fish[id].place === pl.id && !G.cat.fish[id].boss).length;
     const row = el('div', 'row' + (here ? ' me' : ''));
-    row.innerHTML = `<div class="grow"><b>${esc(pl.name)}</b><small>${esc(pl.desc)} Đã gặp ${got}/${real.length} loài.</small></div>`;
+    const wins = (G.me.bossWins || {})[pl.id] || 0;
+    const charge = (G.me.boss || {})[pl.id] || 0;
+    row.innerHTML = `<div class="grow"><b>${esc(pl.name)}</b><small>${esc(pl.desc)} Đã gặp ${got}/${real.length} loài · 🐉 ${charge}/${G.cat.bossCharge}${wins ? ` · đã hạ ${wins} lần` : ''}</small></div>`;
     const btn = el('button', '', here ? 'Đang ở đây' : owned ? 'Đi' : `🔒 🪙 ${pl.price.toLocaleString('vi-VN')}`);
     btn.disabled = here || (!owned && G.me.coins < pl.price);
     btn.addEventListener('click', async () => {
@@ -816,6 +964,22 @@ function renderMap(body) {
   }
 }
 
+// chạm nút mồi để đổi sang mồi tiếp theo còn trong túi
+$('bait-chip').addEventListener('click', async () => {
+  if (G.state !== 'idle') return;
+  const have = G.cat.baits.filter((b) => b.id === 'giun' || G.me.baits[b.id] > 0);
+  const i = have.findIndex((b) => b.id === G.me.bait);
+  const next = have[(i + 1) % have.length];
+  if (!next || next.id === G.me.bait) return toast('Bạn chỉ có giun. Mua thêm mồi ở Cửa Hàng nhé!');
+  try {
+    const r = await api('bait', { id: next.id });
+    setMe(r.state);
+    SFX.ui();
+  } catch (e) {
+    toast(e.message);
+  }
+});
+
 $('mute').textContent = G.muted ? '🔇' : '🔊';
 $('mute').addEventListener('click', () => {
   G.muted = !G.muted;
@@ -832,7 +996,7 @@ function showLogin() {
   const lc = $('logo-fish').getContext('2d');
   lc.imageSmoothingEnabled = false;
   lc.clearRect(0, 0, 216, 120);
-  if (G.cat) lc.drawImage(fishCanvas(G.cat.fish.chepvang.sp, 6), 0, 0);
+  if (G.cat) lc.drawImage(fishCanvas(G.cat.fish.chepvang.sp, 5), 8, 0);
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   $('ios-tip').classList.toggle('hidden', !!standalone);
   $('in-name').value = localStorage.getItem('ccp.name') || '';
@@ -870,7 +1034,7 @@ async function pollFeed() {
     if (G.feedSeq) {
       for (const it of r.items) {
         const f = G.cat.fish[it.f];
-        if (f) toast(`🎉 ${it.name} vừa câu được ${f.name} ${it.kg.toLocaleString('vi-VN')} kg!`);
+        if (f) toast(f.boss ? `🐉 ${it.name} vừa hạ ${f.name}!` : `🎉 ${it.name} vừa câu được ${f.name} ${it.kg.toLocaleString('vi-VN')} kg!`);
       }
     }
     G.feedSeq = r.seq;
@@ -899,5 +1063,5 @@ async function boot() {
 }
 
 // cho test tự động điều khiển
-window.__ccp = { G, FEEL, win: () => G.reel && (G.reel.prog = 5), showPanel, closePanel };
+window.__ccp = { G, FEEL, win: () => G.reel && (G.reel.prog = 5), showPanel, closePanel, setMe, renderHud };
 boot();

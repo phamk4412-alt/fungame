@@ -23,6 +23,10 @@
       <div class="pill center" id="hud-place">Ao Làng</div>
       <div class="pill" id="hud-week">🏆 0</div>
     </header>
+    <div id="hud-sub" class="hidden">
+      <div id="hud-boss"></div>
+      <div id="hud-event"></div>
+    </div>
 
     <div id="hint" class="hidden"></div>
     <div id="toasts"></div>
@@ -30,7 +34,8 @@
     <nav id="nav" class="hidden">
       <button data-panel="dex"><span>📖</span>Sổ Cá</button>
       <button data-panel="board"><span>🏆</span>Thi Tuần</button>
-      <button data-panel="shop"><span>🎣</span>Cửa Hàng</button>
+      <button data-panel="quest"><span>📜</span>Nhiệm Vụ</button>
+      <button data-panel="shop"><span>🛒</span>Cửa Hàng</button>
       <button data-panel="map"><span>🗺️</span>Đi Câu</button>
     </nav>
 
@@ -66,6 +71,7 @@
     </section>
 
     <button id="mute" class="hidden" aria-label="Âm thanh">🔊</button>
+    <button id="bait-chip" class="hidden">🪱 Giun ∞</button>
   </div>
   <script type="module" src="game.js"></script>
 </body>

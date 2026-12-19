@@ -71,6 +71,7 @@ export function horizonY(H) {
  */
 export function drawScene(ctx, W, H, o) {
   const Hy = horizonY(H);
+  if (o.place === 'hang') return drawCave(ctx, W, H, Hy, o);
   const dark = darkness(o.hour);
   let [top, bot] = skyAt(o.hour);
   if (o.rain) {
@@ -82,6 +83,7 @@ export function drawScene(ctx, W, H, o) {
     const t = Math.round((y / Hy) * 10) / 10;
     px(ctx, 0, y, W, 3, rgb(mix(top, bot, t)));
   }
+  if (o.place === 'bang' && dark > 0.3 && !o.rain) drawAurora(ctx, W, Hy, dark, o);
   // sao
   if (dark > 0.2 && !o.rain) {
     for (let i = 0; i < 60; i++) {
@@ -123,13 +125,18 @@ export function drawScene(ctx, W, H, o) {
   const near = mix(far, [10, 20, 18], 0.45);
   if (o.place === 'ao') drawAo(ctx, W, H, Hy, far, near, dark, o);
   else if (o.place === 'song') drawSong(ctx, W, H, Hy, far, near, dark, o);
+  else if (o.place === 'suoi') drawSuoi(ctx, W, H, Hy, far, near, dark, o);
+  else if (o.place === 'bang') drawBang(ctx, W, H, Hy, far, near, dark, o);
   else drawBien(ctx, W, H, Hy, far, near, dark, o);
 
   drawWater(ctx, W, H, Hy, top, bot, dark, o, arc, night);
   if (o.place === 'ao') drawLotus(ctx, W, H, Hy, dark, o);
   if (o.place === 'song') drawBoat(ctx, W, Hy, dark, o);
   if (o.place === 'bien') drawGulls(ctx, W, Hy, dark, o);
-  const dock = drawDock(ctx, W, H, dark);
+  if (o.place === 'suoi') drawFallsBase(ctx, W, Hy, o);
+  if (o.place === 'bang') drawIce(ctx, W, H, Hy, dark);
+  const dock = drawDock(ctx, W, H, dark, o.lit);
+  if (o.place === 'bang') drawSnow(ctx, W, H, o);
   if (o.place === 'ao' && dark > 0.5) drawFireflies(ctx, W, H, Hy, o);
   if (o.rain) drawRain(ctx, W, H, Hy, o);
   return { Hy, dock };
@@ -194,7 +201,7 @@ function drawBien(ctx, W, H, Hy, far, near, dark) {
 }
 
 function drawWater(ctx, W, H, Hy, top, bot, dark, o, arc, night) {
-  const tint = o.place === 'ao' ? [40, 90, 70] : o.place === 'song' ? [50, 100, 100] : [20, 70, 130];
+  const tint = { ao: [40, 90, 70], song: [50, 100, 100], suoi: [30, 110, 100], bang: [90, 140, 170], bien: [20, 70, 130] }[o.place] || [20, 70, 130];
   const wTop = mix(mix(bot, tint, 0.55), [6, 10, 26], dark * 0.65);
   const wBot = mix(mix(top, tint, 0.75), [4, 6, 18], 0.35 + dark * 0.55);
   for (let y = Hy; y < H; y += 2) {
@@ -270,7 +277,7 @@ function drawGulls(ctx, W, Hy, dark, o) {
   }
 }
 
-function drawDock(ctx, W, H, dark) {
+function drawDock(ctx, W, H, dark, lit) {
   const top = H - 56;
   const edge = 72;
   const plank = rgb(mix([150, 104, 62], [30, 24, 30], dark * 0.65));
@@ -291,7 +298,7 @@ function drawDock(ctx, W, H, dark) {
   px(ctx, 10, top - 6, 7, 6, rgb(mix([70, 110, 150], [20, 20, 30], dark * 0.6)));
   px(ctx, 10, top - 7, 7, 1, rgb(mix([150, 180, 200], [30, 30, 40], dark * 0.6)));
   px(ctx, 22, top - 3, 6, 3, rgb(mix([170, 60, 50], [30, 16, 20], dark * 0.6)));
-  if (dark > 0.4) {
+  if (dark > 0.4 && !lit) {
     // đèn dầu
     px(ctx, 3, top - 8, 3, 8, '#3a2a1a');
     px(ctx, 2, top - 11, 5, 4, '#ffcf6a');
@@ -330,4 +337,136 @@ export function ripple(ctx, x, y, r, a) {
     const ang = (i / n) * Math.PI * 2;
     ctx.fillRect(Math.round(x + Math.cos(ang) * r), Math.round(y + Math.sin(ang) * r * 0.35), 1, 1);
   }
+}
+
+function drawSuoi(ctx, W, H, Hy, far, near, dark, o) {
+  // rừng già: hai lớp tán cây tròn
+  for (let i = 0; i < 16; i++) {
+    const x = i * 12 + rnd(i, 40) * 6 - 6;
+    const h = 26 + rnd(i, 41) * 16;
+    const col = rgb(mix(far, [40, 90, 50], 0.35 * (1 - dark)));
+    circle(ctx, x, Hy - h, 7 + rnd(i, 42) * 3, col);
+    px(ctx, x, Hy - h, 2, h, col);
+  }
+  for (let i = 0; i < 12; i++) {
+    const x = i * 16 + rnd(i, 43) * 8 - 4;
+    const h = 12 + rnd(i, 44) * 8;
+    circle(ctx, x, Hy - h, 6, rgb(mix(near, [20, 60, 30], 0.3 * (1 - dark))));
+    px(ctx, x, Hy - h, 2, h, rgb(near));
+  }
+  // vách đá và thác nước
+  const fx = Math.round(W * 0.66);
+  const rock = rgb(mix([90, 90, 80], [20, 20, 30], dark * 0.7));
+  px(ctx, fx - 14, Hy - 44, 42, 44, rock);
+  px(ctx, fx - 18, Hy - 30, 6, 30, rock);
+  for (let x = fx; x < fx + 14; x++) {
+    for (let y = Hy - 46; y < Hy; y += 1) {
+      const v = Math.sin(y * 0.7 - o.t * 14 + x * 1.3);
+      px(ctx, x, y, 1, 1, v > 0.3 ? 'rgba(255,255,255,0.9)' : rgb(mix([170, 220, 240], [40, 60, 90], dark * 0.6)));
+    }
+  }
+}
+
+function drawFallsBase(ctx, W, Hy, o) {
+  const fx = Math.round(W * 0.66);
+  for (let i = 0; i < 18; i++) {
+    const a = (o.t * 1.5 + i / 18) % 1;
+    px(ctx, fx - 4 + rnd(i, 45) * 22, Hy + 1 - a * 6, 2, 1, `rgba(255,255,255,${0.8 - a * 0.7})`);
+  }
+  px(ctx, fx - 6, Hy, 26, 2, 'rgba(255,255,255,0.55)');
+}
+
+function drawBang(ctx, W, H, Hy, far, near, dark) {
+  const rock = mix(far, [120, 140, 170], 0.3);
+  const snow = rgb(mix([240, 246, 255], [60, 70, 100], dark * 0.7));
+  const peaks = [[20, 46], [62, 38], [100, 54], [146, 42]];
+  for (const [cx, h] of peaks) {
+    for (let dx = -40; dx <= 40; dx++) {
+      const hh = h - Math.abs(dx) * 1.1 + (rnd(cx + dx, 46) > 0.7 ? 1 : 0);
+      if (hh <= 0) continue;
+      px(ctx, cx + dx, Hy - hh, 1, hh, rgb(dx < 0 ? mix(rock, [255, 255, 255], 0.1) : rock));
+      const cap = Math.max(0, hh - h * 0.6);
+      if (cap > 0) px(ctx, cx + dx, Hy - hh, 1, Math.min(cap, 8), snow);
+    }
+  }
+  // rừng thông phủ tuyết
+  for (let i = 0; i < 14; i++) {
+    const x = i * 13 + rnd(i, 47) * 6;
+    for (let r = 0; r < 9; r++) px(ctx, x - Math.floor(r / 2), Hy - 12 + r, Math.floor(r / 2) * 2 + 1, 1, r % 3 === 0 ? snow : rgb(near));
+  }
+  px(ctx, 0, Hy - 3, W, 3, snow);
+}
+
+function drawAurora(ctx, W, Hy, dark, o) {
+  const cols = ['rgba(90,255,170,', 'rgba(150,120,255,', 'rgba(80,220,255,'];
+  for (let b = 0; b < 3; b++) {
+    for (let x = 0; x < W; x += 2) {
+      const y = Hy * (0.2 + b * 0.1) + Math.sin(x * 0.05 + o.t * 0.4 + b) * 8;
+      const h = 8 + Math.sin(x * 0.11 + o.t * 0.7 + b * 2) * 5;
+      ctx.fillStyle = cols[b] + (0.22 * dark) + ')';
+      ctx.fillRect(x, Math.round(y), 2, Math.round(h));
+    }
+  }
+}
+
+function drawIce(ctx, W, H, Hy, dark) {
+  const ice = rgb(mix([230, 244, 255], [70, 80, 110], dark * 0.7));
+  const edge = rgb(mix([160, 200, 230], [40, 50, 80], dark * 0.7));
+  for (const [x, f, w] of [[120, 0.1, 18], [30, 0.25, 12], [145, 0.45, 22], [95, 0.3, 9]]) {
+    const y = Hy + 4 + f * (H - Hy - 70);
+    px(ctx, x, y, w, 2, ice);
+    px(ctx, x + 1, y + 2, w - 2, 1, edge);
+  }
+}
+
+function drawSnow(ctx, W, H, o) {
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (let i = 0; i < 40; i++) {
+    const x = (rnd(i, 48) * W + Math.sin(o.t + i) * 6 + o.t * 4) % W;
+    const y = (rnd(i, 49) * H + o.t * (12 + rnd(i, 50) * 10)) % H;
+    ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  }
+}
+
+function drawCave(ctx, W, H, Hy, o) {
+  // trần hang tối, nham thạch sáng ở chân trời
+  for (let y = 0; y < Hy; y += 3) {
+    const t = y / Hy;
+    px(ctx, 0, y, W, 3, rgb(mix([18, 10, 16], [90, 30, 16], t * t)));
+  }
+  // nhũ đá
+  for (let i = 0; i < 14; i++) {
+    const x = i * 12 + rnd(i, 51) * 8;
+    const len = 8 + rnd(i, 52) * 26;
+    for (let r = 0; r < len; r++) px(ctx, x + Math.floor(r / len * 3), r, Math.max(1, Math.round((1 - r / len) * 5)), 1, '#140a10');
+    if (Math.floor(o.t * 0.5 + i) % 7 === 0) px(ctx, x + 2, len + ((o.t * 30) % 40), 1, 2, '#ffb05a');
+  }
+  // vách đá xa với khe nham thạch
+  for (let x = 0; x < W; x++) {
+    const h = 18 + Math.sin(x * 0.06) * 8 + Math.sin(x * 0.17) * 3;
+    px(ctx, x, Hy - h, 1, h, '#2a1612');
+    if (rnd(x >> 2, 53) > 0.82) px(ctx, x, Hy - h * 0.6, 1, h * 0.6, `rgba(255,${120 + Math.round(Math.sin(o.t * 2 + x) * 40)},40,0.8)`);
+  }
+  // thác dung nham
+  const lx = Math.round(W * 0.22);
+  for (let y = Hy - 34; y < Hy; y++) px(ctx, lx, y, 6, 1, Math.sin(y * 0.6 - o.t * 8) > 0 ? '#ffd23a' : '#ff6a1a');
+  // mặt hồ ngầm
+  for (let y = Hy; y < H; y += 2) {
+    const t = Math.round(((y - Hy) / (H - Hy)) * 8) / 8;
+    px(ctx, 0, y, W, 2, rgb(mix([70, 24, 14], [10, 6, 12], t)));
+  }
+  px(ctx, lx - 6, Hy, 18, 2, '#ffb02a');
+  for (let i = 0; i < 40; i++) {
+    const y = Hy + 3 + rnd(i, 54) * (H - Hy - 6);
+    const x = (rnd(i, 55) * (W + 20) + o.t * 2) % (W + 20) - 10;
+    if (Math.sin(o.t * 1.5 + i) > -0.2) px(ctx, x, y, 2 + ((y - Hy) / (H - Hy)) * 6, 1, 'rgba(255,120,50,0.35)');
+  }
+  // tàn lửa bay lên
+  for (let i = 0; i < 24; i++) {
+    const x = (rnd(i, 56) * W + Math.sin(o.t + i) * 5) % W;
+    const y = H - ((o.t * (10 + rnd(i, 57) * 14) + rnd(i, 58) * H) % H);
+    px(ctx, x, y, 1, 1, i % 3 ? '#ff8a2a' : '#ffd23a');
+  }
+  const dock = drawDock(ctx, W, H, 0.55, o.lit);
+  return { Hy, dock };
 }
