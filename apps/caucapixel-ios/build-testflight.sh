@@ -21,11 +21,14 @@ npm ci
 node copy-web.js
 npx cap sync ios
 
+# Archive không ký: ký tự động lúc archive đòi chứng chỉ Development và một iPhone đã đăng ký.
+# Bước export bên dưới tự tạo chứng chỉ phân phối và ký lại để tải lên App Store Connect.
 echo "== Build phiên bản $VERSION, số build $BUILD"
 xcodebuild -project ios/App/App.xcodeproj -scheme App \
   -configuration Release -destination 'generic/platform=iOS' \
-  -archivePath "$TMP/App.xcarchive" "${AUTH[@]}" \
+  -archivePath "$TMP/App.xcarchive" \
   DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
   archive
 
