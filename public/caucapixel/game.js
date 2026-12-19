@@ -1,7 +1,7 @@
 // Câu Cá Pixel: vòng chơi trên điện thoại (quăng, chờ, giật, kéo), giao diện và nói chuyện với máy chủ.
 import { fishCanvas, drawFisher, drawDecor, FISHER_HAND } from './sprites.js';
 import { drawScene, ripple, darkness } from './scene.js';
-import { getMap, blocked, spotNear, drawAnimated, drawLighting, drawVehicleSprite, T as TILE } from './world.js';
+import { getMap, blocked, spotNear, drawAnimated, drawLighting, drawVehicleSprite, drawWaterFx, drawLeaves, drawAmbient, drawNPCs, T as TILE } from './world.js';
 
 const API = '/api/caucapixel/';
 const $ = (id) => document.getElementById(id);
@@ -140,10 +140,13 @@ function raining() {
 // ---------- bố cục ----------
 function layout() {
   const app = $('app');
-  const aw = Math.min(window.innerWidth, Math.round(window.innerHeight * 0.62));
+  const wide = G.mode === 'world' && window.innerWidth > window.innerHeight * 0.9;
+  // máy tính: bản đồ mở rộng ngang, giữ điểm ảnh to cỡ 3 lần; điện thoại: cột dọc
+  const aw = wide ? Math.min(window.innerWidth, 1280) : Math.min(window.innerWidth, Math.round(window.innerHeight * 0.62));
   app.style.width = aw + 'px';
-  W = G.mode === 'world' ? 240 : 160;
-  H = Math.max(270, Math.min(520, Math.round((W * window.innerHeight) / aw)));
+  app.classList.toggle('wide', wide);
+  W = G.mode === 'world' ? (wide ? Math.max(240, Math.round(aw / 3.2)) : 240) : 160;
+  H = wide ? Math.max(200, Math.round((W * window.innerHeight) / aw)) : Math.max(270, Math.min(520, Math.round((W * window.innerHeight) / aw)));
   cv.width = W;
   cv.height = H;
 }
@@ -1168,6 +1171,19 @@ $('leave').addEventListener('click', leaveFishing);
 
 const vehicleOf = () => G.cat.vehicles.find((v) => v.id === G.me.vehicle) || G.cat.vehicles[0];
 
+const KEYS = new Set();
+window.addEventListener('keydown', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  KEYS.add(e.code);
+  if (G.mode === 'world' && G.state === 'world' && (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') && !$('act').classList.contains('hidden')) {
+    e.preventDefault();
+    $('act').click();
+  }
+  if (e.code === 'Escape' && openPanel) closePanel();
+});
+window.addEventListener('keyup', (e) => KEYS.delete(e.code));
+window.addEventListener('blur', () => KEYS.clear());
+
 function updateWorld(dt) {
   const m = getMap(G.wd.map, G.cat.spots);
   const w = G.wd;
@@ -1182,6 +1198,16 @@ function updateWorld(dt) {
       const k = Math.min(1, len / 24);
       jx = (dx / len) * k;
       jy = (dy / len) * k;
+    }
+  }
+  // bàn phím trên máy tính: WASD hoặc phím mũi tên
+  if (G.state === 'world' && !jx && !jy) {
+    const kx = (KEYS.has('ArrowRight') || KEYS.has('KeyD') ? 1 : 0) - (KEYS.has('ArrowLeft') || KEYS.has('KeyA') ? 1 : 0);
+    const ky = (KEYS.has('ArrowDown') || KEYS.has('KeyS') ? 1 : 0) - (KEYS.has('ArrowUp') || KEYS.has('KeyW') ? 1 : 0);
+    if (kx || ky) {
+      const l = Math.hypot(kx, ky);
+      jx = kx / l;
+      jy = ky / l;
     }
   }
   const acc = Math.min(1, dt * (w.vx || w.vy ? 6 : 9));
@@ -1276,6 +1302,10 @@ function renderWorld() {
   ctx.fillRect(0, 0, W, H);
   ctx.drawImage(m.ground, cam.x, cam.y, W, H, 0, 0, W, H);
   drawAnimated(ctx, m, G.t, cam, W, H);
+  drawWaterFx(ctx, m, G.t, cam, W, H);
+  const npcDt = Math.min(0.05, Math.max(0, G.t - (G.npcT || G.t)));
+  G.npcT = G.t;
+  drawNPCs(ctx, m, cam, G.t, npcDt, W, H);
   const look = G.me.look || {};
   // thú cưng chạy theo sau
   if (look.pet && w.trail.length > 12) {
@@ -1291,6 +1321,7 @@ function renderWorld() {
   const bagFill = G.me.bag.length / Math.max(1, G.me.bagSize);
   drawVehicleSprite(ctx, G.me.vehicle, w.x - cam.x, w.y - cam.y, w.ang, Math.hypot(w.vx, w.vy) > 4 ? w.walk : 0, look, bagFill, 1.5);
   ctx.drawImage(m.top, cam.x, cam.y, W, H, 0, 0, W, H);
+  drawLeaves(ctx, m, cam, W, H, G.t);
   // tuyết, tàn lửa, mưa
   const hour = vnHour();
   if (m.theme === 'bang' || m.theme === 'hang' || (raining() && m.theme !== 'hang')) {
@@ -1315,6 +1346,7 @@ function renderWorld() {
   const head = Math.hypot(w.vx, w.vy) > 0 && G.me.vehicle !== 'dibo' && G.me.vehicle !== 'xedap'
     ? [{ x: w.x + Math.cos(w.ang) * 22, y: w.y + Math.sin(w.ang) * 22, r: 26, c: [255, 240, 190] }] : [];
   drawLighting(ctx, m, cam, W, H, dark, G.t, [...head, { x: w.x, y: w.y, r: 22, c: [255, 220, 170] }]);
+  drawAmbient(ctx, m, cam, W, H, G.t, { dark, hour, rain: raining() && m.theme !== 'hang' });
   // tên các nơi
   ctx.font = 'bold 7px sans-serif';
   ctx.textAlign = 'center';

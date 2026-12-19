@@ -222,6 +222,7 @@ function buildHub() {
   // hàng rào cây ở mép, chừa lối cổng
   m.spawn = { x: 15 * T + 8, y: 28 * T };
   decorateHub(m, rng(919));
+  hubExtra(m);
   return m;
 }
 
@@ -332,7 +333,9 @@ function buildFishing(place, spots) {
     m.labels.push({ x: s.x, y: s.y - 22, text: sp.name, spot: i });
   });
   m.spawn = { x: 17 * T + 8, y: 42 * T };
-  decorateFishing(m, rng(seed * 313), place);
+  const rd = rng(seed * 313);
+  decorateFishing(m, rd, place);
+  decorateExtra(m, rd, place);
   gate(m, 'hub', 17, 45, 'Sảnh Chính', 'hub', 's');
   m.spawn = { x: 17 * T + 8, y: 42 * T };
   return m;
@@ -594,13 +597,22 @@ function drawTree(g, top, o) {
     return;
   }
   // cây tán tròn nhiều chùm lá (xanh, xanh đậm hoặc hoa hồng)
-  const r = 8 * s;
+  const giant = o.t === 'giant';
+  const r = (giant ? 13 : 8) * s;
   shadow(g, x + 3, y + 2, r * 1.05, 0.45);
-  P(g, x - 1, y - 3, 3, 6, '#5a3a22');
-  P(g, x - 1, y - 3, 1, 6, '#7a5232');
-  const pal = o.t === 'blossom' ? LEAVES[2] : LEAVES[o.c || 0];
-  canopy(top, x, y - 8, r, pal, o.s);
-  if (o.t !== 'blossom' && o.s > 0.72) for (let k = 0; k < 4; k++) P(top, x - 4 + k * 3, y - 10 + (k % 2) * 4, 1, 1, '#ff5a4a'); // quả chín
+  if (giant) {
+    P(g, x - 3, y - 5, 6, 8, '#4a2e1a');
+    P(g, x - 3, y - 5, 2, 8, '#6a4428');
+    P(g, x - 6, y + 1, 4, 2, '#4a2e1a');
+    P(g, x + 3, y + 1, 4, 2, '#4a2e1a');
+  } else {
+    P(g, x - 1, y - 3, 3, 6, '#5a3a22');
+    P(g, x - 1, y - 3, 1, 6, '#7a5232');
+  }
+  const pal = o.t === 'blossom' ? LEAVES[2] : giant ? LEAVES[1] : LEAVES[o.c || 0];
+  canopy(top, x, y - (giant ? 13 : 8), r, pal, o.s);
+  if (o.t === 'fruit') for (let k = 0; k < 7; k++) { const fx = x - 5 + hash2(k, 1, x) * 10; const fy = y - 13 + hash2(k, 2, y) * 9; P(top, fx, fy, 2, 2, '#ff9a1a'); P(top, fx, fy, 1, 1, '#ffd070'); }
+  else if (o.t !== 'blossom' && !giant && o.s > 0.72) for (let k = 0; k < 4; k++) P(top, x - 4 + k * 3, y - 10 + (k % 2) * 4, 1, 1, '#ff5a4a'); // quả chín
 }
 
 function drawBuilding(g, o) {
@@ -645,7 +657,7 @@ function drawObject(g, top, o, m) {
   const x = Math.round(o.x);
   const y = Math.round(o.y);
   switch (o.kind) {
-    case 'tree': return drawTree(g, top, o);
+    case 'tree': return drawTree(g, m.leafG || top, o);
     case 'building': return drawBuilding(g, o);
     case 'bush':
       shadow(g, x, y + 1, 4);
@@ -800,12 +812,25 @@ function drawObject(g, top, o, m) {
       drawVehicleSprite(g, o.v, x, y, 0, 0, {});
       return;
     case 'fountain':
-      shadow(g, x, y + 4, 20, 0.5);
-      disc(g, x, y, 20, '#b8a890', 0.8);
-      disc(g, x, y, 17, '#3a8ac0', 0.8);
-      disc(g, x, y, 14, '#5ab0e0', 0.8);
-      disc(g, x, y - 2, 5, '#c8b8a0', 0.8);
-      P(g, x - 1, y - 10, 3, 8, '#d8c8b0');
+      shadow(g, x, y + 6, 24, 0.5);
+      disc(g, x, y + 1, 23, '#8a7a68', 0.75);
+      disc(g, x, y, 22, '#d8ccb4', 0.75);
+      disc(g, x, y, 20, '#b8a890', 0.75);
+      disc(g, x, y, 18, '#2a6a9a', 0.75);
+      disc(g, x, y - 1, 16, '#3a8ac0', 0.75);
+      disc(g, x - 3, y - 3, 9, '#5ab0e0', 0.75);
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        P(g, x + Math.cos(a) * 21, y + Math.sin(a) * 15.5, 2, 1, k % 2 ? '#efe4cc' : '#a89880');
+      }
+      for (let k = 0; k < 5; k++) P(g, x - 8 + k * 4, y + 3 + (k % 2) * 3, 1, 1, '#ffd23a');
+      disc(g, x, y - 2, 7, '#c8b8a0', 0.75);
+      disc(g, x, y - 3, 5.5, '#3a8ac0', 0.75);
+      P(g, x - 2, y - 16, 4, 14, '#d8c8b0');
+      P(g, x - 2, y - 16, 1, 14, '#f0e4cc');
+      disc(top, x, y - 17, 4, '#c8b8a0', 0.6);
+      disc(top, x, y - 18, 3, '#5ab0e0', 0.6);
+      P(top, x, y - 24, 1, 5, '#e8f8ff');
       return;
     case 'marker':
       shadow(g, x, y, 4);
@@ -925,6 +950,10 @@ function decorateFishing(m, r, place) {
   reserve(m, m.spawn.x, m.spawn.y, 1);
   if (place === 'ao') {
     houses(m, r, 3, ['thatch', 'tile', 'thatch']);
+    for (let i = 0; i < 2; i++) {
+      const p = fitRect(m, r, 4, 3);
+      if (p) m.objects.push({ kind: 'garden', x: p.x * T, y: p.y * T, w: 4, h: 3 });
+    }
     props(m, r, 'haystack', 5, { solid: true, pad: 1 });
     props(m, r, 'well', 1, { solid: true, pad: 1 });
     props(m, r, 'chicken', 7);
@@ -936,7 +965,7 @@ function decorateFishing(m, r, place) {
     props(m, r, 'woodpile', 3, { solid: true, pad: 1 });
     props(m, r, 'log', 5, { solid: true });
     props(m, r, 'rack', 2, { pad: 1 });
-    forest(m, r, [{ t: 'round' }, { t: 'banana' }, { t: 'round', c: 1 }, { t: 'blossom' }, { t: 'palm' }], { edge: 3, clump: 0.6 });
+    forest(m, r, [{ t: 'round' }, { t: 'banana' }, { t: 'round', c: 1 }, { t: 'blossom' }, { t: 'round' }, { t: 'fruit' }, { t: 'palm' }, { t: 'round', c: 1 }], { edge: 3, clump: 0.6 });
     props(m, r, 'tallgrass', 70);
     props(m, r, 'chicken', 4);
   } else if (place === 'suoi') {
@@ -1001,6 +1030,221 @@ function decorateHub(m, r) {
   props(m, r, 'pot', 24, { area: (x, y) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inside(m, x + dx, y + dy) && m.plaza[idx(m, x + dx, y + dy)] > 0) return true; return false; } });
   props(m, r, 'tallgrass', 40);
   props(m, r, 'chicken', 3);
+}
+
+
+/** Hàng rào gỗ ngang dài len px; chừa khoảng trống ở gap (cổng nhỏ). */
+function fence(g, x, y, len, rails, gapAt = -99, gapW = 0) {
+  for (let k = 0; k <= len; k += 6) {
+    if (k > gapAt && k < gapAt + gapW) continue;
+    P(g, x + k, y - 6, 2, 8, '#7a5230');
+    P(g, x + k, y - 6, 1, 8, '#9a6a3a');
+    P(g, x + k, y - 7, 2, 1, '#5a3a20');
+  }
+  if (rails) {
+    for (let k = 0; k < len; k++) {
+      if (k > gapAt && k < gapAt + gapW) continue;
+      P(g, x + k, y - 4, 1, 1, '#a87444');
+      P(g, x + k, y - 1, 1, 1, '#8a5a30');
+    }
+  }
+}
+
+/** Mở một lối đi (xóa cây đá chắn đường) — dùng cho khu bí mật. */
+function carve(m, pts, width, clearing) {
+  line(m, 'path', pts, width);
+  if (clearing) blob(m, 'path', clearing[0], clearing[1], clearing[2], clearing[2], m.seed + 5);
+  m.objects = m.objects.filter((o) => {
+    if (!['tree', 'rock', 'bush', 'stump', 'log', 'flower', 'tallgrass', 'mushroom'].includes(o.kind)) return true;
+    const i = idx(m, Math.floor(o.x / T), Math.floor(o.y / T));
+    if (m.path[i] > 0 || m.path[Math.max(0, i - 1)] > 0) {
+      if (m.block[i] === 1) m.block[i] = 0;
+      return false;
+    }
+    return true;
+  });
+}
+
+/** Cầu tàu gỗ nhỏ từ cột mốc chỗ câu chìa ra mặt nước. */
+function addPiers(m) {
+  for (const o of m.objects.filter((k) => k.kind === 'marker')) {
+    const tx = Math.floor(o.x / T);
+    const ty = Math.floor(o.y / T);
+    let best = null;
+    for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
+      let n = 0;
+      for (let k = 1; k <= 3; k++) if (inside(m, tx + dx * k, ty + dy * k) && m.water[idx(m, tx + dx * k, ty + dy * k)] > 0) n++;
+      if (!best || n > best.n) best = { dx, dy, n };
+    }
+    if (!best || best.n < 2) continue;
+    m.objects.push({ kind: 'pier', x: o.x + best.dx * 4, y: o.y - 4 + best.dy * 4, dx: best.dx, dy: best.dy, len: 30, sortY: o.y - 30 });
+  }
+}
+
+/** Đèn lồng đỏ dọc đường đất, cứ vài ô một cây, có ánh sáng ban đêm. */
+function pathLanterns(m, r, every) {
+  let k = 0;
+  for (let y = 1; y < m.h - 1; y++) {
+    for (let x = 1; x < m.w - 1; x++) {
+      if (m.path[idx(m, x, y)] <= 0) continue;
+      if ((k++ % every) !== 0) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0]]) {
+        const nx = x + dx;
+        if (!freeTile(m, nx, y) || m.path[idx(m, nx, y)] > 0) continue;
+        m.objects.push({ kind: 'lantern', x: nx * T + 4, y: y * T + 12, s: r() });
+        m.block[idx(m, nx, y)] = 1;
+        m.lights.push({ x: nx * T + 7, y: y * T, r: 34, c: [255, 120, 80] });
+        break;
+      }
+    }
+  }
+}
+
+/** Lớp chi tiết thứ hai cho từng bản đồ: vườn rau, hàng rào, cầu tàu, khu bí mật, tàu đắm, đá quý, khu thủy quái. */
+function decorateExtra(m, r, place) {
+  if (place !== 'hang') addPiers(m);
+  if (place === 'ao') {
+    for (const h of m.objects.filter((o) => o.kind === 'house2')) {
+      m.objects.push({ kind: 'fence', x: h.x - 26, y: h.y + h.h * T + 4, len: 22 }, { kind: 'fence', x: h.x + h.w * T + 4, y: h.y + h.h * T + 4, len: 22 });
+    }
+    pathLanterns(m, r, 22);
+    props(m, r, 'fern', 12);
+  } else if (place === 'song') {
+    scatter(m, r, 'tree', 10, { pad: 1, solid: true, extra: { t: 'fruit' } });
+    pathLanterns(m, r, 30);
+    props(m, r, 'fern', 10);
+  } else if (place === 'suoi') {
+    // khu bí mật: lối mòn nhỏ xuyên rừng phía tây dẫn tới miếu cổ và rương báu
+    carve(m, [[8, 26], [5, 28], [3, 31]], 0.55, [2.6, 32, 1.7]);
+    m.objects.push({ kind: 'shrine', x: 2 * T + 10, y: 31 * T + 6 }, { kind: 'chest', x: 4 * T + 2, y: 33 * T + 2, glow: [255, 210, 80] });
+    rect(m, 'block', 2, 31, 2, 31);
+    m.lights.push({ x: 2 * T + 10, y: 31 * T, r: 40, c: [255, 160, 90] });
+    for (let k = 0; k < 6; k++) m.objects.push({ kind: 'glowmush', x: (1.4 + r() * 3) * T, y: (32 + r() * 2) * T, s: r() });
+    scatter(m, r, 'tree', 6, { pad: 1, solid: true, extra: { t: 'giant' } });
+    props(m, r, 'fern', 30);
+  } else if (place === 'bien') {
+    props(m, r, 'coral', 28, { extra: {} });
+    scatter(m, r, 'coral', 28, { onWater: true, minDepth: 1 });
+    m.objects = m.objects.filter((o) => !(o.kind === 'coral' && !inWater(m, o)));
+    for (const [tx, ty] of [[9, 3], [25, 3], [8, 5]]) {
+      if (m.water[idx(m, tx, ty)] > 0 && m.depth[idx(m, tx, ty)] >= 2) {
+        m.objects.push({ kind: 'wreck', x: tx * T, y: ty * T + 8 });
+        break;
+      }
+    }
+    const c = fitRect(m, r, 1, 1, (x, y) => y < 16);
+    if (c) m.objects.push({ kind: 'chest', x: c.x * T + 8, y: c.y * T + 12, glow: [255, 210, 80] });
+  } else if (place === 'bang') {
+    props(m, r, 'icecrystal', 8, { solid: true, pad: 1, extra: { glow: [140, 230, 255] } });
+  } else if (place === 'hang') {
+    const cols = ['#ff4a8a', '#4ae0ff', '#b86aff', '#ffd23a', '#6aff8a'];
+    for (let k = 0; k < 12; k++) {
+      const before = m.objects.length;
+      props(m, r, 'gem', 1, { solid: true, pad: 1 });
+      if (m.objects.length > before) {
+        const o = m.objects[m.objects.length - 1];
+        o.c = cols[k % cols.length];
+        o.glow = hex(o.c);
+      }
+    }
+    // khu thủy quái: hai lò lửa và hai cột sọ hai bên chỗ câu sâu nhất
+    const mk = m.objects.find((o) => o.kind === 'marker' && o.i === 2);
+    if (mk) {
+      for (const [dx, kind] of [[-30, 'brazier'], [30, 'brazier'], [-46, 'pillar'], [46, 'pillar']]) {
+        const tx = Math.floor((mk.x + dx) / T);
+        const ty = Math.floor((mk.y + 6) / T);
+        if (!inside(m, tx, ty) || m.water[idx(m, tx, ty)] > 0) continue;
+        m.objects.push({ kind, x: mk.x + dx, y: mk.y + 6 });
+        m.block[idx(m, tx, ty)] = 1;
+        if (kind === 'brazier') m.lights.push({ x: mk.x + dx, y: mk.y - 10, r: 56, c: [255, 120, 40] });
+      }
+    }
+  }
+}
+function inWater(m, o) {
+  const i = idx(m, Math.floor(o.x / T), Math.floor(o.y / T));
+  return m.water[i] > 0 && m.depth[i] <= 3;
+}
+
+/** Sảnh: bảng nhiệm vụ, xe cá, NPC. */
+function hubExtra(m) {
+  const spot = (cands) => cands.find(([tx, ty]) => freeTile(m, tx, ty) || (inside(m, tx, ty) && m.plaza[idx(m, tx, ty)] > 0 && !m.block[idx(m, tx, ty)]));
+  const q = spot([[18, 14], [12, 14], [18, 15], [12, 15], [16, 18]]);
+  if (q) {
+    m.objects.push({ kind: 'questboard', x: q[0] * T + 8, y: q[1] * T + 12 });
+    m.block[idx(m, q[0], q[1])] = 1;
+    m.lights.push({ x: q[0] * T + 8, y: q[1] * T - 2, r: 30, c: [255, 200, 120] });
+  }
+  const c = spot([[12, 27], [11, 27], [12, 26], [10, 28]]);
+  if (c) {
+    m.objects.push({ kind: 'fishcart', x: c[0] * T + 8, y: c[1] * T + 10 });
+    m.block[idx(m, c[0], c[1])] = 1;
+  }
+  const qb = q ? { x: q[0] * T + 8, y: q[1] * T + 12 } : { x: 22 * T, y: 13 * T };
+  m.npcs = [
+    { x: 5 * T + 8, y: 24 * T + 14, ang: Math.PI / 2, shirt: '#2a6ab0', shade: '#1a4a80', hat: 'nonla', hair: '#3a2a1a', pants: '#4a3a5a' },
+    { x: 25 * T, y: 24 * T + 14, ang: Math.PI / 2, shirt: '#e0a02a', shade: '#a8701a', hat: 'muluoitrai', hatC: '#2a2a2a', pants: '#3a3a3a' },
+    { x: 9 * T, y: 11 * T + 6, ang: Math.PI / 2, shirt: '#3a8a4a', shade: '#2a6a34', hat: 'mutrom', pants: '#5a4a3a' },
+    { x: qb.x + 16, y: qb.y + 2, ang: Math.PI, shirt: '#ece6d8', shade: '#bcb4a2', hat: 'nonla', hair: '#d8d8d8', beard: '#f0f0f0', pants: '#6a5a4a', bang: 1 },
+    { path: [[13, 20], [17, 20], [19, 23], [17, 26], [13, 26], [11, 23]], shirt: '#c8302a', shade: '#8a1e1a', hair: '#5a3a20', pants: '#2a3550' },
+    { path: [[15, 3], [15, 10], [10, 12], [4, 12], [10, 12], [15, 10]], shirt: '#ff7a9a', shade: '#c85a7a', hat: 'mulen', hatC: '#ffd23a', hair: '#1a1010', pants: '#5a3a6a', spd: 12 },
+    { path: [[15, 41], [15, 34], [22, 34], [27, 34], [22, 34], [15, 34]], shirt: '#1aa898', shade: '#0e7466', hat: 'nonla', pants: '#2a2a3a', spd: 10 },
+    { path: [[3, 34], [10, 34], [15, 30], [10, 34]], shirt: '#8a5ac0', shade: '#5a3a8a', hair: '#8a4a2a', pants: '#2a3550', spd: 15 },
+  ];
+}
+
+const NPC_HAT = { nonla: '#e8c46a', mutrom: '#f0d070', muluoitrai: '#d0302a', mulen: '#2a7ad0' };
+/** Cập nhật và vẽ NPC: người đứng bán hàng và người dân đi dạo theo lộ trình. */
+export function drawNPCs(ctx, m, cam, t, dt, vw, vh) {
+  if (!m.npcs) return;
+  for (const n of m.npcs) {
+    let walk = 0;
+    if (n.path) {
+      if (n.x === undefined) {
+        n.i = 0;
+        n.x = n.path[0][0] * T + 8;
+        n.y = n.path[0][1] * T + 8;
+        n.ang = 0;
+        n.w = 0;
+        n.wait = 0;
+      }
+      const [tx, ty] = n.path[(n.i + 1) % n.path.length];
+      const gx = tx * T + 8;
+      const gy = ty * T + 8;
+      const d = Math.hypot(gx - n.x, gy - n.y);
+      if (n.wait > 0) n.wait -= dt;
+      else if (d < 2) {
+        n.i = (n.i + 1) % n.path.length;
+        n.wait = hash2(n.i, 3, gx) > 0.6 ? 1.5 : 0;
+      } else {
+        const sp = n.spd || 14;
+        n.x += ((gx - n.x) / d) * sp * dt;
+        n.y += ((gy - n.y) / d) * sp * dt;
+        n.ang = Math.atan2(gy - n.y, gx - n.x);
+        n.w += dt * sp * 0.4;
+        walk = n.w || 0.01;
+      }
+    }
+    const sx = Math.round(n.x - cam.x);
+    const sy = Math.round(n.y - cam.y);
+    if (sx < -30 || sy < -40 || sx > vw + 30 || sy > vh + 40) continue;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(1.5, 1.5);
+    ctx.fillStyle = 'rgba(10,20,20,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(1, 0, 5, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawWalker(ctx, n.ang, walk, { hat: n.hat }, n.shirt, n.shade, n.hatC || NPC_HAT[n.hat], 0, { hair: n.hair, pants: n.pants, beard: n.beard, noBasket: true });
+    ctx.restore();
+    if (n.bang) {
+      const b = Math.round(Math.sin(t * 4) * 2);
+      P(ctx, sx - 4, sy - 48 + b, 9, 11, '#2a1a10');
+      P(ctx, sx - 3, sy - 47 + b, 7, 9, '#ffd23a');
+      P(ctx, sx - 1, sy - 46 + b, 3, 4, '#2a1a10');
+      P(ctx, sx - 1, sy - 41 + b, 3, 2, '#2a1a10');
+    }
+  }
 }
 
 // ---------- vẽ các đồ vật mới ----------
@@ -1275,6 +1519,182 @@ function drawProp(g, top, o, m) {
       P(g, x - 6, y + 2, 3, 3, '#1a1a1a');
       P(g, x + 3, y + 2, 3, 3, '#1a1a1a');
       return;
+    case 'garden': {
+      const gw = o.w * T;
+      const gh = o.h * T;
+      P(g, o.x, o.y, gw, gh, '#5e4026');
+      for (let ry = 3; ry < gh - 2; ry += 6) {
+        P(g, o.x + 2, o.y + ry, gw - 4, 3, '#7a5432');
+        P(g, o.x + 2, o.y + ry + 3, gw - 4, 1, '#4a301c');
+        const crop = Math.floor(hash2(ry, 1, o.x) * 3);
+        for (let px = 5; px < gw - 4; px += 6) {
+          const cx = o.x + px;
+          const cy = o.y + ry + 1;
+          if (crop === 0) { disc(g, cx, cy, 2.4, '#3f8a34'); disc(g, cx - 0.5, cy - 0.5, 1.4, '#9ad070'); }
+          else if (crop === 1) { P(g, cx - 1, cy - 3, 3, 3, '#2f7a2a'); P(g, cx - 1, cy - 1, 1, 1, '#e8402a'); P(g, cx + 1, cy - 2, 1, 1, '#e8402a'); }
+          else { P(g, cx - 1, cy - 3, 1, 3, '#5ab040'); P(g, cx + 1, cy - 3, 1, 3, '#4a9a34'); P(g, cx - 1, cy, 3, 1, '#ff8a2a'); }
+        }
+      }
+      fence(g, o.x - 2, o.y - 2, gw + 4, true);
+      fence(g, o.x - 2, o.y + gh, gw + 4, true, gw / 2 - 6, 12);
+      for (let k = 0; k <= gh; k += 6) { P(g, o.x - 3, o.y - 2 + k, 2, 5, '#7a5230'); P(g, o.x + gw + 1, o.y - 2 + k, 2, 5, '#7a5230'); }
+      return;
+    }
+    case 'fence':
+      fence(g, o.x, o.y, o.len, true);
+      return;
+    case 'lantern':
+      shadow(g, x, y, 3);
+      P(g, x, y - 18, 1, 18, '#6a5a2a');
+      P(g, x, y - 18, 5, 1, '#6a5a2a');
+      P(top, x + 3, y - 17, 1, 2, '#3a2a10');
+      P(top, x + 1, y - 15, 5, 6, '#d8302a');
+      P(top, x + 2, y - 15, 1, 6, '#ff6a4a');
+      P(top, x + 1, y - 16, 5, 1, '#ffd23a');
+      P(top, x + 1, y - 9, 5, 1, '#ffd23a');
+      P(top, x + 3, y - 8, 1, 3, '#ffd23a');
+      return;
+    case 'pier': {
+      const L = o.len;
+      const hz = o.dx !== 0;
+      for (let k = 0; k < L; k += 4) {
+        const px = hz ? o.x + o.dx * k : o.x - 5;
+        const py = hz ? o.y - 5 : o.y + o.dy * k;
+        disc(g, px + (hz ? 0 : 5), py + (hz ? 6 : 1), 3, 'rgba(10,30,40,0.25)', 0.5);
+        P(g, px, py, hz ? 3 : 11, hz ? 11 : 3, k % 8 ? '#a87444' : '#b8844e');
+        P(g, px, py, hz ? 1 : 11, hz ? 11 : 1, '#c8945a');
+      }
+      const ex = hz ? o.x + o.dx * (L - 2) : o.x;
+      const ey = hz ? o.y : o.y + o.dy * (L - 2);
+      for (const [a, b] of hz ? [[ex, ey - 6], [ex, ey + 5]] : [[ex - 6, ey], [ex + 5, ey]]) { P(g, a, b, 2, 3, '#4a2c18'); P(top, a, b - 2, 2, 2, '#5a3a20'); }
+      return;
+    }
+    case 'coral': {
+      const cols = [['#ff7a9a', '#ffb0c4'], ['#ff9a4a', '#ffc890'], ['#b86aff', '#d8b0ff'], ['#ffd23a', '#fff0a0']][Math.floor(o.s * 4)];
+      for (let k = 0; k < 4; k++) {
+        const a = -Math.PI / 2 + (k - 1.5) * 0.5;
+        for (let i = 0; i < 5; i++) P(g, x + Math.cos(a) * i, y + Math.sin(a) * i, 1, 1, i > 3 ? cols[1] : cols[0]);
+      }
+      P(g, x - 1, y, 3, 1, cols[0]);
+      return;
+    }
+    case 'wreck': {
+      disc(g, x + 4, y + 6, 28, 'rgba(6,30,60,0.35)', 0.4);
+      for (let i = -24; i <= 24; i++) {
+        const hh = Math.round(9 * Math.sqrt(1 - (i / 25) ** 2));
+        const yy = y + Math.round(i * 0.25);
+        P(g, x + i, yy - hh, 1, hh * 2, i % 5 ? '#5a3a22' : '#3a2414');
+        if (Math.abs(i) < 20) P(g, x + i, yy - hh + 2, 1, hh * 2 - 4, i % 4 ? '#7a5230' : '#6a4428');
+      }
+      for (let i = 0; i < 8; i++) P(g, x - 4 + i * 2, y - 10 + i, 2, 3, 'rgba(30,90,130,0.85)');
+      P(g, x - 12, y - 3, 22, 2, '#3a2414');
+      for (let i = 0; i < 26; i++) P(top, x + 6 - i * 0.6, y - 4 - i, 2, 1, '#4a2c18');
+      for (let i = 0; i < 10; i++) P(top, x - 6 - i * 0.6 + 2, y - 26 + i, 8 - (i >> 1), 1, i % 3 ? '#d8ccb0' : '#b8ac90');
+      disc(g, x + 20, y + 4, 3, '#e8f4ff', 0.4);
+      disc(g, x - 22, y - 2, 2, '#e8f4ff', 0.4);
+      return;
+    }
+    case 'chest':
+      shadow(g, x + 1, y + 1, 6);
+      P(g, x - 6, y - 8, 12, 9, '#6a3a1a');
+      P(g, x - 6, y - 10, 12, 4, '#8a4e24');
+      P(g, x - 6, y - 10, 12, 1, '#a86a34');
+      P(g, x - 6, y - 7, 12, 1, '#ffc83a');
+      P(g, x - 3, y - 10, 1, 11, '#ffc83a');
+      P(g, x + 2, y - 10, 1, 11, '#ffc83a');
+      P(g, x - 1, y - 7, 2, 3, '#ffe890');
+      for (let k = 0; k < 4; k++) P(g, x - 4 + k * 2, y - 11, 1, 1, ['#ffd23a', '#fff4b0', '#6affe8', '#ff6a9a'][k]);
+      return;
+    case 'gem': {
+      shadow(g, x, y + 1, 5);
+      const c = o.c || '#ff4a8a';
+      for (let k = 0; k < 3; k++) {
+        const gx = x - 4 + k * 4;
+        const gh = 4 + ((k * 3 + Math.floor(o.s * 5)) % 4);
+        for (let i = 0; i < gh; i++) P(top, gx - Math.min(i, gh - i) * 0.5, y - i, 1 + Math.min(i, gh - i), 1, i < gh / 2 ? c : '#ffffff');
+      }
+      return;
+    }
+    case 'brazier':
+      shadow(g, x, y + 1, 5);
+      P(g, x - 2, y - 8, 4, 9, '#5a5258');
+      P(g, x - 5, y - 11, 10, 4, '#6a626a');
+      P(g, x - 5, y - 11, 10, 1, '#8a828a');
+      P(top, x - 3, y - 15, 6, 4, '#ff6a1a');
+      P(top, x - 2, y - 18, 4, 4, '#ffb02a');
+      P(top, x - 1, y - 20, 2, 3, '#fff0a0');
+      return;
+    case 'pillar':
+      shadow(g, x + 1, y + 1, 5);
+      P(g, x - 4, y - 18, 8, 19, '#4a3e48');
+      P(g, x - 4, y - 18, 2, 19, '#5e5260');
+      P(g, x - 5, y - 2, 10, 3, '#3a2e38');
+      P(top, x - 5, y - 21, 10, 3, '#5e5260');
+      disc(top, x, y - 25, 3.4, '#e8e0d0');
+      P(top, x - 2, y - 26, 1, 2, '#1a1010');
+      P(top, x + 1, y - 26, 1, 2, '#1a1010');
+      P(top, x - 1, y - 23, 3, 1, '#b8b0a0');
+      return;
+    case 'fern':
+      for (let k = 0; k < 6; k++) {
+        const a = -Math.PI / 2 + (k - 2.5) * 0.45;
+        for (let i = 1; i < 7; i++) P(g, x + Math.cos(a) * i, y + Math.sin(a) * i * 0.8, 1, 1, i % 2 ? '#2f7a2a' : '#4a9a3a');
+      }
+      return;
+    case 'questboard':
+      shadow(g, x + 2, y + 2, 12, 0.3);
+      P(g, x - 11, y - 4, 2, 6, '#4a2c18');
+      P(g, x + 9, y - 4, 2, 6, '#4a2c18');
+      P(g, x - 13, y - 20, 26, 17, '#5a3a20');
+      P(g, x - 12, y - 19, 24, 15, '#8a5a30');
+      P(g, x - 14, y - 22, 28, 3, '#6a2a1a');
+      P(g, x - 14, y - 22, 28, 1, '#a8402a');
+      for (let k = 0; k < 5; k++) {
+        const px = x - 10 + (k % 3) * 7 + (k > 2 ? 3 : 0);
+        const py = y - 17 + (k > 2 ? 7 : 0);
+        P(g, px, py, 5, 6, k % 2 ? '#f4ecd0' : '#fff6b0');
+        P(g, px + 1, py + 2, 3, 1, '#9a8a6a');
+        P(g, px + 1, py + 4, 2, 1, '#9a8a6a');
+        P(g, px + 2, py, 1, 1, '#d8302a');
+      }
+      return;
+    case 'fishcart':
+      shadow(g, x + 2, y + 3, 12, 0.35);
+      P(g, x - 12, y - 8, 22, 10, '#8a5a2a');
+      P(g, x - 12, y - 8, 22, 2, '#a87038');
+      for (let k = 0; k < 5; k++) { P(g, x - 10 + k * 4, y - 10, 3, 3, ['#8ac8e0', '#c8d8e0', '#ffb080', '#8ac8e0', '#e0c060'][k]); P(g, x - 8 + k * 4, y - 10, 1, 1, '#1a1a1a'); }
+      for (let k = 0; k < 8; k++) P(g, x - 12 + k * 3, y - 4, 2, 2, 'rgba(220,240,255,0.7)');
+      disc(g, x - 8, y + 3, 3, '#3a2a1a');
+      disc(g, x + 6, y + 3, 3, '#3a2a1a');
+      disc(g, x - 8, y + 3, 1, '#a88a5a');
+      disc(g, x + 6, y + 3, 1, '#a88a5a');
+      P(g, x + 10, y - 4, 8, 1, '#6a4426');
+      return;
+    case 'shrine':
+      shadow(g, x + 2, y + 2, 10, 0.35);
+      P(g, x - 9, y - 4, 18, 5, '#8a8a90');
+      P(g, x - 7, y - 14, 14, 11, '#c8b89c');
+      P(g, x - 3, y - 11, 6, 7, '#5a1a14');
+      P(g, x - 1, y - 9, 2, 3, '#ffd23a');
+      P(top, x - 11, y - 19, 22, 6, '#a8302a');
+      P(top, x - 11, y - 19, 22, 1, '#d8503a');
+      P(top, x - 13, y - 14, 4, 2, '#a8302a');
+      P(top, x + 9, y - 14, 4, 2, '#a8302a');
+      P(g, x - 6, y - 2, 1, 3, '#c8a050');
+      P(g, x + 5, y - 2, 1, 3, '#c8a050');
+      return;
+    case 'icecrystal':
+      shadow(g, x, y + 1, 7);
+      for (let k = 0; k < 4; k++) {
+        const gx = x - 6 + k * 4;
+        const gh = 9 + ((k * 5 + Math.floor(o.s * 7)) % 7);
+        for (let i = 0; i < gh; i++) {
+          const wd = Math.max(1, Math.round(3 - (i / gh) * 2.5));
+          P(top, gx, y - i, wd, 1, i % 3 === 0 ? '#e8faff' : k % 2 ? '#7ad8ff' : '#a8ecff');
+        }
+        P(top, gx, y - gh, 1, 1, '#ffffff');
+      }
+      return;
     default:
   }
 }
@@ -1390,7 +1810,7 @@ export function drawVehicleSprite(ctx, kind, x, y, ang, walk, look, bagFill = 0,
 
 
 /** Người đi bộ vẽ nghiêng 3/4 theo 4 hướng: chân bước, tay vung, mặt, tóc, nón và giỏ cá. */
-function drawWalker(ctx, ang, walk, look, shirt, shade, hat, bagFill) {
+function drawWalker(ctx, ang, walk, look, shirt, shade, hat, bagFill, opt = {}) {
   const c = Math.cos(ang);
   const sn = Math.sin(ang);
   const dir = Math.abs(c) > Math.abs(sn) * 1.1 ? (c > 0 ? 'r' : 'l') : sn > 0 ? 'd' : 'u';
@@ -1401,10 +1821,10 @@ function drawWalker(ctx, ang, walk, look, shirt, shade, hat, bagFill) {
   const moving = walk !== 0;
   const sw = Math.round(Math.sin(walk) * 1.6);
   const bob = moving && Math.abs(Math.sin(walk)) > 0.7 ? -1 : 0;
-  const skin = '#f2c294';
-  const skinD = '#d89c6c';
-  const hair = '#2a1a14';
-  const pants = '#2a3550';
+  const skin = opt.skin || '#f2c294';
+  const skinD = opt.skinD || '#d89c6c';
+  const hair = opt.hair || '#2a1a14';
+  const pants = opt.pants || '#2a3550';
   if (dir === 'l') ctx.scale(-1, 1);
   const side = dir === 'l' || dir === 'r';
   ctx.translate(0, bob);
@@ -1422,6 +1842,7 @@ function drawWalker(ctx, ang, walk, look, shirt, shade, hat, bagFill) {
   }
   // giỏ cá cầm tay (phía sau thân khi nhìn từ sau)
   const basket = (bx, by) => {
+    if (opt.noBasket) return;
     R(bx, by, 5, 4, '#8a5a2a');
     R(bx, by, 5, 1, '#c89a5a');
     R(bx + 1, by + 2, 3, 1, '#6a4422');
@@ -1479,6 +1900,7 @@ function drawWalker(ctx, ang, walk, look, shirt, shade, hat, bagFill) {
     R(3, -13, 1, 1, skinD);
     R(-1, -14, 1, 2, skinD);
   }
+  if (opt.beard && dir !== 'u') R(side ? 0 : -3, -13, side ? 4 : 6, 3, opt.beard);
   // nón
   const hx = 0;
   if (look.hat === 'nonla' || look.hat === 'mutrom') {
@@ -1525,10 +1947,17 @@ export function getMap(id, spots) {
   top.width = m.w * T;
   top.height = m.h * T;
   const tg = top.getContext('2d');
+  const leaf = document.createElement('canvas');
+  leaf.width = m.w * T;
+  leaf.height = m.h * T;
+  m.leafG = leaf.getContext('2d');
+  m.leaf = leaf;
   const g = m.ground.getContext('2d');
   m.objects.sort((a, b) => a.y - b.y);
   for (const o of m.objects) drawObject(g, tg, o, m);
+  delete m.leafG;
   m.top = top;
+  collectFx(m);
   // bóng cá bơi trong từng vũng
   m.fish = [];
   const r = rng(m.seed * 7);
@@ -1608,7 +2037,15 @@ export function drawAnimated(ctx, m, t, cam, vw, vh) {
         const a = (t * 0.9 + i / 24) % 1;
         const ang = (i / 24) * Math.PI * 2;
         const r = a * 12;
-        P(ctx, o.x + Math.cos(ang) * r - cam.x, o.y - 10 + Math.sin(ang) * r * 0.6 - Math.sin(a * Math.PI) * 10 - cam.y, 1, 1, `rgba(220,245,255,${1 - a})`);
+        P(ctx, o.x + Math.cos(ang) * r * 1.3 - cam.x, o.y - 22 + Math.sin(ang) * r * 0.8 + a * 18 - Math.sin(a * Math.PI) * 8 - cam.y, 1, 1, `rgba(220,245,255,${1 - a})`);
+      }
+      for (let k = 0; k < 2; k++) {
+        const a = (t * 0.5 + k / 2) % 1;
+        ctx.strokeStyle = `rgba(230,250,255,${0.5 - a * 0.5})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(o.x - cam.x, o.y - 1 - cam.y, 4 + a * 11, (4 + a * 11) * 0.72, 0, 0, Math.PI * 2);
+        ctx.stroke();
       }
     }
   }
@@ -1633,6 +2070,180 @@ export function drawLighting(ctx, m, cam, vw, vh, dark, t, extra = []) {
     ctx.fillRect(x - l.r, y - l.r, l.r * 2, l.r * 2);
   }
   ctx.restore();
+}
+
+
+/** Điểm mẫu cho hiệu ứng động: gợn nước, dòng chảy, bọt dung nham, vật phát sáng. */
+function collectFx(m) {
+  const r = rng(m.seed * 13 + 1);
+  m.waves = [];
+  for (let k = 0; k < 2600 && m.waves.length < 260; k++) {
+    const x = r() * m.w * T;
+    const y = r() * m.h * T;
+    if (waterVal(m, x, y) < 0.7) continue;
+    const s = m.spot[idx(m, Math.floor(x / T), Math.floor(y / T))];
+    m.waves.push({ x, y, p: r() * 6.28, l: 2 + Math.floor(r() * 4), s });
+  }
+  m.lavaPts = [];
+  for (let i = 0; i < m.w * m.h; i++) if (m.lava[i] > 0.4) m.lavaPts.push(((i % m.w) + r()) * T, (Math.floor(i / m.w) + r()) * T, r() * 6.28);
+  m.glows = m.objects.filter((o) => o.glow);
+  m.motes = [];
+  for (let k = 0; k < 40; k++) m.motes.push({ x: r() * m.w * T, y: r() * m.h * T, p: r() * 6.28, v: 0.5 + r() });
+}
+
+/** Gợn sóng, nước chảy, sóng vỗ bờ biển, dung nham sôi và hào quang vật quý (gọi sau drawAnimated). */
+export function drawWaterFx(ctx, m, t, cam, vw, vh) {
+  const inView = (x, y, pad = 8) => x > cam.x - pad && y > cam.y - pad && x < cam.x + vw + pad && y < cam.y + vh + pad;
+  const flow = m.theme === 'song' || m.theme === 'suoi';
+  for (const w of m.waves) {
+    let x = w.x;
+    if (flow && w.s === 1) x = w.x + (((t * 10 + w.p * 4) % 16) - 8);
+    if (!inView(x, w.y)) continue;
+    const a = Math.sin(t * 1.6 + w.p);
+    if (a < 0.2) continue;
+    const c = m.theme === 'hang' ? `rgba(140,255,240,${a * 0.35})` : `rgba(230,250,255,${a * 0.32})`;
+    P(ctx, x - cam.x, w.y - cam.y + Math.round(Math.sin(t + w.p)), w.l, 1, c);
+  }
+  if (m.theme === 'bien') {
+    for (let i = 0; i < m.shore.length; i += 6) {
+      const x = m.shore[i];
+      const y = m.shore[i + 1];
+      if (!inView(x, y)) continue;
+      const k = Math.sin(t * 1.3 - x * 0.02 - y * 0.03);
+      if (k > 0.3) P(ctx, x - cam.x - 1, y - cam.y, 3, 1, `rgba(255,255,255,${(k - 0.3) * 0.9})`);
+    }
+  }
+  for (let i = 0; i < m.lavaPts.length; i += 3) {
+    const x = m.lavaPts[i];
+    const y = m.lavaPts[i + 1];
+    if (!inView(x, y, 16)) continue;
+    const ph = (t * 0.8 + m.lavaPts[i + 2]) % 3;
+    if (ph < 0.6) {
+      const rr = 1 + ph * 4;
+      ctx.strokeStyle = `rgba(255,230,120,${0.9 - ph * 1.4})`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(Math.round(x - cam.x - rr), Math.round(y - cam.y - rr * 0.6), Math.round(rr * 2), Math.round(rr * 1.2));
+    } else if (ph < 1.4) P(ctx, x - cam.x, y - cam.y, 2, 2, '#fff0a0');
+    else P(ctx, x - cam.x, y - cam.y, 2, 1, `rgba(255,${120 + Math.round(Math.sin(t * 3 + i) * 60)},40,0.8)`);
+  }
+}
+
+/** Tán cây vẽ theo dải ngang, mỗi dải lệch 1 px theo nhịp gió để cây lay nhẹ. */
+export function drawLeaves(ctx, m, cam, vw, vh, t) {
+  if (!m.leaf) return;
+  const band = 3;
+  for (let y = 0; y < vh; y += band) {
+    const wy = cam.y + y;
+    const off = Math.round(Math.sin(t * 1.4 + wy * 0.05) * 0.6 + Math.sin(t * 0.7 + wy * 0.013) * 0.6);
+    ctx.drawImage(m.leaf, cam.x, wy, vw, band, off, y, vw, band);
+  }
+}
+
+let vig = null;
+/** Không khí: hoàng hôn, sương mù, đom đóm, lá và cánh hoa bay, cực quang, hào quang vật quý, viền tối. */
+export function drawAmbient(ctx, m, cam, vw, vh, t, o) {
+  const { dark, hour, rain } = o;
+  // hoàng hôn và bình minh nhuộm cam
+  const dusk = m.theme === 'hang' ? 0 : Math.max(0, 1 - Math.abs(hour - 17.6) / 1.3) + Math.max(0, 1 - Math.abs(hour - 5.8) / 1) * 0.6;
+  if (dusk > 0) {
+    ctx.fillStyle = `rgba(255,120,50,${dusk * 0.16})`;
+    ctx.fillRect(0, 0, vw, vh);
+  }
+  if (rain) {
+    ctx.fillStyle = 'rgba(30,40,60,0.18)';
+    ctx.fillRect(0, 0, vw, vh);
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  // hào quang vật quý: rương báu, đá quý, tinh thể băng
+  for (const g of m.glows) {
+    const x = g.x - cam.x;
+    const y = g.y - cam.y - 6;
+    if (x < -30 || y < -30 || x > vw + 30 || y > vh + 30) continue;
+    const pulse = 0.55 + 0.45 * Math.sin(t * 2.4 + g.x);
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, 16);
+    gr.addColorStop(0, `rgba(${g.glow[0]},${g.glow[1]},${g.glow[2]},${0.35 * pulse + dark * 0.2})`);
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(x - 16, y - 16, 32, 32);
+    const sp = (t * 1.5 + g.x * 0.1) % 2;
+    if (sp < 1) {
+      const sx = x - 6 + hash2(Math.floor(t * 1.5 + g.x * 0.1), 1, g.y) * 12;
+      const sy = y - 4 - sp * 8;
+      P(ctx, sx - 1, sy, 3, 1, 'rgba(255,255,230,0.9)');
+      P(ctx, sx, sy - 1, 1, 3, 'rgba(255,255,230,0.9)');
+    }
+  }
+  // đom đóm ban đêm
+  if (dark > 0.35 && ['ao', 'song', 'suoi', 'hub'].includes(m.theme)) {
+    for (const f of m.motes) {
+      const x = f.x + Math.sin(t * 0.6 * f.v + f.p) * 18 - cam.x;
+      const y = f.y + Math.cos(t * 0.45 * f.v + f.p * 2) * 12 - cam.y;
+      if (x < -4 || y < -4 || x > vw + 4 || y > vh + 4) continue;
+      const a = (0.5 + 0.5 * Math.sin(t * 3 * f.v + f.p)) * dark;
+      ctx.fillStyle = `rgba(210,255,120,${a * 0.35})`;
+      ctx.fillRect(Math.round(x) - 2, Math.round(y) - 2, 5, 5);
+      ctx.fillStyle = `rgba(240,255,170,${a})`;
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+    }
+  }
+  // cực quang trên Hồ Băng
+  if (m.theme === 'bang' && dark > 0.3) {
+    for (let x = 0; x < vw; x += 2) {
+      const wx = x + cam.x * 0.3;
+      const y0 = 60 + Math.sin(wx * 0.025 + t * 0.4) * 14 + Math.sin(wx * 0.06 - t * 0.7) * 6;
+      const hgt = 56 + Math.sin(wx * 0.04 + t) * 16;
+      const g2 = ctx.createLinearGradient(0, y0, 0, y0 + hgt);
+      const k = 0.5 + 0.5 * Math.sin(wx * 0.008 + t * 0.2);
+      const cr = Math.round(70 + 110 * k);
+      const cg = Math.round(255 - 165 * k);
+      const cb = Math.round(170 + 85 * k);
+      const a = (0.16 + 0.12 * Math.sin(wx * 0.05 + t * 1.3)) * dark;
+      g2.addColorStop(0, 'rgba(0,0,0,0)');
+      g2.addColorStop(0.3, `rgba(${cr},${cg},${cb},${a})`);
+      g2.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(x, y0, 2, hgt);
+    }
+  }
+  ctx.restore();
+  // lá rơi, cánh hoa (ban ngày) hoặc tàn tro trong hang
+  if (dark < 0.5 && ['ao', 'song', 'suoi', 'hub'].includes(m.theme)) {
+    const col = m.theme === 'song' || m.theme === 'hub' ? '#f8a8c4' : m.theme === 'suoi' ? '#d8a030' : '#9ad060';
+    for (let i = 0; i < 14; i++) {
+      const fall = (t * (10 + (i % 4) * 3) + i * 47) % (vh + 20);
+      const x = ((i * 97 + Math.sin(t * 0.8 + i) * 14 + t * 6) % (vw + 20)) - 10;
+      P(ctx, x, fall - 10, 2, 1, col);
+      if (Math.sin(t * 4 + i) > 0) P(ctx, x + 1, fall - 11, 1, 1, col);
+    }
+  }
+  // sương mù: ban đêm, sáng sớm, trong rừng suối, hơi nước trên dung nham
+  const fog = m.theme === 'hang' ? 0.35 : m.theme === 'suoi' ? 0.35 + dark * 0.4 : (hour >= 4.5 && hour < 8 ? 0.6 : 0) + dark * 0.45;
+  if (fog > 0.05) {
+    for (let i = 0; i < 7; i++) {
+      const fx = ((i * 131 + t * (4 + i)) % (vw + 160)) - 80;
+      const fy = (i * 83) % vh;
+      const gr = ctx.createRadialGradient(fx, fy, 0, fx, fy, 70);
+      const c = m.theme === 'hang' ? '255,150,110' : '220,230,245';
+      gr.addColorStop(0, `rgba(${c},${0.13 * fog})`);
+      gr.addColorStop(1, `rgba(${c},0)`);
+      ctx.fillStyle = gr;
+      ctx.fillRect(fx - 70, fy - 70, 140, 140);
+    }
+  }
+  // viền tối nhẹ quanh khung hình cho có chiều sâu
+  if (!vig || vig.width !== vw || vig.height !== vh) {
+    vig = document.createElement('canvas');
+    vig.width = vw;
+    vig.height = vh;
+    const g = vig.getContext('2d');
+    const gr = g.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.45, vw / 2, vh / 2, Math.max(vw, vh) * 0.75);
+    gr.addColorStop(0, 'rgba(0,0,0,0)');
+    gr.addColorStop(1, 'rgba(6,8,20,0.42)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, vw, vh);
+  }
+  ctx.drawImage(vig, 0, 0);
 }
 
 export { hash2 };
