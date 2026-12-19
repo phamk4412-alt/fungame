@@ -7,6 +7,7 @@ const { WebSocketServer } = require('ws');
 const { Table } = require('./game');
 const { XiDachTable } = require('./xidach');
 const fishApi = require('./fish/api');
+const pixelFishApi = require('./pixelfish/api');
 const lachanArena = require('./lachan/server');
 const patrolNet = require('./patrol/server');
 const trungSinhNet = require('./trungsinh/server');
@@ -25,10 +26,12 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.json': 'application/json; charset=utf-8',
   '.glb': 'model/gltf-binary',
+  '.webmanifest': 'application/manifest+json',
 };
 
 const server = http.createServer((req, res) => {
   if (fishApi.handle(req, res)) return;
+  if (pixelFishApi.handle(req, res)) return;
   const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   let file = path.normalize(path.join(PUBLIC_DIR, urlPath.endsWith('/') ? urlPath + 'index.html' : urlPath));
   if (!file.startsWith(PUBLIC_DIR)) {
@@ -200,4 +203,5 @@ wss.on('connection', (ws) => {
 server.listen(PORT, () => {
   console.log(`🎲 Fungame server đang chạy tại http://localhost:${PORT}`);
   fishApi.init().catch((e) => console.error('Không tải được dữ liệu Câu cá 3D:', e.message));
+  pixelFishApi.init().catch((e) => console.error('Không tải được dữ liệu Câu Cá Pixel:', e.message));
 });

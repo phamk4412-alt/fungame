@@ -9,7 +9,7 @@ Hiện có 2 game, chọn khi tạo phòng mới:
 
 Vào phòng bằng link mời thì tự vào đúng game của phòng đó.
 
-Ngoài ra có **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
+Ngoài ra có **🐟 Câu Cá Pixel** (bản cho iPhone, mở ở `/caucapixel/`) **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
 
 ## Tính năng Poker
 
@@ -142,6 +142,24 @@ Phím MC: Space tiếp tục, P tạm dừng, F toàn màn hình, M âm thanh, H
 
 **Sửa nội dung:** toàn bộ câu hỏi, bình luận, đáp án, điểm cộng/trừ, tốc độ, tên đội nằm trong `public/lachan/data.json`. Sửa xong chạy `node public/lachan/build-data.js` để cập nhật `data.js` (bản sao dùng khi mở bằng file://). `npm test` kiểm tra dữ liệu hợp lệ.
 
+## Câu Cá Pixel (bản cho iPhone)
+
+Game câu cá pixel dọc màn hình cho điện thoại, mở ở `/caucapixel/` (trang chủ có nút **🐟 Câu Cá Pixel**). Vào game bằng tên và mã PIN 4 đến 8 số: tên mới tự tạo tài khoản, lần sau vào lại bằng đúng tên và mã đó.
+
+- **Cách chơi:** giữ màn hình để lấy đà (thước lực lên xuống), thả tay để quăng. Quăng càng xa càng dễ gặp cá quý. Phao chìm và hiện dấu **!** thì chạm thật nhanh. Sau đó giữ để nâng thanh xanh, thả để nó rơi, giữ con cá nằm trong thanh cho tới khi đầy thước bên trái.
+- **3 địa điểm:** Ao Làng (miễn phí), Sông Quê (400 xu), Biển Đảo (1.500 xu). 24 loài cá chia 4 độ hiếm, cộng một chiếc dép tổ ong. Một số loài chỉ cắn câu ban ngày hoặc ban đêm, tính theo giờ Việt Nam thật; bầu trời cũng đổi theo giờ thật và thỉnh thoảng có mưa.
+- **Cửa hàng:** 4 cần câu. Cần tốt cho thanh kéo dài hơn và dễ gặp cá Quý, Huyền thoại hơn.
+- **Sổ Cá:** loài đã câu hiện hình, chưa câu chỉ hiện bóng đen kèm gợi ý (đêm, ngày, quăng xa).
+- **Thi Đấu Tuần:** điểm tuần là tổng xu từ cá câu được, tính lại từ 0h thứ Hai giờ Việt Nam. Bảng hiện Vua câu tuần trước và con cá giá trị nhất tuần. Ai câu được cá Quý, Huyền thoại thì cả team nhận thông báo.
+
+Máy chủ quyết định cá nào cắn câu và cân nặng (`pixelfish/logic.js`), điện thoại chỉ lo phần quăng và kéo, nên khó gian lận điểm. Số liệu cá, cần, địa điểm nằm trong `pixelfish/data.js`. Người chơi lưu trong bảng `pixelfish_players` của cùng database `DATABASE_URL` (bảng tự tạo khi server chạy).
+
+**Cài lên iPhone như app:** mở link game trong Safari, bấm nút **Chia sẻ** rồi **Thêm vào MH chính**. Game có icon riêng, mở toàn màn hình, không thanh địa chỉ.
+
+**Đưa lên TestFlight / App Store sau này:** bọc thư mục `public/caucapixel/` bằng [Capacitor](https://capacitorjs.com/) thành app iOS (trỏ API về địa chỉ Render), build bằng Xcode trên máy Mac và tải lên App Store Connect. Cần tài khoản Apple Developer (99 USD/năm). TestFlight cho mời tối đa 10.000 người thử mà không cần lên Store công khai.
+
+Tạo lại icon app sau khi đổi hình cá: chạy server rồi `node tools/caucapixel/make-icons.js http://localhost:3000`.
+
 ## Câu Cá 3D
 
 Game câu cá 3D chạy ngay trên trình duyệt, mở ở `/fish.html` (trang chủ có nút **🎣 Câu Cá 3D**). Đăng ký bằng tên và mật khẩu, tiến trình lưu lâu dài trên server.
@@ -236,6 +254,8 @@ Gói miễn phí sẽ "ngủ" khi không có ai vào, lần đầu mở có th�
 | `fish/logic.js` | Luật Câu cá 3D: hồ, loài cá, giờ trong ngày, cần, mồi, thùng đá |
 | `fish/api.js` | API `/api/fish/`: đăng ký, quăng câu, kéo cá, bán, mua, bạn bè cùng hồ, xếp hạng |
 | `public/fish.html`, `public/fish/` | Giao diện Câu cá 3D: cảnh hồ (`world.js`), cá, người, cần, dây (`models.js`), hiệu ứng, âm thanh, vòng chơi (`main.js`) |
+| `pixelfish/` | Câu Cá Pixel: số liệu (`data.js`), luật (`logic.js`), API `/api/caucapixel/` (`api.js`) |
+| `public/caucapixel/` | Giao diện Câu Cá Pixel: cảnh pixel (`scene.js`), hình cá (`sprites.js`), vòng chơi (`game.js`) |
 | `public/` | Giao diện (HTML, CSS, JS), Câu Cá 3D ở `fish.html` (Three.js tải từ CDN) |
 | `trungsinh/`, `public/trungsinh.html`, `public/trungsinh/` | Trùng Sinh: 30 Giây: mô phỏng (`sim.js`), thông số (`config.js`), mạng (`server.js`), hình ảnh 3D (`game.js`) |
 | `test.js`, `fish/test.js` | Kiểm thử: `npm test` mô phỏng 2000 ván Poker, 2000 ván Xì dách và luật Câu cá 3D |

@@ -1,0 +1,903 @@
+// Câu Cá Pixel: vòng chơi trên điện thoại (quăng, chờ, giật, kéo), giao diện và nói chuyện với máy chủ.
+import { fishCanvas, drawFisher, FISHER_HAND } from './sprites.js';
+import { drawScene, ripple, darkness } from './scene.js';
+
+const API = '/api/caucapixel/';
+const $ = (id) => document.getElementById(id);
+const cv = $('stage');
+const ctx = cv.getContext('2d');
+const qs = new URLSearchParams(location.search);
+
+/** Thông số cảm giác chơi, chỉnh ở đây cho dễ. */
+const FEEL = {
+  chargePeriod: 1.3, // giây cho thước lực đi từ 0 lên 1 rồi về
+  flight: 0.6, // giây phao bay
+  biteWindow: 1.05, // giây để giật khi phao chìm (trừ thêm theo độ khó)
+  reelUp: 2.7, // gia tốc thanh xanh khi giữ
+  reelDown: 2.3, // gia tốc rơi khi thả
+  gain: 0.3, // tiến độ mỗi giây khi cá nằm trong thanh
+  loss: 0.15, // tiến độ mất mỗi giây khi cá ra ngoài (cộng thêm theo độ khó)
+};
+
+let W = 160;
+let H = 360;
+const G = {
+  state: 'boot',
+  token: localStorage.getItem('ccp.token') || '',
+  me: null,
+  cat: null,
+  clockOff: 0,
+  t: 0,
+  holding: false,
+  power: 0,
+  chargeT: 0,
+  cast: null, // { id, wait, diff, rarity, dist, bx, by, sent, biteAt, cancelled }
+  flyT: 0,
+  biteT: 0,
+  nibble: 0,
+  reel: null,
+  ripples: [],
+  splash: [],
+  feedSeq: 0,
+  hourOverride: qs.has('gio') ? Number(qs.get('gio')) : null,
+  muted: localStorage.getItem('ccp.mute') === '1',
+};
+
+// ---------- âm thanh tổng hợp, không cần file ----------
+let AC = null;
+function audio() {
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+    } catch {
+      AC = null;
+    }
+  }
+  if (AC && AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function tone(freq, dur, type = 'square', vol = 0.06, slide = 0, delay = 0) {
+  const a = G.muted ? null : audio();
+  if (!a) return;
+  const t0 = a.currentTime + delay;
+  const o = a.createOscillator();
+  const g = a.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t0);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t0 + dur);
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(a.destination);
+  o.start(t0);
+  o.stop(t0 + dur + 0.02);
+}
+function noise(dur, vol = 0.08, freq = 900) {
+  const a = G.muted ? null : audio();
+  if (!a) return;
+  const len = Math.floor(a.sampleRate * dur);
+  const buf = a.createBuffer(1, len, a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const s = a.createBufferSource();
+  const f = a.createBiquadFilter();
+  const g = a.createGain();
+  f.type = 'bandpass';
+  f.frequency.value = freq;
+  g.gain.value = vol;
+  s.buffer = buf;
+  s.connect(f).connect(g).connect(a.destination);
+  s.start();
+}
+const SFX = {
+  cast: () => noise(0.35, 0.1, 1400),
+  plop: () => { tone(420, 0.12, 'sine', 0.12, -260); noise(0.15, 0.06, 600); },
+  nibble: () => tone(300, 0.05, 'sine', 0.05, -80),
+  bite: () => { tone(880, 0.09, 'square', 0.07); tone(1175, 0.14, 'square', 0.07, 0, 0.1); },
+  click: () => tone(1500 + Math.random() * 300, 0.02, 'square', 0.025),
+  win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.16, 'square', 0.06, 0, i * 0.09)),
+  legend: () => [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone(f, 0.2, 'triangle', 0.08, 0, i * 0.1)),
+  lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.18, 'triangle', 0.07, 0, i * 0.12)),
+  ui: () => tone(660, 0.05, 'square', 0.04),
+};
+
+// ---------- máy chủ ----------
+async function api(path, body) {
+  const res = await fetch(API + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', ...(G.token ? { Authorization: 'Bearer ' + G.token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== 'join') {
+    G.token = '';
+    localStorage.removeItem('ccp.token');
+    showLogin();
+  }
+  if (!res.ok) throw new Error(data.error || 'Không kết nối được máy chủ.');
+  return data;
+}
+function setMe(state) {
+  G.me = state;
+  G.clockOff = state.now - Date.now();
+  renderHud();
+}
+
+// ---------- giờ và thời tiết ----------
+function vnHour() {
+  if (G.hourOverride != null && !Number.isNaN(G.hourOverride)) return G.hourOverride;
+  const ms = Date.now() + G.clockOff + 7 * 3600000;
+  return (ms % 86400000) / 3600000;
+}
+function raining() {
+  if (qs.has('mua')) return qs.get('mua') === '1';
+  const slot = Math.floor((Date.now() + G.clockOff) / (2 * 3600000));
+  const x = Math.sin(slot * 91.7) * 43758.5453;
+  return x - Math.floor(x) < 0.18;
+}
+
+// ---------- bố cục ----------
+function layout() {
+  const app = $('app');
+  const aw = Math.min(window.innerWidth, Math.round(window.innerHeight * 0.62));
+  app.style.width = aw + 'px';
+  W = 160;
+  H = Math.max(270, Math.min(410, Math.round((160 * window.innerHeight) / aw)));
+  cv.width = W;
+  cv.height = H;
+}
+window.addEventListener('resize', layout);
+layout();
+
+const dockTop = () => H - 56;
+const fisherPos = () => ({ x: 59, y: dockTop() - 13 });
+function handPos() {
+  const f = fisherPos();
+  return { x: f.x + FISHER_HAND.x, y: f.y + FISHER_HAND.y };
+}
+function castTarget(d) {
+  const Hy = Math.round(H * 0.4);
+  return { x: Math.round(92 + d * (W - 118) + (Math.random() - 0.5) * 8), y: Math.round(H - 64 - d * (H - 64 - (Hy + 12))) };
+}
+
+// ---------- hiển thị chữ ----------
+let hintTimer = 0;
+function hint(text, flash = false, ms = 0) {
+  const el = $('hint');
+  clearTimeout(hintTimer);
+  if (!text) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.textContent = text;
+  el.classList.remove('hidden', 'flash');
+  if (flash) {
+    void el.offsetWidth;
+    el.classList.add('flash');
+  }
+  if (ms) hintTimer = setTimeout(() => el.classList.add('hidden'), ms);
+}
+function toast(text, ms = 4200) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = text;
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), ms);
+  while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+}
+function renderHud() {
+  if (!G.me || !G.cat) return;
+  $('hud-coins').textContent = '🪙 ' + G.me.coins.toLocaleString('vi-VN');
+  const pl = G.cat.places.find((p) => p.id === G.me.place);
+  const h = vnHour();
+  $('hud-place').textContent = `${h >= 18 || h < 6 ? '🌙' : '☀️'} ${pl ? pl.name : ''}`;
+  $('hud-week').textContent = '🏆 ' + (G.me.week ? G.me.week.score : 0).toLocaleString('vi-VN');
+}
+function setPlaying(on) {
+  for (const id of ['hud', 'nav', 'mute']) $(id).classList.toggle('hidden', !on);
+}
+
+// ---------- vòng chơi ----------
+function toIdle(msg) {
+  G.state = 'idle';
+  G.cast = null;
+  G.reel = null;
+  $('nav').classList.remove('hidden');
+  hint(msg || 'Giữ màn hình để lấy đà', false, msg ? 2200 : 0);
+  if (msg) setTimeout(() => G.state === 'idle' && hint('Giữ màn hình để lấy đà'), 2300);
+}
+
+function press() {
+  audio();
+  if (G.state === 'idle') {
+    G.state = 'charge';
+    G.chargeT = 0;
+    G.power = 0;
+    $('nav').classList.add('hidden');
+    hint('Thả tay để quăng!');
+  } else if (G.state === 'wait') {
+    // giật sớm: cá chưa cắn
+    cancelCast('Giật sớm quá, cá sợ bỏ đi mất!');
+  } else if (G.state === 'bite') {
+    startReel();
+  }
+}
+
+function release() {
+  if (G.state === 'charge') doCast();
+}
+
+function doCast() {
+  const dist = G.power;
+  const target = castTarget(dist);
+  G.state = 'fly';
+  G.flyT = 0;
+  G.cast = { dist, bx: target.x, by: target.y, sent: performance.now(), id: null, cancelled: false };
+  hint('');
+  SFX.cast();
+  const c = G.cast;
+  api('cast', { place: G.me.place, dist })
+    .then((r) => {
+      if (c.cancelled) {
+        api('land', { castId: r.cast.id, ok: false }).catch(() => {});
+        return;
+      }
+      Object.assign(c, r.cast, { biteAt: performance.now() + r.cast.wait + 150 });
+    })
+    .catch((e) => {
+      if (G.cast === c) toIdle(e.message);
+    });
+}
+
+function cancelCast(msg) {
+  const c = G.cast;
+  if (c) {
+    c.cancelled = true;
+    if (c.id) api('land', { castId: c.id, ok: false }).catch(() => {});
+  }
+  SFX.lose();
+  toIdle(msg);
+}
+
+function startReel() {
+  const c = G.cast;
+  G.state = 'reel';
+  const rod = G.cat.rods.find((r) => r.id === G.me.rod);
+  G.reel = {
+    bar: rod ? rod.bar : 0.27,
+    bp: 0.1,
+    bv: 0,
+    fp: 0.15,
+    fv: 0,
+    ft: 0.5,
+    retarget: 0.5,
+    prog: 0.32,
+    t: 0,
+    click: 0,
+    diff: c.diff,
+  };
+  SFX.bite();
+  hint(c.rarity >= 2 ? '⚡ Cá lớn cắn câu! Giữ để kéo' : 'Giữ để nâng thanh xanh theo cá', true, 1800);
+}
+
+function stepReel(dt) {
+  const r = G.reel;
+  const d = r.diff;
+  r.t += dt;
+  // cá đổi chỗ liên tục, cá khó thì nhanh và hay giật
+  r.retarget -= dt;
+  if (r.retarget <= 0) {
+    const dart = d >= 3 && Math.random() < 0.12 * (d - 2);
+    r.ft = dart ? (r.fp > 0.5 ? Math.random() * 0.25 : 0.75 + Math.random() * 0.25) : Math.random();
+    r.retarget = (0.5 + Math.random() * 1.3) / (0.6 + d * 0.22);
+  }
+  const maxV = 0.22 + d * 0.13;
+  const want = Math.max(-maxV, Math.min(maxV, (r.ft - r.fp) * (1.2 + d * 0.5)));
+  r.fv += (want - r.fv) * Math.min(1, dt * (2.5 + d));
+  r.fp = Math.max(0, Math.min(1, r.fp + r.fv * dt + Math.sin(r.t * (4 + d)) * 0.0015 * d));
+  // thanh xanh: giữ thì lên, thả thì rơi
+  r.bv += (G.holding ? FEEL.reelUp : -FEEL.reelDown) * dt;
+  r.bv = Math.max(-1.6, Math.min(1.6, r.bv));
+  r.bp += r.bv * dt;
+  if (r.bp < 0) {
+    r.bp = 0;
+    r.bv = -r.bv * 0.3;
+  }
+  if (r.bp > 1 - r.bar) {
+    r.bp = 1 - r.bar;
+    r.bv = 0;
+  }
+  r.inside = r.fp >= r.bp && r.fp <= r.bp + r.bar;
+  r.prog += (r.inside ? FEEL.gain : -(FEEL.loss + d * 0.025)) * dt;
+  if (G.holding) {
+    r.click -= dt;
+    if (r.click <= 0) {
+      SFX.click();
+      r.click = r.inside ? 0.07 : 0.13;
+    }
+  }
+  if (r.prog >= 1) finishReel(true);
+  else if (r.prog <= 0) finishReel(false);
+}
+
+async function finishReel(ok) {
+  const c = G.cast;
+  G.state = 'landing';
+  if (!ok) {
+    SFX.lose();
+    api('land', { castId: c.id, ok: false }).catch(() => {});
+    toIdle('Đứt dây! Cá thoát mất rồi...');
+    return;
+  }
+  splash(c.bx, c.by, 16);
+  try {
+    const r = await api('land', { castId: c.id, ok: true });
+    setMe(r.state);
+    if (r.fish) showCatch(r.fish);
+    else toIdle('Cá thoát mất rồi...');
+  } catch (e) {
+    toIdle(e.message);
+  }
+}
+
+function splash(x, y, n) {
+  for (let i = 0; i < n; i++) {
+    G.splash.push({ x, y, vx: (Math.random() - 0.5) * 40, vy: -20 - Math.random() * 35, life: 0.6 + Math.random() * 0.4 });
+  }
+  G.ripples.push({ x, y, r: 1, a: 0.8 });
+}
+
+// ---------- vẽ ----------
+function plot(x, y, c) {
+  ctx.fillStyle = c;
+  ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+}
+function quad(a, ctrl, b, c, step = 0.5) {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(ctrl.x - a.x, ctrl.y - a.y);
+  const n = Math.max(4, Math.ceil(len / step));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const u = 1 - t;
+    const x = u * u * a.x + 2 * u * t * ctrl.x + t * t * b.x;
+    const y = u * u * a.y + 2 * u * t * ctrl.y + t * t * b.y;
+    plot(x, y, typeof c === 'function' ? c(t) : c);
+  }
+}
+
+function rodAngle() {
+  switch (G.state) {
+    case 'charge': return -0.75 - G.power * 1.55;
+    case 'fly': return -2.3 + Math.min(1, G.flyT / 0.15) * 1.85;
+    case 'wait': return -0.5 + Math.sin(G.t * 1.2) * 0.02;
+    case 'bite': return -0.42;
+    case 'reel': case 'landing': return -0.85 + (G.reel && G.holding ? -0.15 : 0);
+    default: return -0.78 + Math.sin(G.t * 1.1) * 0.03;
+  }
+}
+
+function bobberPos() {
+  const c = G.cast;
+  if (!c) return null;
+  if (G.state === 'fly') {
+    const tip = rodTip();
+    const u = Math.min(1, G.flyT / FEEL.flight);
+    return { x: tip.x + (c.bx - tip.x) * u, y: tip.y + (c.by - tip.y) * u - Math.sin(u * Math.PI) * 42 };
+  }
+  let y = c.by;
+  let x = c.bx;
+  if (G.state === 'wait') y += Math.round(Math.sin(G.t * 3) * 0.6) + (G.nibble > 0 ? 1 : 0);
+  if (G.state === 'bite') y += 2;
+  if (G.state === 'reel' && G.reel) {
+    x += Math.round(Math.sin(G.t * 9) * 2 * (G.reel.fv * 3));
+    y += 1 + Math.round(Math.sin(G.t * 13));
+  }
+  return { x, y };
+}
+
+function rodTip() {
+  const h = handPos();
+  const a = rodAngle();
+  return { x: h.x + Math.cos(a) * 34, y: h.y + Math.sin(a) * 34 };
+}
+
+function drawRodAndLine(dark) {
+  const h = handPos();
+  const tip = rodTip();
+  const b = bobberPos();
+  let bend = 0;
+  if ((G.state === 'reel' || G.state === 'landing') && b) bend = 7;
+  if (G.state === 'bite') bend = 3;
+  const mid = { x: (h.x + tip.x) / 2, y: (h.y + tip.y) / 2 + bend * 0.4 };
+  const realTip = { x: tip.x + bend * 0.5, y: tip.y + bend };
+  const rodCol = dark > 0.6 ? '#8a6a3a' : '#c8a05a';
+  quad(h, mid, realTip, (t) => (t < 0.28 ? '#3a2412' : rodCol), 0.4);
+  plot(realTip.x, realTip.y, '#e8e0c0');
+  if (!b) {
+    // dây thả lủng lẳng khi chưa quăng
+    const hang = { x: realTip.x + 1, y: realTip.y + 14 };
+    quad(realTip, { x: realTip.x + 1, y: realTip.y + 8 }, hang, 'rgba(240,240,240,0.7)');
+    drawHook(hang.x, hang.y);
+    return;
+  }
+  const taut = G.state === 'reel' || G.state === 'landing' || G.state === 'bite';
+  const sag = taut ? 0 : 12;
+  const ctrl = { x: (realTip.x + b.x) / 2, y: Math.max(realTip.y, b.y) + sag - (G.state === 'fly' ? 18 : 0) };
+  quad(realTip, ctrl, b, 'rgba(240,240,240,0.75)', 0.7);
+  drawBobber(b.x, b.y);
+}
+
+function drawHook(x, y) {
+  plot(x, y, '#c0c0c8');
+  plot(x, y + 1, '#c0c0c8');
+  plot(x - 1, y + 2, '#c0c0c8');
+}
+
+function drawBobber(x, y) {
+  x = Math.round(x);
+  y = Math.round(y);
+  if (G.state === 'bite' || G.state === 'reel' || G.state === 'landing') {
+    plot(x, y - 2, '#ff3b2a');
+    plot(x + 1, y - 2, '#ff3b2a');
+    return;
+  }
+  ctx.fillStyle = '#ff3b2a';
+  ctx.fillRect(x, y - 4, 2, 2);
+  ctx.fillStyle = '#f4f4f4';
+  ctx.fillRect(x, y - 2, 2, 2);
+  plot(x, y - 5, '#202020');
+}
+
+function drawBiteMark() {
+  const b = bobberPos();
+  if (!b) return;
+  const x = Math.round(b.x) - 3;
+  const y = Math.round(b.y) - 18 + (Math.floor(G.t * 8) % 2);
+  ctx.fillStyle = '#141018';
+  ctx.fillRect(x - 1, y - 1, 9, 13);
+  ctx.fillStyle = G.cast && G.cast.rarity >= 2 ? '#ffd23a' : '#ffffff';
+  ctx.fillRect(x, y, 7, 11);
+  ctx.fillStyle = '#e8321e';
+  ctx.fillRect(x + 2, y + 1, 3, 6);
+  ctx.fillRect(x + 2, y + 8, 3, 2);
+}
+
+function drawPowerMeter() {
+  const f = fisherPos();
+  const x = f.x - 12;
+  const h = 40;
+  const y = f.y - 30;
+  ctx.fillStyle = '#141018';
+  ctx.fillRect(x - 1, y - 1, 7, h + 2);
+  ctx.fillStyle = '#2a2244';
+  ctx.fillRect(x, y, 5, h);
+  const fill = Math.round(G.power * h);
+  for (let i = 0; i < fill; i++) {
+    const t = i / h;
+    ctx.fillStyle = t < 0.45 ? '#5ad06a' : t < 0.75 ? '#ffd23a' : '#ff5a3a';
+    ctx.fillRect(x, y + h - 1 - i, 5, 1);
+  }
+  // vạch gợi ý vùng cá quý
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - 2, y + Math.round(h * 0.3), 2, 1);
+}
+
+function drawReelMeter() {
+  const r = G.reel;
+  const mh = Math.round(Math.min(150, H * 0.42));
+  const x = W - 24;
+  const y = Math.round(H * 0.2);
+  // khung
+  ctx.fillStyle = '#141018';
+  ctx.fillRect(x - 10, y - 3, 30, mh + 6);
+  ctx.fillStyle = '#f4f1e6';
+  ctx.fillRect(x - 9, y - 2, 28, 1);
+  ctx.fillRect(x - 9, y + mh + 1, 28, 1);
+  ctx.fillStyle = '#1e3a5a';
+  ctx.fillRect(x, y, 14, mh);
+  for (let i = 0; i < mh; i += 6) {
+    ctx.fillStyle = '#244668';
+    ctx.fillRect(x, y + i, 14, 3);
+  }
+  // thanh xanh của người chơi
+  const by = y + Math.round((1 - r.bp - r.bar) * mh);
+  const bh = Math.round(r.bar * mh);
+  ctx.fillStyle = r.inside ? '#6ef07a' : '#3fae4c';
+  ctx.fillRect(x + 1, by, 12, bh);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(x + 1, by, 12, 1);
+  ctx.fillRect(x + 1, by + bh - 1, 12, 1);
+  // con cá
+  const fy = y + Math.round((1 - r.fp) * mh) - 2;
+  const col = G.cast.rarity >= 3 ? '#ffd23a' : G.cast.rarity === 2 ? '#c27bff' : G.cast.rarity === 1 ? '#4fb3ff' : '#d8e2ea';
+  ctx.fillStyle = '#141018';
+  ctx.fillRect(x + 2, fy - 1, 10, 6);
+  ctx.fillStyle = col;
+  ctx.fillRect(x + 4, fy, 6, 4);
+  ctx.fillRect(x + 3, fy + 1, 1, 2);
+  ctx.fillRect(x + 10, fy + 1, 1, 2);
+  ctx.fillStyle = '#141018';
+  ctx.fillRect(x + 8, fy + 1, 1, 1);
+  // tiến độ kéo
+  const px = x - 7;
+  ctx.fillStyle = '#2a2244';
+  ctx.fillRect(px, y, 4, mh);
+  const ph = Math.round(Math.max(0, Math.min(1, r.prog)) * mh);
+  ctx.fillStyle = r.prog < 0.3 ? '#ff5a3a' : r.prog < 0.7 ? '#ffd23a' : '#5ad06a';
+  ctx.fillRect(px, y + mh - ph, 4, ph);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  G.t += dt;
+  update(dt, now);
+  render();
+  requestAnimationFrame(frame);
+}
+
+function update(dt, now) {
+  if (G.state === 'charge') {
+    G.chargeT += dt;
+    const u = (G.chargeT / FEEL.chargePeriod) % 2;
+    G.power = u < 1 ? u : 2 - u;
+  } else if (G.state === 'fly') {
+    G.flyT += dt;
+    if (G.flyT >= FEEL.flight) {
+      G.state = 'wait';
+      SFX.plop();
+      splash(G.cast.bx, G.cast.by, 8);
+      hint('Chờ phao chìm rồi chạm để giật', false, 2500);
+    }
+  } else if (G.state === 'wait') {
+    G.nibble -= dt;
+    if (G.cast.biteAt && now >= G.cast.biteAt) {
+      G.state = 'bite';
+      G.biteT = 0;
+      SFX.bite();
+      G.ripples.push({ x: G.cast.bx, y: G.cast.by, r: 1, a: 0.9 });
+      hint('CHẠM NGAY!', true);
+      if (navigator.vibrate) navigator.vibrate(40);
+    } else if (Math.random() < dt * 0.35 && G.nibble < -0.6) {
+      // cá rỉa mồi cho hồi hộp
+      G.nibble = 0.15;
+      SFX.nibble();
+      G.ripples.push({ x: G.cast.bx, y: G.cast.by, r: 1, a: 0.4 });
+    }
+  } else if (G.state === 'bite') {
+    G.biteT += dt;
+    if (G.biteT > FEEL.biteWindow - (G.cast.diff || 1) * 0.07) cancelCast('Chậm quá, cá ăn mất mồi rồi!');
+  } else if (G.state === 'reel') {
+    stepReel(dt);
+    if (Math.random() < dt * 4) G.ripples.push({ x: G.cast.bx, y: G.cast.by, r: 1, a: 0.6 });
+  }
+  for (const r of G.ripples) {
+    r.r += dt * 9;
+    r.a -= dt * 0.7;
+  }
+  G.ripples = G.ripples.filter((r) => r.a > 0);
+  for (const s of G.splash) {
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.vy += 120 * dt;
+    s.life -= dt;
+  }
+  G.splash = G.splash.filter((s) => s.life > 0);
+}
+
+function render() {
+  const hour = vnHour();
+  const place = G.me ? G.me.place : 'ao';
+  drawScene(ctx, W, H, { place, hour, t: G.t, rain: raining() });
+  const dark = darkness(hour);
+  for (const r of G.ripples) ripple(ctx, r.x, r.y, r.r, Math.max(0, r.a));
+  const f = fisherPos();
+  const bob = G.state === 'reel' ? Math.round(Math.sin(G.t * 10)) : 0;
+  drawFisher(ctx, f.x, f.y, bob);
+  if (G.state !== 'boot') drawRodAndLine(dark);
+  for (const s of G.splash) plot(s.x, s.y, '#e8f4ff');
+  if (dark > 0.4) {
+    ctx.fillStyle = `rgba(10,14,40,${(dark - 0.4) * 0.35})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  if (G.state === 'charge') drawPowerMeter();
+  if (G.state === 'bite') drawBiteMark();
+  if (G.state === 'reel' && G.reel) drawReelMeter();
+}
+
+// ---------- chạm ----------
+cv.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  G.holding = true;
+  press();
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+  cv.addEventListener(ev, () => {
+    if (!G.holding) return;
+    G.holding = false;
+    release();
+  });
+}
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('touchmove', (e) => {
+  if (!e.target.closest('#panel-body')) e.preventDefault();
+}, { passive: false });
+
+// ---------- thẻ cá vừa câu ----------
+function rarityOf(f) {
+  return f.rarity < 0 ? { name: 'Rác', color: '#8a9aa8' } : G.cat.rarity[f.rarity];
+}
+const JUNK_LINES = ['Ai đánh rơi dép ở đây vậy trời...', 'Giữ lại, biết đâu sau này có chiếc còn lại.', 'Ít ra hồ cũng sạch hơn một chút.'];
+function showCatch(fish) {
+  const f = G.cat.fish[fish.id];
+  const rar = rarityOf(f);
+  const cc = $('catch-fish').getContext('2d');
+  cc.clearRect(0, 0, 216, 120);
+  cc.imageSmoothingEnabled = false;
+  cc.drawImage(fishCanvas(f.sp, 6), 0, 0);
+  $('catch-name').textContent = f.name;
+  $('catch-rar').textContent = rar.name;
+  $('catch-rar').style.color = rar.color;
+  $('catch-kg').textContent = '⚖️ ' + fish.kg.toLocaleString('vi-VN') + ' kg';
+  $('catch-pts').textContent = '+' + fish.pts + ' 🪙';
+  const tags = [];
+  if (fish.isNew && f.rarity >= 0) tags.push('LOÀI MỚI');
+  if (fish.record) tags.push('KỶ LỤC');
+  $('catch-tags').innerHTML = tags.map((t) => `<span class="tag">${t}</span>`).join('');
+  const card = $('catch-card');
+  card.classList.toggle('legend', f.rarity === 3);
+  card.classList.toggle('epic', f.rarity === 2);
+  card.style.borderColor = rar.color;
+  $('catch-note').textContent = f.rarity < 0 ? JUNK_LINES[Math.floor(Math.random() * JUNK_LINES.length)]
+    : f.rarity === 3 ? 'Cả team sẽ được báo tin này!' : fish.isNew ? 'Đã thêm vào Sổ Cá.' : '';
+  $('catch').classList.remove('hidden');
+  hint('');
+  if (f.rarity >= 3) SFX.legend();
+  else SFX.win();
+  G.state = 'result';
+}
+$('catch-ok').addEventListener('click', () => {
+  SFX.ui();
+  $('catch').classList.add('hidden');
+  toIdle();
+});
+
+// ---------- bảng điều khiển ----------
+let dexTab = 'ao';
+const PANELS = {
+  dex: { title: '📖 Sổ Cá', render: renderDex },
+  board: { title: '🏆 Thi Đấu Tuần', render: renderBoard },
+  shop: { title: '🎣 Cửa Hàng Cần', render: renderShop },
+  map: { title: '🗺️ Chọn Chỗ Câu', render: renderMap },
+};
+let openPanel = null;
+function showPanel(id) {
+  if (G.state !== 'idle') return;
+  SFX.ui();
+  openPanel = id;
+  $('panel-title').textContent = PANELS[id].title;
+  $('panel').classList.remove('hidden');
+  $('nav').classList.add('hidden');
+  hint('');
+  PANELS[id].render($('panel-body'));
+  G.state = 'menu';
+}
+function closePanel() {
+  openPanel = null;
+  $('panel').classList.add('hidden');
+  toIdle();
+}
+document.querySelectorAll('#nav button').forEach((b) => b.addEventListener('click', () => showPanel(b.dataset.panel)));
+$('panel-close').addEventListener('click', closePanel);
+
+function el(tag, cls, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  return e;
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function renderDex(body) {
+  body.innerHTML = '';
+  const tabs = el('div', 'tabs');
+  for (const pl of G.cat.places) {
+    const b = el('button', pl.id === dexTab ? 'on' : '', esc(pl.name));
+    b.addEventListener('click', () => {
+      dexTab = pl.id;
+      renderDex(body);
+    });
+    tabs.appendChild(b);
+  }
+  body.appendChild(tabs);
+  const list = Object.entries(G.cat.fish).filter(([, f]) => f.place === dexTab || (f.place === '*' && dexTab === 'ao'));
+  const real = list.filter(([, f]) => f.rarity >= 0);
+  const got = real.filter(([id]) => G.me.dex[id]).length;
+  body.appendChild(el('p', 'count', `Đã câu được ${got}/${real.length} loài ở đây · Tổng cộng ${G.me.caught} con`));
+  const grid = el('div', 'grid');
+  for (const [id, f] of list) {
+    const mine = G.me.dex[id];
+    const rar = rarityOf(f);
+    const cell = el('div', 'cell');
+    cell.style.borderColor = mine ? rar.color : '#3d3470';
+    const img = fishCanvas(f.sp, 3, !mine).cloneNode();
+    img.getContext('2d').drawImage(fishCanvas(f.sp, 3, !mine), 0, 0);
+    cell.appendChild(img);
+    if (mine) {
+      cell.appendChild(el('b', '', esc(f.name)));
+      cell.appendChild(el('span', '', `${mine.n} con · ${mine.best.toLocaleString('vi-VN')} kg`));
+    } else {
+      cell.appendChild(el('b', 'q', '???'));
+      const tips = [rar.name];
+      if (f.time === 'night') tips.push('🌙 đêm');
+      if (f.time === 'day') tips.push('☀️ ngày');
+      if (f.far >= 0.5) tips.push('quăng xa');
+      cell.appendChild(el('span', 'q', tips.join(' · ')));
+    }
+    grid.appendChild(cell);
+  }
+  body.appendChild(grid);
+}
+
+async function renderBoard(body) {
+  body.innerHTML = '<p class="count">Đang tải...</p>';
+  try {
+    const b = await api('board');
+    if (openPanel !== 'board') return;
+    body.innerHTML = '';
+    const left = Math.max(0, b.ends - (Date.now() + G.clockOff));
+    const d = Math.floor(left / 86400000);
+    const h = Math.floor((left % 86400000) / 3600000);
+    const m = Math.floor((left % 3600000) / 60000);
+    let info = `⏳ Tuần này kết thúc sau <b>${d ? d + ' ngày ' : ''}${h} giờ ${m} phút</b> (0h thứ Hai). Điểm = tổng xu từ cá câu được trong tuần.`;
+    if (b.champ) info += `<br>👑 Vua câu tuần trước: <b>${esc(b.champ.name)}</b> (${b.champ.score.toLocaleString('vi-VN')} điểm)`;
+    if (b.big) info += `<br>🐋 Cá giá trị nhất tuần: <b>${esc(G.cat.fish[b.big.f].name)}</b> ${b.big.kg.toLocaleString('vi-VN')} kg của ${esc(b.big.name)}`;
+    body.appendChild(el('div', 'banner', info));
+    if (!b.rows.length) body.appendChild(el('p', 'count', 'Tuần này chưa ai câu được con nào. Làm người đầu tiên đi!'));
+    for (const r of b.rows) {
+      const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : r.rank;
+      const row = el('div', 'row' + (r.me ? ' me' : ''));
+      row.innerHTML = `<div class="rank">${medal}</div><div class="grow"><b>${esc(r.name)}${r.me ? ' (bạn)' : ''}</b><small>${r.n} con cá</small></div><div class="score">${r.score.toLocaleString('vi-VN')}</div>`;
+      body.appendChild(row);
+    }
+  } catch (e) {
+    body.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+  }
+}
+
+function renderShop(body) {
+  body.innerHTML = '';
+  body.appendChild(el('p', 'count', `Bạn có 🪙 ${G.me.coins.toLocaleString('vi-VN')}. Cần tốt cho thanh kéo dài hơn và dễ gặp cá quý.`));
+  for (const r of G.cat.rods) {
+    const owned = G.me.rods.includes(r.id);
+    const using = G.me.rod === r.id;
+    const row = el('div', 'row' + (using ? ' me' : ''));
+    row.innerHTML = `<div class="grow"><b>${esc(r.name)}</b><small>${esc(r.desc)} Thanh kéo ${Math.round(r.bar * 100)}% · may mắn x${r.luck}</small></div>`;
+    const btn = el('button', '', using ? 'Đang dùng' : owned ? 'Dùng' : `🪙 ${r.price.toLocaleString('vi-VN')}`);
+    btn.disabled = using || (!owned && G.me.coins < r.price);
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await api('rod', { id: r.id });
+        setMe(res.state);
+        SFX.win();
+        renderShop(body);
+      } catch (e) {
+        toast(e.message);
+      }
+    });
+    row.appendChild(btn);
+    body.appendChild(row);
+  }
+}
+
+function renderMap(body) {
+  body.innerHTML = '';
+  for (const pl of G.cat.places) {
+    const owned = G.me.places.includes(pl.id);
+    const here = G.me.place === pl.id;
+    const real = Object.values(G.cat.fish).filter((f) => f.place === pl.id);
+    const got = Object.keys(G.me.dex).filter((id) => G.cat.fish[id] && G.cat.fish[id].place === pl.id).length;
+    const row = el('div', 'row' + (here ? ' me' : ''));
+    row.innerHTML = `<div class="grow"><b>${esc(pl.name)}</b><small>${esc(pl.desc)} Đã gặp ${got}/${real.length} loài.</small></div>`;
+    const btn = el('button', '', here ? 'Đang ở đây' : owned ? 'Đi' : `🔒 🪙 ${pl.price.toLocaleString('vi-VN')}`);
+    btn.disabled = here || (!owned && G.me.coins < pl.price);
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await api('place', { id: pl.id });
+        setMe(res.state);
+        SFX.ui();
+        closePanel();
+        hint('Đã tới ' + pl.name, true, 1800);
+      } catch (e) {
+        toast(e.message);
+      }
+    });
+    row.appendChild(btn);
+    body.appendChild(row);
+  }
+}
+
+$('mute').textContent = G.muted ? '🔇' : '🔊';
+$('mute').addEventListener('click', () => {
+  G.muted = !G.muted;
+  localStorage.setItem('ccp.mute', G.muted ? '1' : '0');
+  $('mute').textContent = G.muted ? '🔇' : '🔊';
+});
+
+// ---------- vào game ----------
+function showLogin() {
+  G.state = 'login';
+  setPlaying(false);
+  hint('');
+  $('login').classList.remove('hidden');
+  const lc = $('logo-fish').getContext('2d');
+  lc.imageSmoothingEnabled = false;
+  lc.clearRect(0, 0, 216, 120);
+  if (G.cat) lc.drawImage(fishCanvas(G.cat.fish.chepvang.sp, 6), 0, 0);
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  $('ios-tip').classList.toggle('hidden', !!standalone);
+  $('in-name').value = localStorage.getItem('ccp.name') || '';
+}
+async function join() {
+  const name = $('in-name').value.trim();
+  const pin = $('in-pin').value.trim();
+  $('login-err').textContent = '';
+  try {
+    const r = await api('join', { name, pin });
+    G.token = r.token;
+    localStorage.setItem('ccp.token', r.token);
+    localStorage.setItem('ccp.name', name);
+    $('in-pin').value = '';
+    $('login').classList.add('hidden');
+    start(r.state);
+  } catch (e) {
+    $('login-err').textContent = e.message;
+  }
+}
+$('btn-join').addEventListener('click', join);
+$('in-pin').addEventListener('keydown', (e) => e.key === 'Enter' && join());
+
+function start(state) {
+  setMe(state);
+  setPlaying(true);
+  toIdle();
+  if (G.me.caught === 0) setTimeout(() => toast('🎣 Giữ màn hình để lấy đà, thả tay để quăng. Phao chìm thì chạm thật nhanh!', 6500), 400);
+  pollFeed();
+}
+
+async function pollFeed() {
+  try {
+    const r = await api('feed?since=' + G.feedSeq);
+    if (G.feedSeq) {
+      for (const it of r.items) {
+        const f = G.cat.fish[it.f];
+        if (f) toast(`🎉 ${it.name} vừa câu được ${f.name} ${it.kg.toLocaleString('vi-VN')} kg!`);
+      }
+    }
+    G.feedSeq = r.seq;
+  } catch {
+    // mạng chập chờn thì thử lại lần sau
+  }
+  renderHud();
+  setTimeout(pollFeed, 15000);
+}
+
+async function boot() {
+  requestAnimationFrame(frame);
+  try {
+    G.cat = await (await fetch(API + 'catalog')).json();
+  } catch {
+    hint('Không kết nối được máy chủ. Kiểm tra mạng rồi mở lại.');
+    return;
+  }
+  if (!G.token) return showLogin();
+  try {
+    const r = await api('me');
+    start(r.state);
+  } catch {
+    showLogin();
+  }
+}
+
+// cho test tự động điều khiển
+window.__ccp = { G, FEEL, win: () => G.reel && (G.reel.prog = 5), showPanel, closePanel };
+boot();
