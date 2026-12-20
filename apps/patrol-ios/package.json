@@ -1,0 +1,19 @@
+{
+  "name": "patrol-ios",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Vỏ app iOS (Capacitor) cho game chiến đấu cơ Patrol, khóa màn hình ngang, để đưa lên TestFlight",
+  "scripts": {
+    "web": "node copy-web.js",
+    "sync": "node copy-web.js && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@fontsource/press-start-2p": "5.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}

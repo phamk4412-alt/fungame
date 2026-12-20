@@ -92,6 +92,18 @@ Mở ở `/cadem/`. Bạn là Hải, người cha đơn thân nợ 182 triệu, 
 
 **Chơi nhiều người:** nhập tên và **mã phòng** ở màn hình đầu; ai cùng mã phòng thì bay chung một bầu trời (tối đa 12 người/phòng), thấy tên và khoảng cách của nhau, khóa mục tiêu rồi bắn tên lửa. Mỗi phát trúng mất 55 máu; bị bắn hạ hoặc đâm vào núi/mặt nước là chết, 4 giây sau hồi sinh. Góc trái hiện bảng điểm (hạ/chết) và tin tức trận. Khi phòng chỉ có mình bạn sẽ có 2 máy bay tập bắn (DRONE) bay cùng. Mạng chạy qua WebSocket của `server.js` với tin nhắn `pt:*` (`patrol/server.js`); mở file trực tiếp không có server thì vẫn chơi được với drone.
 
+### Patrol trên TestFlight (app iOS, khóa màn hình ngang)
+
+Vỏ app ở `apps/patrol-ios/` (Capacitor 8, mã app `com.fungame.patrol`, chỉ iPhone, chỉ chạy khi cầm ngang, ẩn thanh trạng thái). App chứa sẵn `patrol.html` và phông chữ nên mở được cả khi không có mạng (bay với drone tập); có mạng thì vào phòng chơi trên server Render (`wss://fungame-xait.onrender.com`), chung phòng với người chơi trên web. Nút cảm ứng né tai thỏ khi cầm ngang.
+
+Dùng chung tài khoản Apple, khóa API và nhóm biến `apple` trên Codemagic với Câu Cá Pixel (xem mục TestFlight ở phần Câu Cá Pixel). Chỉ thêm:
+
+1. Đăng ký Bundle ID `com.fungame.patrol` ở <https://developer.apple.com/account/resources/identifiers/list>.
+2. App Store Connect → Ứng dụng → **+** → Ứng dụng mới: iOS, tên `Patrol Pixel Sky` (tên trên App Store phải chưa ai dùng; tên hiện dưới icon vẫn là "Patrol"), Bundle ID ở bước 1, SKU `patrol`.
+3. Codemagic → **Start new build** → nhánh `main` → workflow **Patrol → TestFlight**.
+
+Sửa game ở `public/patrol.html` thì web đổi ngay, app cần build lại bước 3. Thử trên máy Mac: `cd apps/patrol-ios && npm ci && npm run sync && npx cap open ios`.
+
 ## Trùng Sinh: 30 Giây (sinh tồn zombie trong chung cư)
 
 Mở `/trungsinh.html`. Bạn sống lại đúng **30 giây trước khi đại dịch zombie bùng phát** trong một chung cư 4 tầng, và nhớ được một chỗ cất đồ quý từ kiếp trước. Sống qua **5 ngày đêm**: ban ngày lục tủ lạnh, tủ bếp, tủ quần áo, thùng đồ nghề; ban đêm điện chập chờn, zombie nhanh hơn và lùng sang các tầng có người. Đồ ăn cạn dần, đói thì mất máu. Sau đêm thứ 5, trực thăng cứu hộ đáp xuống sân thượng nhưng **chỉ có 2 chỗ**, nên ai cũng phải tranh giành.
