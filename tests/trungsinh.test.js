@@ -1,6 +1,6 @@
 // Kiểm thử "Trùng Sinh: 30 Giây": bản đồ, nhịp ngày đêm, lục đồ, chặn cửa, đánh nhau, trực thăng, phòng mạng.
 const assert = require('assert');
-const { Game, buildMap, packGrid, makeRng, W, H, FLOORS, ROOF, T, MODE, UP_TILE } = require('../trungsinh/sim');
+const { Game, buildMap, packGrid, makeRng, W, H, FLOORS, ROOF, ROOF_B, SEWER, LEVELS, isRoof, T, MODE, UP_TILE } = require('../trungsinh/sim');
 const { CONFIG } = require('../trungsinh/config');
 const net = require('../trungsinh/server');
 
@@ -29,11 +29,15 @@ function place(g, id, f, x, y) {
 
 console.log('Trùng Sinh: 30 Giây:');
 
-test('chung cư có 4 tầng x 6 căn, cầu thang và bãi đáp trực thăng trên sân thượng', () => {
+test('toà A 4 tầng + toà B 3 tầng (6 căn mỗi tầng), cầu thang, cống ngầm, bãi đáp trên sân thượng A', () => {
   const m = buildMap(makeRng(5));
   assert.strictEqual(m.tiles.length, FLOORS);
-  assert.strictEqual(m.apts.length, 24);
-  for (let f = 0; f < ROOF; f++) assert.strictEqual(m.tiles[f][UP_TILE[1] * W + UP_TILE[0]], T.UP);
+  assert.strictEqual(m.apts.length, 42);
+  for (let f = 0; f < FLOORS; f++) if (!isRoof(f) && f !== SEWER && f !== 3 && f !== 7) assert.strictEqual(m.tiles[f][UP_TILE[1] * W + UP_TILE[0]], T.UP);
+  assert.ok(!m.tiles[ROOF_B].includes(T.PAD));
+  assert.ok(m.containers.some((c) => c.f === SEWER && c.kind === 'stash'));
+  // cổng nào cũng có đầu bên kia trỏ ngược lại
+  for (const p of m.portals) assert.ok(m.portals.some((q) => q.f === p.to.f && q.x === p.to.x && q.y === p.to.y && q.to.f === p.f));
   assert.ok(m.tiles[ROOF].includes(T.PAD));
   assert.ok(m.containers.every((c) => c.items.length <= CONFIG.lootCount[c.kind][1]));
 });
@@ -41,7 +45,7 @@ test('chung cư có 4 tầng x 6 căn, cầu thang và bãi đáp trực thăng 
 test('mọi tủ đồ đều đi tới được từ cầu thang', () => {
   const g = new Game({ seed: 9 });
   for (let f = 0; f < FLOORS; f++) {
-    const start = f === ROOF ? [1, 8] : [2, 7];
+    const start = isRoof(f) ? [1, 8] : [2, 7];
     const d = g.field(f, [start], false);
     for (const c of g.containers.filter((q) => q.f === f)) {
       let ok = false;
@@ -49,6 +53,69 @@ test('mọi tủ đồ đều đi tới được từ cầu thang', () => {
       assert.ok(ok, `tủ ${c.kind} phòng ${c.room} bị kẹt`);
     }
   }
+});
+
+test('cầu tạm giữa hai mái và ván qua cửa sổ chỉ mở từ ngày 2; cống ngầm thì đi được ngay', () => {
+  const g = started();
+  run(g, CONFIG.prologueSec + 0.1);
+  assert.strictEqual(g.day, 1);
+  const bridge = g.portals.find((p) => p.kind === 'bridge' && p.f === ROOF);
+  assert.ok(g.blocked(ROOF, bridge.x, bridge.y, false), 'ngày 1 chưa có cầu');
+  // ngày 1 sang toà B phải chui cống: từ tầng 1 toà A xuống cống rồi lên toà B
+  assert.strictEqual(g.routeTo(0, 5).kind, 'hole');
+  assert.strictEqual(g.routeTo(ROOF, ROOF_B).kind, 'stairs');
+  g.day = 2; g.phase = 'day'; g.routeCache = null;
+  assert.ok(!g.blocked(ROOF, bridge.x, bridge.y, false));
+  assert.strictEqual(g.routeTo(ROOF, ROOF_B).kind, 'bridge');
+  assert.strictEqual(g.routeTo(2, 7).kind, 'plank');
+  // đi qua cầu
+  const h = g.survivors.get('h');
+  place(g, 'h', ROOF, bridge.x + 0.5, bridge.y + 0.5);
+  h.onStair = false;
+  assert.ok(g.stairs(h));
+  assert.strictEqual(h.f, ROOF_B);
+});
+
+test('nắp cống trong căn hộ: chui lên từ cống là vào thẳng nhà, không cần qua cửa đã khoá', () => {
+  const g = started();
+  run(g, CONFIG.prologueSec + 0.1);
+  const hole = g.portals.find((p) => p.kind === 'hole' && p.f === SEWER && p.to.f === 0 && p.to.y === 13);
+  const apt = g.apts.find((a) => a.f === 0 && hole.to.x >= a.x0 && hole.to.x <= a.x1 && hole.to.y >= a.ya && hole.to.y <= a.yb);
+  assert.ok(apt, 'nắp cống nằm trong một căn hộ');
+  const d = g.doors.find((q) => q.f === 0 && q.room === apt.room);
+  const o = [...g.survivors.values()].find((s) => s.bot);
+  d.closed = true; d.owner = o.id; d.hp = 60;
+  const h = g.survivors.get('h');
+  place(g, 'h', SEWER, hole.x + 0.5, hole.y + 0.5);
+  h.onStair = false;
+  assert.ok(g.stairs(h));
+  assert.strictEqual(h.f, 0);
+  assert.ok(h.x >= apt.x0 && h.x <= apt.x1 + 1 && h.y >= apt.ya && h.y <= apt.yb + 1, 'đã ở trong căn hộ');
+  // server chấp nhận người chơi đổi tầng qua nắp cống
+  const g2 = started(3);
+  run(g2, CONFIG.prologueSec + 0.1);
+  const h2 = g2.survivors.get('h');
+  const top = g2.portals.find((p) => p.kind === 'hole' && p.f === 0 && p.y === 7);
+  place(g2, 'h', 0, top.x + 0.5, top.y + 0.5);
+  h2.lastPosT = g2.t;
+  assert.ok(g2.setPos('h', SEWER, top.to.x + 0.5, top.to.y + 0.5, 0, MODE.WALK));
+});
+
+test('zombie lùng người qua cống sang toà B', () => {
+  const g = started();
+  run(g, CONFIG.prologueSec + 0.1);
+  g.zombies.length = 0;
+  for (const s of g.survivors.values()) if (s.id !== 'h') s.alive = false;
+  g.phase = 'night';
+  place(g, 'h', 6, 12.5, 7.5);
+  const z = g.newZombie(0, 18.5, 7.5, false);
+  z.hunt = 'h';
+  g.zombies.push(z);
+  const seen = new Set();
+  g.noises.length = 0;
+  for (let i = 0; i < 2400 && z.f !== 6; i++) { g.t += 0.05; g.survivors.get('h').hp = 1000; g.zombieThink(z, 0.05); seen.add(z.f); }
+  assert.ok(seen.has(SEWER), 'đi qua cống');
+  assert.strictEqual(z.f, 6, 'tới tầng 2 toà B');
 });
 
 test('bắt đầu: đủ 6 người (thêm hàng xóm máy), mỗi người một căn, ai cũng có ký ức, đếm 30 giây', () => {
