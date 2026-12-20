@@ -185,9 +185,159 @@ test('ván gỗ chặn cửa: zombie không đi qua được, phải đập cho 
   const h = g.survivors.get('h');
   for (let i = 0; i < 40; i++) { h.hp = 100; g.zombieThink(z, 0.1); }
   assert.ok(z.y > d.y + 1, 'zombie chưa lọt qua cửa');
-  assert.ok(d.hp < CONFIG.doorHp, 'zombie đã đập cửa');
+  assert.ok(d.hp < CONFIG.door.closeHp + CONFIG.door.plankHp, 'zombie đã đập cửa');
   for (let i = 0; i < 400 && d.barricaded; i++) { h.hp = 100; g.zombieThink(z, 0.1); }
   assert.ok(!d.barricaded, 'cửa vỡ');
+});
+
+/** Trận đã sang ngày 1, chỉ còn người chơi "h" và một người máy "o" đứng trong hành lang, không zombie. */
+function doorSetup() {
+  const g = started();
+  run(g, CONFIG.prologueSec + 0.1);
+  g.zombies.length = 0;
+  const o = [...g.survivors.values()].find((s) => s.bot);
+  for (const s of g.survivors.values()) if (s.id !== 'h' && s !== o) s.alive = false;
+  const d = g.doors.find((q) => q.f === 0 && q.y === 5);
+  place(g, 'h', 0, d.x + 0.5, d.y - 0.7); // trong căn hộ, sát cửa
+  place(g, o.id, 0, d.x + 0.5, d.y + 1.8); // ngoài hành lang
+  const h = g.survivors.get('h');
+  h.lastPosT = g.t;
+  return { g, h, o, d };
+}
+
+test('đóng cửa (G): chỉ chủ cửa và liên minh đi qua, người ngoài và zombie bị chặn', () => {
+  const { g, h, o, d } = doorSetup();
+  assert.ok(g.toggleDoor('h'));
+  assert.ok(d.closed && d.owner === 'h' && d.hp === CONFIG.door.closeHp);
+  assert.ok(!g.blocked(0, d.x, d.y, h), 'chủ cửa đi qua được');
+  assert.ok(g.blocked(0, d.x, d.y, o), 'người ngoài bị chặn');
+  assert.ok(g.blocked(0, d.x, d.y, true), 'zombie bị chặn');
+  // người ngoài đi vào ô cửa: server từ chối
+  o.x = d.x + 0.5; o.y = d.y + 1.4; o.lastPosT = g.t - 1;
+  const before = o.y;
+  for (let i = 0; i < 20; i++) g.move(o, 0, -0.1, false);
+  assert.ok(o.y > d.y + 1, 'người ngoài không lọt qua cửa');
+  assert.ok(o.y < before);
+  // lập liên minh thì vào được
+  h.team = 't1'; o.team = 't1';
+  assert.ok(!g.blocked(0, d.x, d.y, o), 'đồng minh đi qua được');
+  // phản bội thì mất quyền
+  g.betray(o.id);
+  assert.ok(g.blocked(0, d.x, d.y, o), 'kẻ phản bội bị chặn lại');
+  // người ngoài không mở được cửa người khác đã khoá
+  place(g, o.id, 0, d.x + 0.5, d.y + 1.4);
+  assert.ok(!g.toggleDoor(o.id));
+  assert.ok(d.closed);
+  // chủ cửa mở lại được
+  assert.ok(g.toggleDoor('h'));
+  assert.ok(!d.closed && d.owner === null);
+});
+
+test('cửa khoá có thể bị phá: đập bằng vũ khí, vỡ thì mở toang, phải có ván mới sửa', () => {
+  const { g, h, o, d } = doorSetup();
+  g.toggleDoor('h');
+  place(g, o.id, 0, d.x + 0.5, d.y + 1.3);
+  o.wpn = 'riu';
+  const face = Math.atan2(d.y + 0.5 - o.y, d.x + 0.5 - o.x);
+  const per = CONFIG.weapons.riu.dmg * CONFIG.weapons.riu.door;
+  const hits = Math.ceil(CONFIG.door.closeHp / per);
+  for (let i = 0; i < hits; i++) { o.atkCd = 0; assert.ok(g.attack(o.id, face)); }
+  assert.ok(!d.closed && d.broken && d.owner === null, 'cửa vỡ');
+  assert.ok(!g.blocked(0, d.x, d.y, o), 'cửa vỡ thì ai cũng qua');
+  assert.ok(!g.toggleDoor('h'), 'cửa vỡ không đóng lại bằng tay được');
+  h.inv = ['van'];
+  assert.ok(g.use('h', 0), 'đóng ván sửa cửa');
+  assert.ok(d.closed && !d.broken && d.owner === 'h' && d.planks === 1);
+  assert.strictEqual(d.hp, CONFIG.door.plankHp);
+  // xà beng phá cửa nhanh hơn dao
+  assert.ok(CONFIG.weapons.xa.door > CONFIG.weapons.dao.door * 3);
+});
+
+test('đồng minh của chủ cửa giữ quyền qua cửa khi chủ chết', () => {
+  const { g, h, o, d } = doorSetup();
+  g.toggleDoor('h');
+  h.team = 't9'; o.team = 't9';
+  g.kill(h, null, 'thử');
+  assert.strictEqual(d.owner, o.id);
+  assert.ok(!g.blocked(0, d.x, d.y, o));
+});
+
+test('không đóng cửa được khi zombie hay người lạ đang đứng chắn khung cửa', () => {
+  const { g, o, d } = doorSetup();
+  place(g, o.id, 0, d.x + 0.5, d.y + 0.5);
+  assert.ok(!g.toggleDoor('h'));
+  place(g, o.id, 0, d.x + 0.5, d.y + 3);
+  g.zombies.push(g.newZombie(0, d.x + 0.5, d.y + 0.6, false));
+  assert.ok(!g.toggleDoor('h'));
+});
+
+test('vũ khí mới: nhặt vũ khí tier cao hơn thì cầm luôn, súng kèm đạn, hộp đạn không chiếm ô túi', () => {
+  const g = started();
+  const h = g.survivors.get('h');
+  const names = Object.keys(CONFIG.weapons);
+  assert.ok(names.length >= 13, 'có ít nhất 13 loại vũ khí');
+  for (const k of names) {
+    assert.ok(CONFIG.itemSize[k] || k === 'tay', 'kích thước lưới cho ' + k);
+    assert.ok(CONFIG.revealSec[k] || k === 'tay', 'thời gian lục cho ' + k);
+  }
+  assert.ok(g.giveItem(h, 'matau'));
+  assert.strictEqual(h.wpn, 'matau');
+  assert.ok(g.giveItem(h, 'chao'));
+  assert.deepStrictEqual(h.inv, ['chao']);
+  assert.ok(g.giveItem(h, 'sungluc'));
+  assert.strictEqual(h.wpn, 'sungluc');
+  assert.strictEqual(h.ammo.dan, CONFIG.weapons.sungluc.load);
+  assert.ok(g.giveItem(h, 'dan'));
+  assert.strictEqual(h.ammo.dan, CONFIG.weapons.sungluc.load + CONFIG.items.dan.ammo);
+  assert.deepStrictEqual(h.inv, ['chao', 'matau']);
+});
+
+test('súng bắn xa: tốn đạn, trúng zombie ở xa, đạn dừng ở cửa đóng; hết đạn thì đập báng', () => {
+  const g = started();
+  run(g, CONFIG.prologueSec + 0.1);
+  g.zombies.length = 0;
+  for (const s of g.survivors.values()) if (s.id !== 'h') s.alive = false;
+  const h = g.survivors.get('h');
+  place(g, 'h', 0, 8.5, 7.5);
+  g.giveItem(h, 'sungluc');
+  const z = g.newZombie(0, 14.5, 7.5, false);
+  g.zombies.push(z);
+  const hp0 = z.hp;
+  g.events.length = 0;
+  h.atkCd = 0;
+  assert.ok(g.attack('h', 0));
+  assert.strictEqual(h.ammo.dan, CONFIG.weapons.sungluc.load - 1);
+  assert.strictEqual(z.hp, hp0 - CONFIG.weapons.sungluc.dmg, 'trúng zombie cách 6 ô');
+  assert.ok(g.events.some((e) => e.k === 'shot' && e.rays.length === 1));
+  // súng săn: nhiều viên toả ra
+  g.giveItem(h, 'sungsan');
+  g.events.length = 0;
+  h.atkCd = 0;
+  g.attack('h', 0);
+  assert.strictEqual(g.events.find((e) => e.k === 'shot').rays.length, CONFIG.weapons.sungsan.pellets);
+  // hết đạn: đánh cận chiến bằng báng súng
+  h.ammo.dan = 0;
+  z.x = h.x + 0.9; z.y = h.y;
+  const hp1 = z.hp;
+  h.atkCd = 0;
+  g.attack('h', 0);
+  assert.strictEqual(z.hp, hp1 - CONFIG.bashDmg);
+});
+
+test('pháo nổ: ném ra kêu liên tục, zombie kéo tới chỗ pháo', () => {
+  const g = started();
+  run(g, CONFIG.prologueSec + 0.1);
+  g.zombies.length = 0;
+  for (const s of g.survivors.values()) if (s.id !== 'h') s.alive = false;
+  const h = g.survivors.get('h');
+  place(g, 'h', 1, 10.5, 7.5);
+  h.inv = ['phao'];
+  assert.ok(g.use('h', 0, 16.5, 7.5));
+  assert.strictEqual(g.lures.length, 1);
+  const z = g.newZombie(1, 22.5, 7.5, false);
+  g.zombies.push(z);
+  for (let i = 0; i < 160; i++) { h.hp = 1000; g.step(0.05); }
+  assert.ok(Math.abs(z.x - 16.5) < 1.2, 'zombie tới chỗ pháo rồi đứng đó: x=' + z.x.toFixed(2));
 });
 
 test('đánh zombie: đủ đòn thì chết, có khi rơi đồ', () => {

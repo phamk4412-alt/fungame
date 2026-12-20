@@ -42,6 +42,7 @@ function angDiff(a, b) {
   return d;
 }
 const isWeapon = (k) => !!CONFIG.weapons[k];
+const tierOf = (k) => (CONFIG.weapons[k] ? CONFIG.weapons[k].tier : -1);
 const itemName = (k) => (CONFIG.weapons[k] || CONFIG.items[k] || { name: k }).name;
 const KIND_NAME = { fridge: 'tủ lạnh', cabinet: 'tủ bếp', wardrobe: 'tủ quần áo', desk: 'bàn làm việc', toolbox: 'thùng đồ nghề',
   safe: 'két sắt', airdrop: 'thùng tiếp tế', pile: 'đống đồ' };
@@ -114,7 +115,7 @@ function buildMap(rng, uid = { n: 1 }) {
         set(dx, dy, T.DOOR);
         const n = north ? i + 1 : i + 4;
         const room = (f + 1) * 100 + n;
-        doors.push({ id: doors.length, f, x: dx, y: dy, hp: 0, barricaded: false, room });
+        doors.push({ id: doors.length, f, x: dx, y: dy, hp: 0, closed: false, owner: null, planks: 0, broken: false, barricaded: false, room });
         const wy = north ? 0 : H - 1;
         for (let x = x0; x <= x1; x++) if ((x - x0) % 2 === 1) set(x, wy, T.WINDOW);
         if (x1 === 24) for (let y = ya; y <= yb; y++) if ((y - ya) % 2 === 1) set(W - 1, y, T.WINDOW);
@@ -169,6 +170,7 @@ class Game {
     this.zombies = [];
     this.piles = [];
     this.fires = [];
+    this.lures = [];
     this.noises = [];
     this.events = [];
     this.phase = 'lobby';
@@ -194,7 +196,7 @@ class Game {
     const c = this.cfg;
     return { name, bot, color, f: 0, x: 2.5, y: 7.5, face: 0, hp: c.hp, hunger: 100, inv: [], wpn: 'tay',
       alive: true, boarded: false, atkCd: 0, atkT: 0, onStair: false, kills: 0, hints: [], apt: null,
-      lastPosT: 0, think: 0, goal: null, aggressive: false, mode: MODE.WALK, noiseR: 0, team: null,
+      lastPosT: 0, think: 0, goal: null, aggressive: false, mode: MODE.WALK, noiseR: 0, team: null, ammo: { dan: 0, ten: 0 },
       invites: new Set(), seen: new Set(), search: null, mem: new Set(), newMem: null };
   }
 
@@ -224,26 +226,39 @@ class Game {
   doorAt(f, x, y) {
     return this.doors.find((d) => d.f === f && d.x === x && d.y === y);
   }
-  /** Ô có chặn bước đi không (zombie còn bị cửa chặn ván cản). */
-  blocked(f, x, y, zombie) {
+  /**
+   * Ô có chặn bước đi không. who = true: zombie (và đạn, bom) bị mọi cửa đóng cản;
+   * who = một người: cửa đóng chỉ cho chủ cửa và liên minh của chủ đi qua; who = false: tìm đường, coi cửa như mở.
+   */
+  blocked(f, x, y, who) {
     const t = this.tile(f, x, y);
     if (t === T.WALL || t === T.SOLID || t === T.WINDOW) return true;
-    if (zombie && t === T.DOOR) { const d = this.doorAt(f, x, y); return !!(d && d.barricaded); }
+    if (who && t === T.DOOR) { const d = this.doorAt(f, x, y); return !!(d && !this.canPass(d, who)); }
     return false;
   }
+  /** Ai được đi qua cửa: cửa mở thì ai cũng qua; cửa đóng chỉ chủ cửa và đồng minh của chủ. */
+  canPass(d, who) {
+    if (!d.closed) return true;
+    if (!who || who === true || !who.id) return false;
+    if (d.owner === who.id) return true;
+    const o = this.survivors.get(d.owner);
+    return !!(o && o.alive && o.team && o.team === who.team);
+  }
   /** Hình tròn bán kính r tại (x, y) có chạm ô chặn không. */
-  hits(f, x, y, r, zombie) {
+  hits(f, x, y, r, who) {
     for (let ty = Math.floor(y - r); ty <= Math.floor(y + r); ty++) {
       for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
-        if (this.blocked(f, tx, ty, zombie)) return true;
+        if (this.blocked(f, tx, ty, who)) return true;
       }
     }
     return false;
   }
+  /** Dời e một đoạn, trượt dọc tường; zombie = true cho zombie, còn lại tính theo chính người e. */
   move(e, dx, dy, zombie) {
     const r = this.cfg.radius;
-    if (!this.hits(e.f, e.x + dx, e.y, r, zombie)) e.x += dx;
-    if (!this.hits(e.f, e.x, e.y + dy, r, zombie)) e.y += dy;
+    const who = zombie ? true : e;
+    if (!this.hits(e.f, e.x + dx, e.y, r, who)) e.x += dx;
+    if (!this.hits(e.f, e.x, e.y + dy, r, who)) e.y += dy;
   }
 
   /** Lên xuống cầu thang khi bước vào ô thang (phải bước ra rồi mới đi tiếp được). */
@@ -515,9 +530,14 @@ class Game {
     s.search = null;
     const items = [...s.inv];
     if (s.wpn !== 'tay') items.push(s.wpn);
+    for (const k of ['dan', 'ten']) for (let n = Math.floor((s.ammo[k] || 0) / this.cfg.items[k].ammo); n > 0; n--) items.push(k);
     if (items.length) this.addPile(s.f, s.x, s.y, items);
     s.inv = [];
     s.wpn = 'tay';
+    s.ammo = { dan: 0, ten: 0 };
+    // cửa của người chết: đồng minh còn sống giữ chìa, không thì cửa vẫn khoá (phải phá)
+    const heir = s.team && this.living().find((q) => q !== s && q.team === s.team);
+    for (const d of this.doors) if (d.owner === s.id && heir) { d.owner = heir.id; this.emit({ k: 'door', id: d.id, ...this.doorState(d) }); }
     this.leaveTeam(s, false);
     if (by && by.kills != null) by.kills++;
     const text = by && by.name ? `${s.name} bị ${by.name} hạ gục` : `${s.name} ${how || 'đã chết'}`;
@@ -555,32 +575,139 @@ class Game {
       const dt = Math.max(0.05, this.t - s.lastPosT);
       if (moved > sp * dt * 1.6 + 0.6) return false;
     }
-    if (this.hits(f, x, y, this.cfg.radius * 0.8, false)) return false;
+    const r = this.cfg.radius * 0.8;
+    // đang kẹt trong khung cửa (vừa bị khoá, mất liên minh) thì vẫn cho bước ra
+    const stuck = f === s.f && this.hits(s.f, s.x, s.y, r, s) && !this.hits(f, x, y, r, false);
+    if (this.hits(f, x, y, r, s) && !stuck) return false;
     s.moving = moved > 0.01;
     s.mode = m;
     s.f = f; s.x = x; s.y = y; s.face = face; s.lastPosT = this.t;
     return true;
   }
 
-  /** Vung vũ khí theo hướng nhìn; trúng zombie và (sau khi dịch bùng) người ngoài liên minh. */
+  /**
+   * Ra đòn theo hướng nhìn. Vũ khí cận chiến trúng zombie, cửa đóng chặn mình, và (sau khi dịch bùng)
+   * người ngoài liên minh trong cung vung. Súng và nỏ bắn thẳng, đạn dừng ở tường và cửa đóng; hết đạn thì đập báng.
+   */
   attack(id, face) {
     const s = this.survivors.get(id);
     if (!s || !s.alive || s.boarded || s.atkCd > 0) return false;
     if (this.phase === 'lobby' || this.phase === 'end') return false;
     if (typeof face === 'number' && Number.isFinite(face)) s.face = face;
-    const w = this.cfg.weapons[s.wpn];
+    const c = this.cfg;
+    const w = c.weapons[s.wpn];
     s.atkCd = w.cd;
     s.atkT = 0.25;
+    if (w.ranged && (s.ammo[w.ammo] || 0) > 0) {
+      s.ammo[w.ammo]--;
+      this.shoot(s, w);
+      return true;
+    }
+    const melee = w.ranged ? { dmg: c.bashDmg, range: 1.1, door: 0.4 } : w;
+    if (w.ranged) this.msg(`Hết ${w.ammo === 'ten' ? 'tên' : 'đạn'}! Đang đập bằng báng ${w.name.toLowerCase()}.`, s.id);
     this.emit({ k: 'swing', id: s.id, f: s.f });
-    this.noise(s.f, s.x, s.y, this.cfg.noise.attack);
-    const reach = w.range + this.cfg.radius;
-    const inArc = (e) => e.f === s.f && dist(e, s) <= reach + (e.brute ? 0.4 : 0) && Math.abs(angDiff(Math.atan2(e.y - s.y, e.x - s.x), s.face)) < 1.0;
+    this.noise(s.f, s.x, s.y, w.ranged ? c.noise.attack : w.noise || c.noise.attack);
+    const reach = melee.range + c.radius;
+    const arc = melee.arc || 1.0;
+    const inArc = (e) => e.f === s.f && dist(e, s) <= reach + (e.brute ? 0.4 : 0) && Math.abs(angDiff(Math.atan2(e.y - s.y, e.x - s.x), s.face)) < arc;
     const targets = [];
     for (const z of this.zombies) if (!z.npc && inArc(z)) targets.push(z);
     if (this.phase !== 'prologue') for (const o of this.living()) if (o !== s && !(s.team && o.team === s.team) && inArc(o)) targets.push(o);
     targets.sort((a, b) => dist(a, s) - dist(b, s));
-    for (const e of targets.slice(0, 2)) this.damage(e, w.dmg, s, true);
+    for (const e of targets.slice(0, melee.multi || 2)) this.damage(e, melee.dmg, s, true);
+    // cửa đóng không cho mình qua: đập cho vỡ
+    for (const d of this.doors) {
+      if (d.f !== s.f || !d.closed || this.canPass(d, s)) continue;
+      const cx = d.x + 0.5, cy = d.y + 0.5;
+      const dd = Math.hypot(cx - s.x, cy - s.y);
+      if (dd > reach + 0.45 || Math.abs(angDiff(Math.atan2(cy - s.y, cx - s.x), s.face)) > Math.max(arc, 1.1)) continue;
+      this.damageDoor(d, melee.dmg * (melee.door == null ? 1 : melee.door), s);
+      break;
+    }
     return true;
+  }
+  /** Bắn: mỗi viên đạn đi thẳng từng 0.1 ô, trúng người/zombie gần nhất trên đường, dừng ở tường hoặc cửa đóng. */
+  shoot(s, w) {
+    const c = this.cfg;
+    const rays = [];
+    const n = w.pellets || 1;
+    for (let i = 0; i < n; i++) {
+      const a = s.face + (n > 1 ? (i / (n - 1) - 0.5) * (w.spread || 0) + (this.rng() - 0.5) * 0.06 : (this.rng() - 0.5) * 0.04);
+      const dx = Math.cos(a), dy = Math.sin(a);
+      let x = s.x, y = s.y, hit = null;
+      for (let t = 0.2; t <= w.range; t += 0.1) {
+        x = s.x + dx * t; y = s.y + dy * t;
+        const tx = Math.floor(x), ty = Math.floor(y);
+        const tt = this.tile(s.f, tx, ty);
+        if (tt === T.DOOR) {
+          const d = this.doorAt(s.f, tx, ty);
+          if (d && d.closed && !this.canPass(d, s)) { this.damageDoor(d, w.dmg * w.door, s); break; }
+        } else if (tt === T.WALL || tt === T.WINDOW || tt === T.SOLID) break;
+        for (const z of this.zombies) if (!z.npc && z.f === s.f && Math.hypot(z.x - x, z.y - y) < (z.brute ? 0.6 : 0.38)) { hit = z; break; }
+        if (!hit && this.phase !== 'prologue') {
+          for (const o of this.living()) if (o !== s && o.f === s.f && !(s.team && o.team === s.team) && Math.hypot(o.x - x, o.y - y) < 0.38) { hit = o; break; }
+        }
+        if (hit) break;
+      }
+      if (hit) this.damage(hit, w.dmg, s, true);
+      rays.push([Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+    }
+    this.emit({ k: 'shot', id: s.id, f: s.f, x: s.x, y: s.y, w: s.wpn, rays });
+    this.noise(s.f, s.x, s.y, w.noise == null ? c.noise.attack : w.noise);
+  }
+  /** Cửa mất máu; hết máu thì vỡ tung: mở toang, mất chủ, phải có ván mới sửa lại được. */
+  damageDoor(d, amt, by) {
+    if (!d.closed || amt <= 0) return;
+    d.hp -= amt;
+    if (d.hp <= 0) {
+      d.closed = false; d.broken = true; d.hp = 0; d.planks = 0; d.owner = null; d.barricaded = false;
+      if (by && by.name) this.msg(`💥 ${by.name} đã phá tung cửa phòng ${d.room}!`);
+      else this.msg(`💥 Cửa phòng ${d.room} đã bị phá tung!`);
+    }
+    this.noise(d.f, d.x + 0.5, d.y + 0.5, this.cfg.noise.bash);
+    this.emit({ k: 'door', id: d.id, ...this.doorState(d), bash: true });
+  }
+  doorState(d) {
+    return { closed: d.closed, owner: d.owner, hp: Math.ceil(d.hp), planks: d.planks, broken: d.broken, barricaded: d.barricaded };
+  }
+  /** Cửa gần nhất trong tầm tay. */
+  nearDoor(s) {
+    let best = null, bd = this.cfg.interactRange;
+    for (const d of this.doors) {
+      if (d.f !== s.f) continue;
+      const dd = Math.hypot(d.x + 0.5 - s.x, d.y + 0.5 - s.y);
+      if (dd < bd) { bd = dd; best = d; }
+    }
+    return best;
+  }
+  /**
+   * Đóng hoặc mở cửa gần nhất (phím G). Đóng thì mình là chủ cửa: chỉ mình và liên minh đi qua được.
+   * Mở cửa đang đóng thì phải là chủ hoặc đồng minh; ván đóng trên cửa bị gỡ bỏ.
+   */
+  toggleDoor(id) {
+    const s = this.survivors.get(id);
+    if (!s || !s.alive || s.boarded || this.phase === 'lobby' || this.phase === 'end') return false;
+    const d = this.nearDoor(s);
+    if (!d) return false;
+    if (d.closed) {
+      if (!this.canPass(d, s)) { this.msg(`Cửa phòng ${d.room} đã khoá. Chỉ liên minh của chủ cửa mới vào được, hoặc phá cửa.`, s.id); return false; }
+      d.closed = false; d.owner = null; d.hp = 0; d.planks = 0; d.barricaded = false;
+    } else {
+      if (d.broken) { this.msg('Cửa đã bị phá hỏng. Cần ván gỗ để sửa và chặn lại.', s.id); return false; }
+      if (this.doorwayBusy(d, s)) { this.msg('Có ai đó đang đứng chắn ngay cửa.', s.id); return false; }
+      d.closed = true; d.owner = s.id; d.hp = this.cfg.door.closeHp; d.planks = 0;
+    }
+    this.noise(s.f, d.x + 0.5, d.y + 0.5, this.cfg.noise.door);
+    this.emit({ k: 'door', id: d.id, ...this.doorState(d), by: s.id });
+    return true;
+  }
+  /** Có zombie hoặc người không được qua đang đứng trong khung cửa không (thì không đóng được). */
+  doorwayBusy(d, s) {
+    const r = 0.5 + this.cfg.radius - 0.05;
+    const cx = d.x + 0.5, cy = d.y + 0.5;
+    const inside = (e) => e.f === d.f && Math.abs(e.x - cx) < r && Math.abs(e.y - cy) < r;
+    if (this.zombies.some(inside)) return true;
+    return this.living().some((o) => o !== s && !(s.team && o.team === s.team) && inside(o));
   }
   /** Gây sát thương cho zombie hoặc người; by là người ra đòn (có thể null). */
   damage(e, dmg, by, knock) {
@@ -590,16 +717,16 @@ class Game {
         const d = dist(e, by) || 1;
         this.move(e, ((e.x - by.x) / d) * 0.45, ((e.y - by.y) / d) * 0.45, true);
       }
-      if (knock) this.emit({ k: 'hit', f: e.f, x: e.x, y: e.y, z: true, id: e.id, by: by && by.id });
+      if (knock) this.emit({ k: 'hit', f: e.f, x: e.x, y: e.y, z: true, id: e.id, by: by && by.id, dmg: Math.round(dmg) });
       if (e.hp <= 0 && this.zombies.includes(e)) {
         this.zombies.splice(this.zombies.indexOf(e), 1);
         if (by) by.kills++;
         this.emit({ k: 'zdie', id: e.id, f: e.f, x: e.x, y: e.y, brute: e.brute });
-        if (e.brute) this.addPile(e.f, e.x, e.y, ['riu', 'bang', 'hop']);
+        if (e.brute) this.addPile(e.f, e.x, e.y, [this.rng() < 0.5 ? 'cua' : 'riu', 'dan', 'bang', 'hop']);
         else if (this.rng() < 0.15) this.addPile(e.f, e.x, e.y, [weighted(this.rng, this.cfg.loot.cabinet)]);
       }
     } else {
-      if (knock) this.emit({ k: 'hit', f: e.f, x: e.x, y: e.y, z: false, id: e.id, by: by && by.id });
+      if (knock) this.emit({ k: 'hit', f: e.f, x: e.x, y: e.y, z: false, id: e.id, by: by && by.id, dmg: Math.round(dmg) });
       if (e.hp <= 0) this.kill(e, by && by !== e ? by : null, knock ? 'bị đánh chết' : 'chết cháy');
     }
   }
@@ -691,16 +818,24 @@ class Game {
     if (c.kind === 'pile' && !c.items.length) this.piles.splice(this.piles.indexOf(c), 1);
     this.emit({ k: 'loot', id: s.id, cid: c.id, pile: c.kind === 'pile', left: c.items.length, got, gone: uids });
   }
-  /** Bỏ món vào người: vũ khí xịn hơn thì cầm luôn (vũ khí cũ vào túi), còn lại vào túi. */
+  /**
+   * Bỏ món vào người: vũ khí xịn hơn (tier cao hơn) thì cầm luôn (vũ khí cũ vào túi), còn lại vào túi.
+   * Súng, nỏ nhặt được kèm sẵn vài viên; hộp đạn, bó tên cộng thẳng vào số đạn, không chiếm ô túi.
+   */
   giveItem(s, k) {
     const c = this.cfg;
-    if (isWeapon(k) && c.weapons[k].dmg > c.weapons[s.wpn].dmg) {
+    const it = c.items[k];
+    if (it && it.ammo) { s.ammo[k] = (s.ammo[k] || 0) + it.ammo; return true; }
+    const w = c.weapons[k];
+    if (w && w.tier > tierOf(s.wpn)) {
       if (s.wpn !== 'tay') { if (s.inv.length >= c.invSlots) return false; s.inv.push(s.wpn); }
       s.wpn = k;
+      if (w.ranged) s.ammo[w.ammo] = (s.ammo[w.ammo] || 0) + w.load;
       return true;
     }
     if (s.inv.length >= c.invSlots) return false;
     s.inv.push(k);
+    if (w && w.ranged) s.ammo[w.ammo] = (s.ammo[w.ammo] || 0) + w.load;
     return true;
   }
 
@@ -719,10 +854,13 @@ class Game {
     const got = [], uids = [];
     for (const it of [...c.items]) {
       const k = it.k;
-      const want = isWeapon(k) ? this.cfg.weapons[k].dmg > this.cfg.weapons[s.wpn].dmg
-        : !(s.bot && s.inv.filter((i) => i === k).length >= 2 && !this.cfg.items[k].food);
+      const ammo = !isWeapon(k) && this.cfg.items[k].ammo;
+      const want = isWeapon(k) ? tierOf(k) > tierOf(s.wpn)
+        : ammo || !(s.bot && s.inv.filter((i) => i === k).length >= 2 && !this.cfg.items[k].food);
       if (!want) continue;
-      if (isWeapon(k)) { s.wpn = k; } else if (s.inv.length < this.cfg.invSlots) s.inv.push(k); else continue;
+      if (isWeapon(k)) { const w = this.cfg.weapons[k]; s.wpn = k; if (w.ranged) s.ammo[w.ammo] = (s.ammo[w.ammo] || 0) + w.load; }
+      else if (ammo) this.giveItem(s, k);
+      else if (s.inv.length < this.cfg.invSlots) s.inv.push(k); else continue;
       c.items.splice(c.items.indexOf(it), 1);
       got.push(k); uids.push(it.u);
     }
@@ -756,24 +894,32 @@ class Game {
       const n = Math.ceil(Math.hypot(px - s.x, py - s.y) / 0.2);
       for (let i = 1; i <= n; i++) {
         const qx = s.x + ((px - s.x) * i) / n, qy = s.y + ((py - s.y) * i) / n;
-        if (this.blocked(s.f, Math.floor(qx), Math.floor(qy), false)) break;
+        if (this.blocked(s.f, Math.floor(qx), Math.floor(qy), s)) break;
         fx = qx; fy = qy;
       }
-      this.fires.push({ id: this.nextId++, f: s.f, x: fx, y: fy, r: b.radius, left: b.sec, dps: b.dps, src: 'bom', by: s.id });
-      this.noise(s.f, fx, fy, this.cfg.noise.bomb);
-      this.emit({ k: 'bomb', id: s.id, f: s.f, x0: s.x, y0: s.y, x: fx, y: fy });
-    } else if (it.barricade) {
-      let door = null, bd = this.cfg.interactRange;
-      for (const d of this.doors) {
-        if (d.f !== s.f || d.barricaded) continue;
-        const dd = Math.hypot(d.x + 0.5 - s.x, d.y + 0.5 - s.y);
-        if (dd < bd) { bd = dd; door = d; }
+      if (it.lure) {
+        this.lures.push({ id: this.nextId++, f: s.f, x: fx, y: fy, left: this.cfg.lure.sec });
+        this.emit({ k: 'lure', id: s.id, f: s.f, x0: s.x, y0: s.y, x: fx, y: fy });
+      } else {
+        this.fires.push({ id: this.nextId++, f: s.f, x: fx, y: fy, r: b.radius, left: b.sec, dps: b.dps, src: 'bom', by: s.id });
+        this.noise(s.f, fx, fy, this.cfg.noise.bomb);
+        this.emit({ k: 'bomb', id: s.id, f: s.f, x0: s.x, y0: s.y, x: fx, y: fy });
       }
+    } else if (it.barricade) {
+      // đóng ván: cửa đang mở thì đóng lại và mình làm chủ; cửa vỡ thì sửa lại; tối đa maxPlanks lớp ván
+      const dc = this.cfg.door;
+      const door = this.nearDoor(s);
       if (!door) { this.msg('Không có cửa nào gần để đóng ván.', s.id); return false; }
+      if (door.closed && !this.canPass(door, s)) { this.msg('Cửa này người khác đã khoá, không đóng ván từ đây được.', s.id); return false; }
+      if (door.planks >= dc.maxPlanks) { this.msg(`Cửa đã đủ ${dc.maxPlanks} lớp ván.`, s.id); return false; }
+      if (!door.closed && this.doorwayBusy(door, s)) { this.msg('Có ai đó đang đứng chắn ngay cửa.', s.id); return false; }
+      if (!door.closed) { door.closed = true; door.owner = s.id; door.hp = door.broken ? 0 : dc.closeHp; }
+      door.broken = false;
+      door.planks++;
       door.barricaded = true;
-      door.hp = this.cfg.doorHp;
+      door.hp += dc.plankHp;
       this.noise(s.f, s.x, s.y, this.cfg.noise.bash);
-      this.emit({ k: 'door', id: door.id, barricaded: true, hp: door.hp });
+      this.emit({ k: 'door', id: door.id, ...this.doorState(door), by: s.id });
     } else {
       if (it.food) s.hunger = Math.min(100, s.hunger + it.food);
       if (it.hp) s.hp = Math.min(this.cfg.hp, s.hp + it.hp);
@@ -920,7 +1066,17 @@ class Game {
         this.damage(z, (fi.src === 'bom' ? c.bomb.zombieDps : fi.dps) * dt, fi.by ? this.survivors.get(fi.by) : null, false);
       }
     }
+    for (const fi of this.fires) {
+      if (fi.src !== 'bom') continue;
+      for (const d of this.doors) if (d.closed && d.f === fi.f && Math.hypot(d.x + 0.5 - fi.x, d.y + 0.5 - fi.y) < fi.r + 0.5) {
+        d.hp -= c.bomb.doorDps * dt;
+        if (d.hp <= 0) this.damageDoor(d, 1, fi.by ? this.survivors.get(fi.by) : null);
+      }
+    }
     this.fires = this.fires.filter((f) => f.left > 0);
+    // pháo nổ: kêu liên tục, kéo zombie tới
+    for (const l of this.lures) { l.left -= dt; this.noise(l.f, l.x, l.y, c.lure.noise); }
+    this.lures = this.lures.filter((l) => l.left > 0);
     for (const z of [...this.zombies]) this.zombieThink(z, dt);
     for (let i = 0; i < this.zombies.length; i++) {
       const a = this.zombies[i];
@@ -1024,14 +1180,12 @@ class Game {
     const n = this.nextStep(z, fld);
     if (!n) return;
     const d = this.tile(z.f, n.tx, n.ty) === T.DOOR && this.doorAt(z.f, n.tx, n.ty);
-    if (d && d.barricaded && Math.hypot(n.x - z.x, n.y - z.y) < 1.25) {
+    if (d && d.closed && Math.hypot(n.x - z.x, n.y - z.y) < 1.25) {
       z.face = Math.atan2(n.y - z.y, n.x - z.x);
       if (z.hitCd <= 0) {
         z.hitCd = this.cfg.zombie.hitCd;
-        d.hp -= this.cfg.zombie.doorDmg * (z.brute ? this.cfg.brute.doorK : 1);
-        if (d.hp <= 0) { d.barricaded = false; d.hp = 0; }
-        this.noise(z.f, d.x + 0.5, d.y + 0.5, this.cfg.noise.bash);
-        this.emit({ k: 'door', id: d.id, barricaded: d.barricaded, hp: d.hp, bash: true });
+        z.bashT = 0.4;
+        this.damageDoor(d, this.cfg.zombie.doorDmg * (z.brute ? this.cfg.brute.doorK : 1), null);
       }
       return;
     }
@@ -1041,11 +1195,17 @@ class Game {
   /** Người chơi máy: ăn khi đói, băng khi đau, đánh zombie gần, tranh đồ, chế bom, cuối cùng lên trực thăng. */
   botThink(s, dt) {
     const c = this.cfg;
-    const w = c.weapons[s.wpn];
+    const w0 = c.weapons[s.wpn];
+    const loaded = w0.ranged && (s.ammo[w0.ammo] || 0) > 0;
+    const w = w0.ranged && !loaded ? { dmg: c.bashDmg, range: 1.1, tier: 1 } : w0;
     s.mode = MODE.WALK;
     if (s.hunger < 45) { const i = s.inv.findIndex((k) => c.items[k] && c.items[k].food); if (i >= 0) this.use(s.id, i); }
     if (s.hp < 55) { const i = s.inv.indexOf('bang'); if (i >= 0) this.use(s.id, i); }
     for (const r of ['giao', 'bom']) if (c.recipes[r].need.every((k) => s.inv.includes(k) || s.wpn === k)) this.craft(s.id, r);
+    // đổi sang vũ khí tốt nhất trong túi (súng hết đạn thì thôi)
+    const usable = (k) => isWeapon(k) && (!c.weapons[k].ranged || (s.ammo[c.weapons[k].ammo] || 0) > 0);
+    const better = s.inv.findIndex((k) => usable(k) && (tierOf(k) > tierOf(s.wpn) || !usable(s.wpn)));
+    if (better >= 0) this.use(s.id, better);
     // nhận lời mời liên minh của người thật
     for (const from of [...s.invites]) { s.invites.delete(from); const o = this.survivors.get(from); if (o && (!s.aggressive || this.rng() < 0.4)) this.join(s, o); }
     let z = null, zd = 3.2;
@@ -1056,7 +1216,7 @@ class Game {
       this.use(s.id, bi, z.x, z.y);
       return;
     }
-    const brave = z && !z.brute && (w.dmg >= 20 ? s.hp > 25 : s.hp > 60 && zd < 1.6);
+    const brave = z && !z.brute && (w.dmg >= 20 || loaded ? s.hp > 25 : s.hp > 60 && zd < 1.6);
     if (z && (brave || zd < 1.2)) {
       if (zd > w.range) this.walkTo(s, z.x, z.y, c.speed * 0.9, dt, false);
       else { s.face = Math.atan2(z.y - s.y, z.x - s.x); this.attack(s.id, s.face); }
@@ -1092,24 +1252,32 @@ class Game {
     // đêm xuống: trốn vào căn hộ gần nhất, có ván thì chặn cửa, đi rón rén
     if (this.phase === 'night' && s.f !== ROOF) {
       s.mode = MODE.SNEAK;
-      if (!s.hide || s.hide.f !== s.f) {
-        s.hide = this.apts.filter((a) => a.f === s.f).sort((a, b) => Math.hypot(a.door[0] - s.x, a.door[1] - s.y) - Math.hypot(b.door[0] - s.x, b.door[1] - s.y))[0];
+      const doorOf = (a) => this.doorAt(a.f, a.door[0], a.door[1]);
+      if (!s.hide || s.hide.f !== s.f || !this.canPass(doorOf(s.hide), s)) {
+        s.hide = this.apts.filter((a) => a.f === s.f && this.canPass(doorOf(a), s))
+          .sort((a, b) => Math.hypot(a.door[0] - s.x, a.door[1] - s.y) - Math.hypot(b.door[0] - s.x, b.door[1] - s.y))[0];
       }
       const a = s.hide;
+      if (!a) { this.walkTo(s, 12.5, 7.5, c.speed * 0.4, dt, false); return; }
       const iy = a.ya === 1 ? a.door[1] - 1 : a.door[1] + 1;
       const fld = this.field(s.f, [[a.door[0], iy]], false, 'h' + a.room);
       const n = this.nextStep(s, fld);
+      const bd = n && this.tile(s.f, n.tx, n.ty) === T.DOOR && this.doorAt(s.f, n.tx, n.ty);
+      if (bd && !this.canPass(bd, s) && Math.hypot(bd.x + 0.5 - s.x, bd.y + 0.5 - s.y) < 1.3) { this.attack(s.id, Math.atan2(bd.y + 0.5 - s.y, bd.x + 0.5 - s.x)); return; }
       if (n) { this.walkTo(s, n.x, n.y, c.speed, dt, false); return; }
-      const d = this.doorAt(s.f, a.door[0], a.door[1]);
+      // vào tới nơi: đóng cửa lại (chỉ mình và đồng minh qua được), có ván thì đóng thêm
+      const d = doorOf(a);
+      if (d && !d.closed && !d.broken) this.toggleDoor(s.id);
       const v = s.inv.indexOf('van');
-      if (d && !d.barricaded && v >= 0) this.use(s.id, v);
+      if (d && (d.closed || d.broken) && d.planks < c.door.maxPlanks && v >= 0 && this.canPass(d, s)) this.use(s.id, v);
       return;
     }
     s.hide = null;
     s.think -= dt;
     if (!s.goal || s.think <= 0 || !s.goal.items.length || s.goal.f !== s.f) {
       s.think = 1.5;
-      const here = [...this.containers, ...this.piles].filter((k) => k.f === s.f && k.items.length && this.wants(s, k));
+      const skip = (k) => s.skip && s.skip.get(k) > this.t;
+      const here = [...this.containers, ...this.piles].filter((k) => k.f === s.f && k.items.length && !skip(k) && this.wants(s, k));
       if (here.length) s.goal = here.sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
       else {
         s.goal = null;
@@ -1130,6 +1298,20 @@ class Game {
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!this.blocked(s.f, tx + dx, ty + dy, false)) src.push([tx + dx, ty + dy]);
       const fld = this.field(s.f, src, false, 'g' + tx + ',' + ty);
       const n = this.nextStep(s, fld);
+      const d = n && this.tile(s.f, n.tx, n.ty) === T.DOOR && this.doorAt(s.f, n.tx, n.ty);
+      if (d && !this.canPass(d, s)) {
+        // cửa người khác khoá: kẻ hung hăng (hoặc đang bị nhốt bên trong) thì phá, người hiền thì bỏ đi chỗ khác
+        const inside = this.apts.some((a) => a.f === s.f && a.door[0] === d.x && a.door[1] === d.y && s.x >= a.x0 && s.x <= a.x1 + 1 && s.y >= a.ya && s.y <= a.yb + 1);
+        if (s.aggressive || inside) {
+          if (Math.hypot(d.x + 0.5 - s.x, d.y + 0.5 - s.y) > 1.3) this.walkTo(s, n.x, n.y, c.speed * 0.8, dt, false);
+          else this.attack(s.id, Math.atan2(d.y + 0.5 - s.y, d.x + 0.5 - s.x));
+        } else {
+          s.skip = s.skip || new Map();
+          s.skip.set(g, this.t + 25);
+          s.goal = null;
+        }
+        return;
+      }
       if (n) this.walkTo(s, n.x, n.y, c.speed * 0.8, dt, false);
       else this.walkTo(s, gx, gy, c.speed * 0.8, dt, false);
       return;
@@ -1139,8 +1321,8 @@ class Game {
   }
   wants(s, k) {
     const c = this.cfg;
-    return k.items.some((it) => (isWeapon(it.k) ? c.weapons[it.k].dmg > c.weapons[s.wpn].dmg
-      : s.inv.length < c.invSlots && (c.items[it.k].food || s.inv.filter((j) => j === it.k).length < 2)));
+    return k.items.some((it) => (isWeapon(it.k) ? tierOf(it.k) > tierOf(s.wpn)
+      : c.items[it.k].ammo || (s.inv.length < c.invSlots && (c.items[it.k].food || s.inv.filter((j) => j === it.k).length < 2))));
   }
   goStairs(s, st, dt) {
     const fld = this.field(s.f, [st], false, 'st' + st[1]);
@@ -1157,7 +1339,7 @@ class Game {
       tiles: this.tiles.map((g) => Array.from(g)),
       containers: this.containers.map((c) => ({ id: c.id, f: c.f, x: c.x, y: c.y, kind: c.kind, room: c.room, n: c.items.length })),
       furniture: this.furniture,
-      doors: this.doors.map((d) => ({ id: d.id, f: d.f, x: d.x, y: d.y, room: d.room, barricaded: d.barricaded, hp: d.hp })),
+      doors: this.doors.map((d) => ({ id: d.id, f: d.f, x: d.x, y: d.y, room: d.room, ...this.doorState(d) })),
       apts: this.apts.map((a) => ({ f: a.f, room: a.room, x0: a.x0, x1: a.x1, ya: a.ya, yb: a.yb })),
       piles: this.piles.map((p) => ({ id: p.id, f: p.f, x: p.x, y: p.y, n: p.items.length })),
     };
@@ -1176,13 +1358,16 @@ class Game {
         k: s.kills, tm: s.team, nr: Math.round(s.noiseR * 10) / 10,
       })),
       z: this.zombies.map((z) => [z.id, z.f, r2(z.x), r2(z.y), r2(z.face), Math.round((z.hp / z.maxHp) * 100), z.npc ? 1 : 0, z.look, z.moving ? 1 : 0, z.brute ? 1 : 0]),
+      // cửa đang đóng hoặc đã vỡ: [mã, đóng, chủ, máu, số lớp ván, vỡ]
+      dr: this.doors.filter((d) => d.closed || d.broken).map((d) => [d.id, d.closed ? 1 : 0, d.owner, Math.ceil(d.hp), d.planks, d.broken ? 1 : 0]),
+      lu: this.lures.map((l) => [l.id, l.f, r2(l.x), r2(l.y)]),
     };
   }
   /** Phần riêng của một người: túi đồ, độ đói, ký ức, lời mời, sự kiện đêm tới (nếu nhớ). */
   private(id) {
     const s = this.survivors.get(id);
     if (!s) return null;
-    const out = { inv: s.inv, hunger: Math.ceil(s.hunger), hints: s.hints, apt: s.apt, mem: [...s.mem], invites: [...s.invites] };
+    const out = { inv: s.inv, hunger: Math.ceil(s.hunger), hints: s.hints, apt: s.apt, mem: [...s.mem], invites: [...s.invites], ammo: s.ammo };
     if (s.mem.has('dudoan') && this.phase !== 'lobby') {
       const k = this.nightEvents[Math.max(0, this.day - 1)];
       if (k && this.phase !== 'night' && this.phase !== 'rescue' && this.phase !== 'end') out.forecast = this.cfg.events[k].name;
@@ -1192,4 +1377,4 @@ class Game {
   }
 }
 
-module.exports = { Game, buildMap, packGrid, makeRng, W, H, FLOORS, ROOF, T, MODE, UP_TILE, DOWN_TILE, KIND_NAME, itemName };
+module.exports = { Game, buildMap, packGrid, makeRng, W, H, FLOORS, ROOF, T, MODE, UP_TILE, DOWN_TILE, KIND_NAME, itemName, tierOf };
