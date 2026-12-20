@@ -75,6 +75,10 @@ body.menu .hud,body.menu #reticle{display:none!important}
 #tower .fl .ppl{display:flex;gap:3px;flex-wrap:wrap}
 #tower .fl .ppl i{width:7px;height:7px;border-radius:50%;display:inline-block}
 #tower .fl .zc{color:#9bd07a;text-align:right}
+#tower .cols{display:grid;grid-template-columns:1fr 1fr;gap:1px 6px}
+#tower .cols .fl{grid-template-columns:20px 1fr 26px;padding:0 4px}
+#tower .cols .lbl{font-size:9px;letter-spacing:2px;color:var(--dim);font-weight:800;padding:0 4px 2px}
+#tower .fl.empty{visibility:hidden}
 #feed{top:370px;right:14px;width:300px;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
 #feed div{background:linear-gradient(90deg,rgba(14,15,20,.4),rgba(14,15,20,.88));border-right:3px solid var(--red);padding:6px 11px;border-radius:8px;font-size:12.5px;animation:fin .3s ease-out;max-width:300px;line-height:1.35;text-align:right}
 #feed div.good{border-right-color:var(--green)}#feed div.door{border-right-color:var(--amber)}
@@ -241,7 +245,7 @@ kbd.k{background:#fff;color:#000;border-radius:5px;padding:1px 7px;font-weight:8
   <div class="card">
     <h1>TRÙNG SINH<em>30 GIÂY</em></h1>
     <p>Bạn sống lại đúng 30 giây trước khi đại dịch zombie nuốt chửng chung cư. Bạn nhớ tủ nào còn đồ ăn, chỗ nào có vũ khí. Hàng xóm thì không nhớ gì, nhưng họ cũng muốn sống. Cầm cự qua <b>5 ngày đêm</b>. Trực thăng cứu hộ chỉ có <b>2 chỗ</b>.</p>
-    <div class="chips"><span>🔫 14 loại vũ khí: súng, nỏ, katana, cưa máy</span><span>🚪 Khoá cửa, chỉ liên minh vào được</span><span>💥 Cửa có thể bị phá</span><span>🧠 Ký ức trùng sinh</span><span>🚁 2 ghế trực thăng</span></div>
+    <div class="chips"><span>🔫 14 loại vũ khí: súng, nỏ, katana, cưa máy</span><span>🚪 Khoá cửa, chỉ liên minh vào được</span><span>💥 Cửa có thể bị phá</span><span>🏢 2 toà nhà, cầu tạm từ ngày 2</span><span>🕳️ Cống ngầm bí mật</span><span>🧠 Ký ức trùng sinh</span><span>🚁 2 ghế trực thăng</span></div>
     <div class="two">
       <div><label>TÊN CỦA BẠN</label><input id="nameIn" maxlength="16" placeholder="Ví dụ: Minh"></div>
       <div><label>MÃ TOÀ NHÀ</label><input id="roomIn" maxlength="8" placeholder="Để trống = chơi riêng"></div>

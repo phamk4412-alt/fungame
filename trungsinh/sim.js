@@ -7,9 +7,23 @@ const { CONFIG } = require('./config');
 
 const W = 26;
 const H = 15;
-const FLOORS = 5; // 0..3 là tầng 1..4, 4 là sân thượng
-const ROOF = 4;
-const T = { FLOOR: 0, WALL: 1, DOOR: 2, UP: 3, DOWN: 4, SOLID: 5, PAD: 6, WINDOW: 7 };
+// Các "tầng" của bản đồ: toà A (4 tầng + sân thượng có bãi đáp), toà B bên cạnh (3 tầng + mái), cống ngầm.
+const LEVELS = [
+  { b: 'A', n: 0, name: 'Tầng 1', short: 'T1' }, { b: 'A', n: 1, name: 'Tầng 2', short: 'T2' },
+  { b: 'A', n: 2, name: 'Tầng 3', short: 'T3' }, { b: 'A', n: 3, name: 'Tầng 4', short: 'T4' },
+  { b: 'A', n: 4, roof: true, name: 'Sân thượng', short: 'ST' },
+  { b: 'B', n: 0, name: 'Toà B · Tầng 1', short: 'B1' }, { b: 'B', n: 1, name: 'Toà B · Tầng 2', short: 'B2' },
+  { b: 'B', n: 2, name: 'Toà B · Tầng 3', short: 'B3' }, { b: 'B', n: 3, roof: true, name: 'Toà B · Mái', short: 'BM' },
+  { b: 'S', n: -1, sewer: true, name: 'Cống ngầm', short: 'CỐNG' },
+];
+const FLOORS = LEVELS.length;
+const ROOF = 4; // sân thượng toà A: trực thăng đáp ở đây
+const ROOF_B = 8;
+const SEWER = 9;
+const isRoof = (f) => !!(LEVELS[f] && LEVELS[f].roof);
+const T = { FLOOR: 0, WALL: 1, DOOR: 2, UP: 3, DOWN: 4, SOLID: 5, PAD: 6, WINDOW: 7, HOLE: 8, LINK: 9 };
+/** Số phòng toà B lưu là 1000 + số phòng; hiện ra thành "B105". */
+const roomName = (r) => (typeof r === 'number' && r >= 1000 ? 'B' + (r - 1000) : String(r));
 const UP_TILE = [1, 6];
 const DOWN_TILE = [1, 8];
 const APT_COLS = [[4, 9], [11, 16], [18, 24]];
@@ -45,7 +59,7 @@ const isWeapon = (k) => !!CONFIG.weapons[k];
 const tierOf = (k) => (CONFIG.weapons[k] ? CONFIG.weapons[k].tier : -1);
 const itemName = (k) => (CONFIG.weapons[k] || CONFIG.items[k] || { name: k }).name;
 const KIND_NAME = { fridge: 'tủ lạnh', cabinet: 'tủ bếp', wardrobe: 'tủ quần áo', desk: 'bàn làm việc', toolbox: 'thùng đồ nghề',
-  safe: 'két sắt', airdrop: 'thùng tiếp tế', pile: 'đống đồ' };
+  safe: 'két sắt', airdrop: 'thùng tiếp tế', pile: 'đống đồ', stash: 'hộp đồ giấu' };
 
 /**
  * Xếp đồ vào lưới rương (first-fit, từ trái sang phải, trên xuống dưới).
@@ -71,7 +85,10 @@ function packGrid(items, cfg = CONFIG) {
 }
 
 /**
- * Dựng chung cư: 4 tầng căn hộ (mỗi tầng 6 căn hai bên hành lang, một két sắt) và sân thượng có bãi đáp.
+ * Dựng bản đồ: toà A 4 tầng x 6 căn + sân thượng có bãi đáp, toà B 3 tầng x 6 căn + mái,
+ * cống ngầm bên dưới nối hai toà. Mỗi tầng một két sắt.
+ * Cổng (portals) nối các tầng: cầu thang, nắp cống (có cái mọc ngay trong căn hộ), cầu tạm giữa hai mái
+ * và ván bắc qua cửa sổ tầng 3 (hai cái này link = true: chỉ mở từ ngày 2).
  * @param {() => number} rng
  * @param {{n: number}} uid bộ đếm mã vật phẩm
  */
@@ -81,40 +98,64 @@ function buildMap(rng, uid = { n: 1 }) {
   const furniture = [];
   const doors = [];
   const apts = [];
+  const portals = [];
   const solid = (f, x, y) => { tiles[f][y * W + x] = T.SOLID; };
   const addC = (f, x, y, kind, room) => {
     solid(f, x, y);
     containers.push({ id: containers.length, f, x, y, kind, room, items: [] });
   };
   for (let f = 0; f < FLOORS; f++) {
+    const lv = LEVELS[f];
     const g = new Uint8Array(W * H).fill(T.WALL);
     tiles.push(g);
     const set = (x, y, v) => { g[y * W + x] = v; };
-    if (f === ROOF) {
-      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) set(x, y, T.FLOOR);
-      set(DOWN_TILE[0], DOWN_TILE[1], T.DOWN);
-      for (let y = 5; y <= 9; y++) for (let x = 15; x <= 20; x++) set(x, y, T.PAD);
-      furniture.push({ f, kind: 'tank', x: 5, y: 2, w: 2, h: 2 }, { f, kind: 'tank', x: 5, y: 11, w: 2, h: 2 },
-        { f, kind: 'ac', x: 10, y: 1, w: 1, h: 1 }, { f, kind: 'ac', x: 11, y: 1, w: 1, h: 1 },
-        { f, kind: 'ac', x: 23, y: 13, w: 1, h: 1 });
-      for (const fu of furniture) if (fu.f === f) for (let dy = 0; dy < fu.h; dy++) for (let dx = 0; dx < fu.w; dx++) solid(f, fu.x + dx, fu.y + dy);
-      addC(f, 23, 1, 'toolbox', 'Sân thượng');
+    const rect = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, T.FLOOR); };
+    if (lv.sewer) {
+      // đường cống chính chạy ngang, bốn hầm góc có thang lên, hai hầm giữa có đồ giấu
+      rect(1, 6, 24, 8);
+      for (const [x0, x1] of [[2, 6], [10, 15], [19, 23]]) {
+        rect(x0, 1, x1, 4); rect(x0, 10, x1, 13);
+        const cx = Math.floor((x0 + x1) / 2);
+        rect(cx, 5, cx + 1, 5); rect(cx, 9, cx + 1, 9);
+      }
+      addC(f, 12, 1, 'stash', 'Cống ngầm');
+      addC(f, 13, 13, 'stash', 'Cống ngầm');
+      furniture.push({ f, kind: 'pipe', x: 8, y: 6, w: 1, h: 1, flat: true }, { f, kind: 'pipe', x: 17, y: 8, w: 1, h: 1, flat: true });
       continue;
     }
-    for (let y = 6; y <= 8; y++) for (let x = 1; x <= 24; x++) set(x, y, T.FLOOR);
-    if (f < ROOF) set(UP_TILE[0], UP_TILE[1], T.UP);
-    if (f > 0) set(DOWN_TILE[0], DOWN_TILE[1], T.DOWN);
+    const first = lv.n === 0;
+    if (lv.roof) {
+      rect(1, 1, W - 2, H - 2);
+      set(DOWN_TILE[0], DOWN_TILE[1], T.DOWN);
+      const mine = [];
+      if (f === ROOF) {
+        for (let y = 5; y <= 9; y++) for (let x = 15; x <= 20; x++) set(x, y, T.PAD);
+        mine.push({ f, kind: 'tank', x: 5, y: 2, w: 2, h: 2 }, { f, kind: 'tank', x: 5, y: 11, w: 2, h: 2 },
+          { f, kind: 'ac', x: 10, y: 1, w: 1, h: 1 }, { f, kind: 'ac', x: 11, y: 1, w: 1, h: 1 },
+          { f, kind: 'ac', x: 23, y: 13, w: 1, h: 1 });
+      } else {
+        mine.push({ f, kind: 'tank', x: 11, y: 2, w: 2, h: 2 }, { f, kind: 'tank', x: 16, y: 11, w: 2, h: 2 },
+          { f, kind: 'ac', x: 20, y: 1, w: 1, h: 1 }, { f, kind: 'ac', x: 21, y: 1, w: 1, h: 1 }, { f, kind: 'ac', x: 6, y: 13, w: 1, h: 1 });
+      }
+      furniture.push(...mine);
+      for (const fu of mine) for (let dy = 0; dy < fu.h; dy++) for (let dx = 0; dx < fu.w; dx++) solid(f, fu.x + dx, fu.y + dy);
+      addC(f, 23, f === ROOF ? 1 : 13, 'toolbox', f === ROOF ? 'Sân thượng' : 'Mái toà B');
+      continue;
+    }
+    rect(1, 6, 24, 8);
+    set(UP_TILE[0], UP_TILE[1], T.UP);
+    if (!first) set(DOWN_TILE[0], DOWN_TILE[1], T.DOWN);
     const safeApt = Math.floor(rng() * 6);
     APT_COLS.forEach(([x0, x1], i) => {
       for (const north of [true, false]) {
         const ya = north ? 1 : 10;
         const yb = north ? 4 : 13;
-        for (let y = ya; y <= yb; y++) for (let x = x0; x <= x1; x++) set(x, y, T.FLOOR);
+        rect(x0, ya, x1, yb);
         const dx = x0 + 2;
         const dy = north ? 5 : 9;
         set(dx, dy, T.DOOR);
         const n = north ? i + 1 : i + 4;
-        const room = (f + 1) * 100 + n;
+        const room = (lv.b === 'B' ? 1000 : 0) + (lv.n + 1) * 100 + n;
         doors.push({ id: doors.length, f, x: dx, y: dy, hp: 0, closed: false, owner: null, planks: 0, broken: false, barricaded: false, room });
         const wy = north ? 0 : H - 1;
         for (let x = x0; x <= x1; x++) if ((x - x0) % 2 === 1) set(x, wy, T.WINDOW);
@@ -139,9 +180,28 @@ function buildMap(rng, uid = { n: 1 }) {
     });
     addC(f, 24, 6, 'toolbox', 'Hành lang');
     furniture.push({ f, kind: 'bench', x: 14, y: 8, w: 1, h: 1, flat: true });
+    if (first) { set(22, 7, T.HOLE); set(14, 13, T.HOLE); } // nắp cống ở hành lang và trong căn 105
   }
+  // cổng nối: cầu thang mỗi toà, nắp cống xuống cống ngầm, cầu tạm giữa mái, ván qua cửa sổ tầng 3
+  const pair = (kind, a, b, link) => {
+    const pa = { id: portals.length, f: a[0], x: a[1], y: a[2], kind, link: !!link };
+    const pb = { id: portals.length + 1, f: b[0], x: b[1], y: b[2], kind, link: !!link };
+    pa.to = { f: pb.f, x: pb.x, y: pb.y }; pb.to = { f: pa.f, x: pa.x, y: pa.y };
+    portals.push(pa, pb);
+  };
+  for (const list of [[0, 1, 2, 3, 4], [5, 6, 7, 8]]) {
+    for (let i = 0; i + 1 < list.length; i++) pair('stairs', [list[i], UP_TILE[0], UP_TILE[1]], [list[i + 1], DOWN_TILE[0], DOWN_TILE[1]]);
+  }
+  pair('hole', [0, 22, 7], [SEWER, 3, 2]);
+  pair('hole', [0, 14, 13], [SEWER, 3, 12]);
+  pair('hole', [5, 22, 7], [SEWER, 22, 2]);
+  pair('hole', [5, 14, 13], [SEWER, 22, 12]);
+  for (const [x, y] of [[3, 2], [3, 12], [22, 2], [22, 12]]) tiles[SEWER][y * W + x] = T.HOLE;
+  pair('bridge', [ROOF, W - 1, 7], [ROOF_B, 0, 7], true);
+  pair('plank', [2, W - 1, 7], [7, 0, 7], true);
+  for (const p of portals) if (p.link) tiles[p.f][p.y * W + p.x] = T.LINK;
   for (const c of containers) fillContainer(c, rng, uid);
-  return { tiles, containers, furniture, doors, apts };
+  return { tiles, containers, furniture, doors, apts, portals };
 }
 function fillContainer(c, rng, uid) {
   const [lo, hi] = CONFIG.lootCount[c.kind];
@@ -185,6 +245,7 @@ class Game {
     this.event = null;
     this.nightEvents = [];
     this.fieldCache = new Map();
+    this.routeCache = null;
     this.mapVersion = (this.mapVersion || 0) + 1;
     for (const [id, s] of [...this.survivors]) {
       if (s.bot) this.survivors.delete(id);
@@ -233,6 +294,7 @@ class Game {
   blocked(f, x, y, who) {
     const t = this.tile(f, x, y);
     if (t === T.WALL || t === T.SOLID || t === T.WINDOW) return true;
+    if (t === T.LINK && !this.linksOpen()) return true;
     if (who && t === T.DOOR) { const d = this.doorAt(f, x, y); return !!(d && !this.canPass(d, who)); }
     return false;
   }
@@ -261,15 +323,45 @@ class Game {
     if (!this.hits(e.f, e.x, e.y + dy, r, who)) e.y += dy;
   }
 
-  /** Lên xuống cầu thang khi bước vào ô thang (phải bước ra rồi mới đi tiếp được). */
+  /** Cầu tạm giữa hai mái và ván qua cửa sổ chỉ bắc xong từ ngày 2. */
+  linksOpen() {
+    return this.day >= 2 && this.phase !== 'lobby' && this.phase !== 'prologue';
+  }
+  portalAt(f, x, y) {
+    return this.portals.find((p) => p.f === f && p.x === x && p.y === y);
+  }
+  /**
+   * Bước vào ô cổng (cầu thang, nắp cống, cầu tạm, ván) thì sang đầu bên kia;
+   * phải bước ra khỏi ô rồi mới đi tiếp được.
+   */
   stairs(e) {
-    const t = this.tile(e.f, Math.floor(e.x), Math.floor(e.y));
-    if (t !== T.UP && t !== T.DOWN) { e.onStair = false; return false; }
+    const p = this.portalAt(e.f, Math.floor(e.x), Math.floor(e.y));
+    if (!p || (p.link && !this.linksOpen())) { e.onStair = false; return false; }
     if (e.onStair) return false;
     e.onStair = true;
-    if (t === T.UP) { e.f += 1; e.x = DOWN_TILE[0] + 0.5; e.y = DOWN_TILE[1] + 0.5; }
-    else { e.f -= 1; e.x = UP_TILE[0] + 0.5; e.y = UP_TILE[1] + 0.5; }
+    e.f = p.to.f; e.x = p.to.x + 0.5; e.y = p.to.y + 0.5;
     return true;
+  }
+  /** Cổng đầu tiên cần đi trên tầng `from` để tới tầng `to` (tìm đường qua các toà và cống), hoặc null. */
+  routeTo(from, to) {
+    if (from === to) return null;
+    const open = this.linksOpen();
+    const key = from + '>' + to + (open ? 'o' : 'c');
+    this.routeCache = this.routeCache || new Map();
+    if (this.routeCache.has(key)) return this.routeCache.get(key);
+    const first = new Map([[from, null]]);
+    const q = [from];
+    for (let h = 0; h < q.length && !first.has(to); h++) {
+      const f = q[h];
+      for (const p of this.portals) {
+        if (p.f !== f || (p.link && !open) || first.has(p.to.f)) continue;
+        first.set(p.to.f, first.get(f) || p);
+        q.push(p.to.f);
+      }
+    }
+    const r = first.get(to) || null;
+    this.routeCache.set(key, r);
+    return r;
   }
 
   /** Bản đồ khoảng cách BFS (8 hướng) từ các ô nguồn, cache theo khoá trong 0.4 giây. */
@@ -360,7 +452,7 @@ class Game {
       const s = Object.assign(this.freshSurvivor(name, true, null), { id, aggressive: this.rng() < 0.5 });
       this.survivors.set(id, s);
     }
-    const apts = [...this.apts];
+    const apts = this.apts.filter((a) => LEVELS[a.f].b === 'A'); // ai cũng bắt đầu ở toà A
     for (let i = apts.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [apts[i], apts[j]] = [apts[j], apts[i]]; }
     const kinds = Object.keys(c.events);
     for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
@@ -375,8 +467,10 @@ class Game {
       s.hints = this.makeHints(s, s.mem.has('kho') ? 3 : 1);
       if (s.mem.has('thuoc')) s.inv.push('bang', 'hop');
     }
-    for (let f = 0; f < ROOF; f++) {
-      for (let i = 0; i < c.spawn.residentsPerFloor; i++) {
+    for (let f = 0; f < FLOORS; f++) {
+      if (isRoof(f)) continue;
+      const n = LEVELS[f].b === 'A' ? c.spawn.residentsPerFloor : 1; // toà B và cống: mỗi tầng một con
+      for (let i = 0; i < n; i++) {
         this.zombies.push(this.newZombie(f, 4 + this.rng() * 19, 6.5 + this.rng() * 2, true));
       }
     }
@@ -399,7 +493,7 @@ class Game {
       const c = pick(this.rng, pool);
       used.add(c.id);
       const best = (c.items.find((it) => isWeapon(it.k) || it.k === 'bom') || c.items[0]).k;
-      const where = typeof c.room === 'number' ? `phòng ${c.room}` : `${c.room}${c.f === ROOF ? '' : ' tầng ' + (c.f + 1)}`;
+      const where = typeof c.room === 'number' ? `phòng ${roomName(c.room)}` : `${c.room}${isRoof(c.f) || c.f === SEWER ? '' : ' ' + LEVELS[c.f].name}`;
       out.push(`${KIND_NAME[c.kind]} ở ${where} có ${itemName(best).toLowerCase()}`);
     }
     return out;
@@ -420,9 +514,9 @@ class Game {
     const floors = alive.length ? alive.map((s) => s.f) : [0];
     const f = pick(this.rng, floors);
     for (let tries = 0; tries < 30; tries++) {
-      const fromStairs = (brute || this.rng() < 0.35) && f !== ROOF;
+      const fromStairs = (brute || this.rng() < 0.35) && !isRoof(f);
       const x = fromStairs ? 2.5 : 3 + this.rng() * 21;
-      const y = f === ROOF ? 1.5 + this.rng() * 12 : fromStairs ? 7.5 : 6.3 + this.rng() * 2.4;
+      const y = isRoof(f) ? 1.5 + this.rng() * 12 : fromStairs ? 7.5 : 6.3 + this.rng() * 2.4;
       if (this.hits(f, x, y, c.radius, true)) continue;
       if (!brute && alive.some((s) => s.f === f && Math.hypot(s.x - x, s.y - y) < 5)) continue;
       const z = this.newZombie(f, x, y, false, brute);
@@ -459,6 +553,10 @@ class Game {
         }
         this.spawnQueue = c.spawn.dayBase + c.spawn.dayPerDay * this.day;
         this.msg(`Ngày thứ ${this.day}. Đồ ăn cạn dần, zombie kéo tới thêm.`);
+        if (this.day === 2) {
+          this.msg('🌉 Người toà bên cạnh đã bắc cầu tạm giữa hai mái và ván qua cửa sổ tầng 3. Toà B mở cửa: nhiều đồ, nhiều zombie.');
+          this.emit({ k: 'links', open: true });
+        }
       }
     } else if (this.phase === 'rescue') {
       this.finish();
@@ -498,7 +596,7 @@ class Game {
       this.containers.push(box);
       this.fieldCache.clear();
       this.emit({ k: 'cadd', c: { id: box.id, f: box.f, x, y, kind: box.kind, room: box.room, n: box.items.length } });
-      ev.desc = `Thùng tiếp tế đã được thả vào phòng ${a.room}.`;
+      ev.desc = `Thùng tiếp tế đã được thả vào phòng ${roomName(a.room)}.`;
     }
     this.event = ev;
     this.msg(`⚠ ${ev.name}: ${ev.desc}`);
@@ -570,7 +668,8 @@ class Game {
     const sp = m === MODE.RUN ? this.cfg.runSpeed : this.cfg.speed;
     const moved = Math.hypot(x - s.x, y - s.y);
     if (f !== s.f) {
-      if (Math.abs(f - s.f) !== 1 || f < 0 || f >= FLOORS || Math.hypot(s.x - 1.5, s.y - 7.5) > 2.6) return false;
+      const via = this.portals.some((p) => p.f === s.f && p.to.f === f && (!p.link || this.linksOpen()) && Math.hypot(s.x - p.x - 0.5, s.y - p.y - 0.5) < 2.6);
+      if (!via) return false;
     } else {
       const dt = Math.max(0.05, this.t - s.lastPosT);
       if (moved > sp * dt * 1.6 + 0.6) return false;
@@ -661,8 +760,8 @@ class Game {
     d.hp -= amt;
     if (d.hp <= 0) {
       d.closed = false; d.broken = true; d.hp = 0; d.planks = 0; d.owner = null; d.barricaded = false;
-      if (by && by.name) this.msg(`💥 ${by.name} đã phá tung cửa phòng ${d.room}!`);
-      else this.msg(`💥 Cửa phòng ${d.room} đã bị phá tung!`);
+      if (by && by.name) this.msg(`💥 ${by.name} đã phá tung cửa phòng ${roomName(d.room)}!`);
+      else this.msg(`💥 Cửa phòng ${roomName(d.room)} đã bị phá tung!`);
     }
     this.noise(d.f, d.x + 0.5, d.y + 0.5, this.cfg.noise.bash);
     this.emit({ k: 'door', id: d.id, ...this.doorState(d), bash: true });
@@ -690,7 +789,7 @@ class Game {
     const d = this.nearDoor(s);
     if (!d) return false;
     if (d.closed) {
-      if (!this.canPass(d, s)) { this.msg(`Cửa phòng ${d.room} đã khoá. Chỉ liên minh của chủ cửa mới vào được, hoặc phá cửa.`, s.id); return false; }
+      if (!this.canPass(d, s)) { this.msg(`Cửa phòng ${roomName(d.room)} đã khoá. Chỉ liên minh của chủ cửa mới vào được, hoặc phá cửa.`, s.id); return false; }
       d.closed = false; d.owner = null; d.hp = 0; d.planks = 0; d.barricaded = false;
     } else {
       if (d.broken) { this.msg('Cửa đã bị phá hỏng. Cần ván gỗ để sửa và chặn lại.', s.id); return false; }
@@ -1159,16 +1258,17 @@ class Game {
       const s = z.hunt && this.survivors.get(z.hunt);
       const target = s && s.alive && s.f !== z.f ? s : pick(this.rng, others);
       z.hunt = target.id;
-      const st = target.f > z.f ? UP_TILE : DOWN_TILE;
-      if (this.tile(z.f, st[0], st[1]) === (target.f > z.f ? T.UP : T.DOWN)) {
-        const fld = this.field(z.f, [st], true, 'st' + st[1]);
+      const p = this.routeTo(z.f, target.f);
+      if (p) {
+        const st = [p.x, p.y];
+        const fld = this.field(z.f, [st], true, 'p' + p.x + ',' + p.y);
         this.zombieStep(z, fld, sp * 0.85, dt);
         if (this.stairs(z)) z.hunt = null;
         return;
       }
     }
     const here = this.tile(z.f, Math.floor(z.x), Math.floor(z.y));
-    z.onStair = here === T.UP || here === T.DOWN;
+    z.onStair = here === T.UP || here === T.DOWN || here === T.HOLE || here === T.LINK;
     if (dist(z, { x: z.wx, y: z.wy }) < 0.3 || (z.wander -= dt) <= 0) {
       z.wx = z.x + (this.rng() - 0.5) * 6; z.wy = z.y + (this.rng() - 0.5) * 6; z.wander = 2 + this.rng() * 4;
     }
@@ -1242,7 +1342,7 @@ class Game {
       }
     }
     if (this.phase === 'rescue') {
-      if (s.f < ROOF) { this.goStairs(s, UP_TILE, dt); return; }
+      if (s.f !== ROOF) { this.goLevel(s, ROOF, dt); return; }
       if (this.tile(s.f, Math.floor(s.x), Math.floor(s.y)) === T.PAD) { this.board(s.id); return; }
       const fld = this.field(s.f, [[17, 7], [18, 7]], false, 'pad');
       const n = this.nextStep(s, fld);
@@ -1250,7 +1350,7 @@ class Game {
       return;
     }
     // đêm xuống: trốn vào căn hộ gần nhất, có ván thì chặn cửa, đi rón rén
-    if (this.phase === 'night' && s.f !== ROOF) {
+    if (this.phase === 'night' && !isRoof(s.f)) {
       s.mode = MODE.SNEAK;
       const doorOf = (a) => this.doorAt(a.f, a.door[0], a.door[1]);
       if (!s.hide || s.hide.f !== s.f || !this.canPass(doorOf(s.hide), s)) {
@@ -1316,7 +1416,7 @@ class Game {
       else this.walkTo(s, gx, gy, c.speed * 0.8, dt, false);
       return;
     }
-    if (s.wantFloor != null && s.wantFloor !== s.f) { this.goStairs(s, s.wantFloor > s.f ? UP_TILE : DOWN_TILE, dt); return; }
+    if (s.wantFloor != null && s.wantFloor !== s.f) { this.goLevel(s, s.wantFloor, dt); return; }
     this.walkTo(s, 12.5, 7.5, c.speed * 0.4, dt, false);
   }
   wants(s, k) {
@@ -1324,8 +1424,14 @@ class Game {
     return k.items.some((it) => (isWeapon(it.k) ? tierOf(it.k) > tierOf(s.wpn)
       : c.items[it.k].ammo || (s.inv.length < c.invSlots && (c.items[it.k].food || s.inv.filter((j) => j === it.k).length < 2))));
   }
+  /** Người máy đi sang tầng to qua cổng gần nhất trên đường. */
+  goLevel(s, to, dt) {
+    const p = this.routeTo(s.f, to);
+    if (p) this.goStairs(s, [p.x, p.y], dt);
+    else s.wantFloor = null;
+  }
   goStairs(s, st, dt) {
-    const fld = this.field(s.f, [st], false, 'st' + st[1]);
+    const fld = this.field(s.f, [st], false, 'p' + st[0] + ',' + st[1]);
     const n = this.nextStep(s, fld);
     if (n) this.walkTo(s, n.x, n.y, this.cfg.speed, dt, false);
     else this.walkTo(s, st[0] + 0.5, st[1] + 0.5, this.cfg.speed, dt, false);
@@ -1335,7 +1441,8 @@ class Game {
   /** Bản đồ tĩnh gửi một lần khi vào phòng / bắt đầu trận. */
   mapInfo() {
     return {
-      W, H, FLOORS, ROOF,
+      W, H, FLOORS, ROOF, ROOF_B, SEWER, levels: LEVELS,
+      portals: this.portals.map((p) => ({ f: p.f, x: p.x, y: p.y, kind: p.kind, link: p.link, to: p.to })),
       tiles: this.tiles.map((g) => Array.from(g)),
       containers: this.containers.map((c) => ({ id: c.id, f: c.f, x: c.x, y: c.y, kind: c.kind, room: c.room, n: c.items.length })),
       furniture: this.furniture,
@@ -1377,4 +1484,4 @@ class Game {
   }
 }
 
-module.exports = { Game, buildMap, packGrid, makeRng, W, H, FLOORS, ROOF, T, MODE, UP_TILE, DOWN_TILE, KIND_NAME, itemName, tierOf };
+module.exports = { Game, buildMap, packGrid, makeRng, W, H, FLOORS, ROOF, ROOF_B, SEWER, LEVELS, isRoof, roomName, T, MODE, UP_TILE, DOWN_TILE, KIND_NAME, itemName, tierOf };

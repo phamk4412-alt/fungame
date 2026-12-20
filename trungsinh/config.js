@@ -124,9 +124,10 @@ const CONFIG = {
     desk: [['nuoc', 2], ['mi', 2], ['bang', 1], ['xa', 1], ['vai', 1], ['phao', 1], ['dan', 1], ['sungluc', 0.4]],
     toolbox: [['van', 3], ['xa', 2], ['riu', 1], ['ong', 3], ['bua', 2], ['matau', 1], ['cua', 0.35]],
     safe: [['riu', 1], ['bom', 2], ['bang', 2], ['hop', 2], ['giao', 1], ['sungluc', 2], ['sungsan', 1], ['dan', 3], ['katana', 1]],
+    stash: [['sungluc', 1], ['dan', 3], ['ten', 2], ['phao', 2], ['bang', 2], ['matau', 1], ['no', 0.6], ['hop', 1]], // đồ giấu dưới cống
     airdrop: [['bang', 3], ['hop', 2], ['bom', 2], ['riu', 1], ['sungsan', 1.2], ['no', 1], ['dan', 3], ['ten', 2], ['cua', 0.5]],
   },
-  lootCount: { fridge: [1, 3], cabinet: [1, 3], wardrobe: [0, 2], desk: [0, 2], toolbox: [1, 3], safe: [2, 3], airdrop: [3, 4] },
+  lootCount: { fridge: [1, 3], cabinet: [1, 3], wardrobe: [0, 2], desk: [0, 2], toolbox: [1, 3], safe: [2, 3], airdrop: [3, 4], stash: [2, 3] },
   interactRange: 1.6,
   allyRange: 2.5,
   teamMax: 3, // liên minh tối đa 3 người, trực thăng chỉ 2 chỗ
