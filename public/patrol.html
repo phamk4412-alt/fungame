@@ -37,7 +37,7 @@ body.flying,body.flying canvas{cursor:none}
 #msl{letter-spacing:2px;color:#ffd890}
 #msl i{font-style:normal;color:#5a4a6a}
 #view{color:#9ef08a}
-#snd{position:fixed;right:10px;top:10px;z-index:6;font-family:'JetBrains Mono',monospace;font-size:11px;color:#e9d8c6;background:rgba(22,16,38,.62);
+#snd{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));z-index:6;font-family:'JetBrains Mono',monospace;font-size:11px;color:#e9d8c6;background:rgba(22,16,38,.62);
   border:0;padding:6px 10px;cursor:pointer;box-shadow:0 0 0 2px #4a3a6a}
 #snd.on{color:#1b1530;background:#ffd890}
 #touch{display:none}
@@ -46,7 +46,10 @@ body.touch #hints .mouse{display:none}
 .tb{position:fixed;z-index:6;width:68px;height:68px;font-family:'Press Start 2P',monospace;font-size:10px;color:#f7e6cc;background:rgba(22,16,38,.55);
   border:0;box-shadow:0 0 0 3px #f0b060;display:flex;align-items:center;justify-content:center;touch-action:none}
 .tb.down{background:#f0b060;color:#1b1530}
-#tFire{right:22px;bottom:96px}#tRoll{right:104px;bottom:40px}#tBurn{left:22px;bottom:40px;height:110px}#tView{right:22px;top:52px;width:58px;height:40px}
+#tFire{right:calc(22px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom))}
+#tRoll{right:calc(104px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom))}
+#tBurn{left:calc(22px + env(safe-area-inset-left));bottom:calc(40px + env(safe-area-inset-bottom));height:110px}
+#tView{right:calc(22px + env(safe-area-inset-right));top:calc(52px + env(safe-area-inset-top));width:58px;height:40px}
 #pick{display:flex;gap:10px;justify-content:center;margin:0 0 12px;flex-wrap:wrap}
 #pick label{font-size:11px;color:var(--dim);letter-spacing:1px}
 #pick input{font-family:'JetBrains Mono',monospace;font-size:13px;width:120px;margin-left:6px;padding:5px 7px;border:0;background:#2a1f44;color:#ffd890;
@@ -61,8 +64,8 @@ body.touch #hints .mouse{display:none}
 #planes button u{text-decoration:none;color:#f08a3a;letter-spacing:-1px}
 #planes button.sel{background:#3a2a52;box-shadow:0 0 0 2px #ffd890,0 0 0 4px #b8343a}
 @media (max-width:560px){#planes{grid-template-columns:repeat(2,1fr)}#card{padding:22px 18px 20px}#card .keys{display:none}}
-#net{position:fixed;left:10px;top:10px;z-index:4;font-size:11px;color:#9ef08a;background:rgba(22,16,38,.62);padding:5px 9px;display:none}
-#board{position:fixed;left:10px;top:38px;z-index:4;font-size:10.5px;color:#e9d8c6;display:none;min-width:190px;pointer-events:none}
+#net{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));z-index:4;font-size:11px;color:#9ef08a;background:rgba(22,16,38,.62);padding:5px 9px;display:none}
+#board{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(38px + env(safe-area-inset-top));z-index:4;font-size:10.5px;color:#e9d8c6;display:none;min-width:190px;pointer-events:none}
 #board div{display:grid;grid-template-columns:1fr auto 22px 22px;gap:6px;background:rgba(22,16,38,.55);padding:2px 8px}
 #board div.me{color:#ffd890}
 #board i{font-style:normal;color:var(--dim)}#board b{color:#9ef08a;text-align:right}#board em{font-style:normal;color:#f08a3a;text-align:right}
@@ -70,6 +73,13 @@ body.touch #hints .mouse{display:none}
 #banner{position:fixed;left:50%;top:34%;transform:translateX(-50%);z-index:5;display:none;font-family:'Press Start 2P',monospace;font-size:clamp(14px,3vw,24px);
   color:#ffd890;text-shadow:3px 3px 0 #b8343a,6px 6px 0 #1b1530;text-align:center;pointer-events:none;white-space:nowrap}
 #banner small{display:block;margin-top:14px;font-size:11px;color:#f7e6cc;text-shadow:2px 2px 0 #1b1530}
+.tap{display:none}
+body.touch .tap{display:inline}body.touch #go .mouse{display:none}
+/* điện thoại cầm ngang: thẻ tiêu đề gọn lại cho vừa chiều cao thấp */
+@media (max-height:520px){#card{padding:12px 22px 12px;max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box}
+  #card h1{font-size:30px;margin:2px 0 8px;letter-spacing:3px;text-shadow:3px 3px 0 #b8343a,6px 6px 0 #3a2a52}
+  #card .tag{margin:0 0 10px}#pick{margin:0 0 8px}#planes{margin:0 0 10px;gap:6px}#planes button{padding:5px 5px}
+  #bar{height:10px;margin-bottom:6px}#status{margin:0 0 10px}#go{padding:11px 16px;font-size:12px}#card .keys{display:none}}
 #err{position:fixed;inset:auto 0 40% 0;text-align:center;color:#ffd890;font-family:'JetBrains Mono',monospace;display:none;z-index:9}
 </style>
 </head>
@@ -83,10 +93,10 @@ body.touch #hints .mouse{display:none}
   <div id="planes"></div>
   <div id="bar"><i></i></div>
   <p id="status" class="mono">Starting&hellip;</p>
-  <button id="go">CLICK TO FLY</button>
+  <button id="go"><span class="mouse">CLICK</span><span class="tap">TAP</span> TO FLY</button>
   <p class="keys mono"><b>Mouse</b> steer &middot; <b>Click</b> barrel roll &middot; <b>Hold</b> afterburner<br><b>Right click / F</b> missile &middot; <b>Q/E</b> rudder &middot; <b>Space</b> change view<br>Same room code = same sky. Shoot friends down, don't hit the hills.</p>
 </div></div>
-<div id="hints" class="mono"><span class="mouse"><b>MOUSE</b> steer</span><span class="mouse"><b>CLICK</b> roll</span><span class="mouse"><b>HOLD</b> burner</span><span class="mouse"><b>RMB/F</b> missile</span><span class="mouse"><b>Q/E</b> yaw</span><span><b>SPACE</b> view <span id="view">CHASE</span></span><span>MSL <span id="msl"></span></span></div>
+<div id="hints" class="mono"><span class="mouse"><b>MOUSE</b> steer</span><span class="mouse"><b>CLICK</b> roll</span><span class="mouse"><b>HOLD</b> burner</span><span class="mouse"><b>RMB/F</b> missile</span><span class="mouse"><b>Q/E</b> yaw</span><span><b class="mouse">SPACE</b> view <span id="view">CHASE</span></span><span>MSL <span id="msl"></span></span></div>
 <button id="snd" class="mono">SOUND OFF</button>
 <div id="touch"><button class="tb" id="tFire">FIRE</button><button class="tb" id="tRoll">ROLL</button><button class="tb" id="tBurn">BURN</button><button class="tb" id="tView">VIEW</button></div>
 <div id="err"></div>
@@ -1725,13 +1735,16 @@ function drawTargets(ctx, panelTop) {
 // ================= MULTIPLAYER (WebSocket "pt:" rooms) + practice drones =================
 const MISSILE_DMG = 55;
 const unwrapNear = (p, ref) => [p[0] + Math.round((ref[0] - p[0]) / TILE) * TILE, p[1], p[2] + Math.round((ref[2] - p[2]) / TILE) * TILE];
+const PT_SERVER = 'wss://fungame-xait.onrender.com';
 const Net = {
   ws: null, on: false, id: 'me-' + Math.random().toString(36).slice(2, 10), room: 'SKY', players: new Map(), sendAcc: 0, retryT: 0, wanted: false,
   feed: [], me: { kills: 0, deaths: 0 }, humans: 0,
   connect() {
     this.wanted = true;
-    if (!/^https?:$/.test(location.protocol) || !window.WebSocket) { this.status(); return; }
-    try { this.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); } catch (e) { this.status(); return; }
+    if (!window.WebSocket) { this.status(); return; }
+    // web: cùng máy chủ với trang; app iOS (capacitor://): nối vào server Render
+    const url = /^https?:$/.test(location.protocol) ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : PT_SERVER;
+    try { this.ws = new WebSocket(url); } catch (e) { this.status(); return; }
     const ws = this.ws;
     ws.onopen = () => { ws.send(JSON.stringify({ type: 'pt:join', room: this.room, name: S.name, plane: S.plane, id: this.id })); };
     ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } if (typeof m.type === 'string' && m.type.startsWith('pt:')) this.recv(m); };

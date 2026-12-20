@@ -1,0 +1,11 @@
+{
+  "appId": "com.fungame.patrol",
+  "appName": "Patrol",
+  "webDir": "www",
+  "backgroundColor": "#1b1530",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#1b1530"
+  }
+}

@@ -1,0 +1,36 @@
+# Codemagic: máy Mac trên mạng build app iOS Câu Cá Pixel và đẩy lên TestFlight.
+# Các khóa Apple để trong nhóm biến môi trường tên "apple" trên Codemagic (xem README, mục TestFlight).
+workflows:
+  caucapixel-testflight:
+    name: Câu Cá Pixel → TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      groups:
+        - apple
+      node: 22
+      xcode: latest
+      vars:
+        APP_VERSION: "1.0"
+    scripts:
+      - name: Build và tải lên TestFlight
+        script: |
+          export APP_BUILD="$BUILD_NUMBER"
+          bash apps/caucapixel-ios/build-testflight.sh
+
+  patrol-testflight:
+    name: Patrol → TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      groups:
+        - apple
+      node: 22
+      xcode: latest
+      vars:
+        APP_VERSION: "1.0"
+    scripts:
+      - name: Build và tải lên TestFlight
+        script: |
+          export APP_BUILD="$BUILD_NUMBER"
+          bash apps/patrol-ios/build-testflight.sh

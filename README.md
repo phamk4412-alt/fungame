@@ -92,6 +92,18 @@ Mở ở `/cadem/`. Bạn là Hải, người cha đơn thân nợ 182 triệu, 
 
 **Chơi nhiều người:** nhập tên và **mã phòng** ở màn hình đầu; ai cùng mã phòng thì bay chung một bầu trời (tối đa 12 người/phòng), thấy tên và khoảng cách của nhau, khóa mục tiêu rồi bắn tên lửa. Mỗi phát trúng mất 55 máu; bị bắn hạ hoặc đâm vào núi/mặt nước là chết, 4 giây sau hồi sinh. Góc trái hiện bảng điểm (hạ/chết) và tin tức trận. Khi phòng chỉ có mình bạn sẽ có 2 máy bay tập bắn (DRONE) bay cùng. Mạng chạy qua WebSocket của `server.js` với tin nhắn `pt:*` (`patrol/server.js`); mở file trực tiếp không có server thì vẫn chơi được với drone.
 
+### Patrol trên TestFlight (app iOS, khóa màn hình ngang)
+
+Vỏ app ở `apps/patrol-ios/` (Capacitor 8, mã app `com.fungame.patrol`, chỉ iPhone, chỉ chạy khi cầm ngang, ẩn thanh trạng thái). App chứa sẵn `patrol.html` và phông chữ nên mở được cả khi không có mạng (bay với drone tập); có mạng thì vào phòng chơi trên server Render (`wss://fungame-xait.onrender.com`), chung phòng với người chơi trên web. Nút cảm ứng né tai thỏ khi cầm ngang.
+
+Dùng chung tài khoản Apple, khóa API và nhóm biến `apple` trên Codemagic với Câu Cá Pixel (xem mục TestFlight ở phần Câu Cá Pixel). Chỉ thêm:
+
+1. Đăng ký Bundle ID `com.fungame.patrol` ở <https://developer.apple.com/account/resources/identifiers/list>.
+2. App Store Connect → Ứng dụng → **+** → Ứng dụng mới: iOS, tên `Patrol Pixel Sky` (tên trên App Store phải chưa ai dùng; tên hiện dưới icon vẫn là "Patrol"), Bundle ID ở bước 1, SKU `patrol`.
+3. Codemagic → **Start new build** → nhánh `main` → workflow **Patrol → TestFlight**.
+
+Sửa game ở `public/patrol.html` thì web đổi ngay, app cần build lại bước 3. Thử trên máy Mac: `cd apps/patrol-ios && npm ci && npm run sync && npx cap open ios`.
+
 ## Trùng Sinh: 30 Giây (sinh tồn zombie trong chung cư)
 
 Mở `/trungsinh.html`. Bạn sống lại đúng **30 giây trước khi đại dịch zombie bùng phát** trong một chung cư 4 tầng, và nhớ được một chỗ cất đồ quý từ kiếp trước. Sống qua **5 ngày đêm**: ban ngày lục tủ lạnh, tủ bếp, tủ quần áo, thùng đồ nghề; ban đêm điện chập chờn, zombie nhanh hơn và lùng sang các tầng có người. Đồ ăn cạn dần, đói thì mất máu. Sau đêm thứ 5, trực thăng cứu hộ đáp xuống sân thượng nhưng **chỉ có 2 chỗ**, nên ai cũng phải tranh giành.
@@ -167,7 +179,7 @@ Máy chủ quyết định cá nào cắn câu và cân nặng (`pixelfish/logic
 
 ### Đưa lên TestFlight (app iOS thật cho cả team)
 
-Vỏ app iOS nằm ở `apps/caucapixel-ios/` (Capacitor 8, mã app `com.fungame.caucapixel`). App chứa sẵn file game trong máy, còn dữ liệu người chơi vẫn lưu ở máy chủ Render (`fungame-xait.onrender.com`), nên người chơi trên app và trên web dùng chung tài khoản và bảng thi tuần. Không cần máy Mac: GitHub Actions có máy macOS build, ký và tải lên TestFlight (`.github/workflows/caucapixel-testflight.yml`).
+Vỏ app iOS nằm ở `apps/caucapixel-ios/` (Capacitor 8, mã app `com.fungame.caucapixel`). App chứa sẵn file game trong máy, còn dữ liệu người chơi vẫn lưu ở máy chủ Render (`fungame-xait.onrender.com`), nên người chơi trên app và trên web dùng chung tài khoản và bảng thi tuần. Không cần máy Mac: [Codemagic](https://codemagic.io) (máy Mac trên mạng, gói miễn phí 500 phút/tháng) chạy `codemagic.yaml` để build, ký và tải lên TestFlight. Cách khác là GitHub Actions (`.github/workflows/caucapixel-testflight.yml`). Script `apps/caucapixel-ios/build-testflight.sh` chạy được trên bất kỳ máy Mac nào có Xcode.
 
 Các bước chỉ chủ tài khoản Apple làm được (làm một lần):
 
@@ -176,11 +188,11 @@ Các bước chỉ chủ tài khoản Apple làm được (làm một lần):
 3. Vào <https://appstoreconnect.apple.com> → Ứng dụng → **+** → Ứng dụng mới: nền tảng iOS, tên `Câu Cá Pixel` (tên phải chưa ai dùng trên App Store; trùng thì thêm chữ, ví dụ `Câu Cá Pixel Team`), ngôn ngữ Tiếng Việt, chọn Bundle ID ở bước 2, SKU `caucapixel`.
 4. App Store Connect → Người dùng và quyền truy cập → **Tích hợp** → App Store Connect API → Khóa nhóm → tạo khóa quyền **Admin**. Tải file `AuthKey_XXXX.p8` (chỉ tải được một lần), ghi lại **Key ID** và **Issuer ID**.
 5. Lấy **Team ID** (10 ký tự) ở <https://developer.apple.com/account> → Membership details.
-6. Trên GitHub: repo → Settings → Secrets and variables → Actions → New repository secret, thêm 4 secret: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (dán toàn bộ nội dung file .p8, kể cả dòng BEGIN/END).
+6. Vào <https://codemagic.io/signup>, đăng nhập bằng GitHub, bấm **Add application** → GitHub → repo `fungame` → chọn loại **codemagic.yaml**. Trong app vừa thêm, mở tab **Environment variables**, thêm 4 biến vào cùng nhóm tên `apple`, tick **Secure**: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (dán toàn bộ nội dung file .p8, kể cả dòng BEGIN/END). (Nếu dùng GitHub Actions thì thêm 4 mục cùng tên vào repo → Settings → Secrets and variables → Actions.)
 
 Mỗi lần muốn ra bản mới:
 
-7. Vào tab **Actions** của repo → **Câu Cá Pixel → TestFlight** → **Run workflow** (nhánh `main`). Mất khoảng 10-20 phút. Số build tự tăng theo lần chạy.
+7. Trên Codemagic bấm **Start new build**, chọn nhánh `main` và workflow **Câu Cá Pixel → TestFlight**. Mất khoảng 10-20 phút. Số build tự tăng theo lần chạy. (GitHub Actions: tab Actions → Run workflow.)
 8. Chờ Apple xử lý bản build 5-30 phút, rồi vào App Store Connect → app → **TestFlight**. Câu hỏi mã hóa đã trả lời sẵn trong app (không dùng mã hóa riêng).
 9. Mời người chơi:
    - **Thử nội bộ** (tối đa 100 người, không cần Apple duyệt): thêm họ làm người dùng App Store Connect (vai trò bất kỳ), rồi thêm vào nhóm thử nội bộ.
