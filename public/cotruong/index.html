@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Cơ Trưởng — Lái máy bay chở khách</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="loading"><div><b>CƠ TRƯỞNG</b><span id="loadTxt">Đang dựng quần đảo…</span></div></div>
+
+<!-- Menu chính -->
+<section id="menu" class="screen">
+  <div class="panel wide">
+    <div class="brand">
+      <h1>CƠ <span>TRƯỞNG</span></h1>
+      <p class="sub">Lái máy bay chở khách qua quần đảo: đúng giờ, đúng sân, khách phải vui.</p>
+    </div>
+    <div class="career" id="career"></div>
+    <div class="row">
+      <label>Mức độ khó</label>
+      <div class="chips" id="diffChips"></div>
+      <p class="note" id="diffNote"></p>
+    </div>
+    <div class="row">
+      <label>Chuyến bay</label>
+      <div class="flights" id="flightGrid"></div>
+    </div>
+    <details class="settings">
+      <summary>Cài đặt và phím điều khiển</summary>
+      <div class="row"><label>Chất lượng hình</label><div class="chips" id="qChips"></div></div>
+      <div class="row"><label>Âm thanh</label><div class="chips" id="sChips"></div></div>
+      <div class="keys">
+        <span><b>W</b><b>S</b></span><span>Đẩy cần (chúi mũi) / kéo cần (ngóc mũi)</span>
+        <span><b>A</b><b>D</b></span><span>Nghiêng cánh trái / phải</span>
+        <span><b>Q</b><b>E</b></span><span>Bàn đạp: quay mũi, lái bánh trên đất, giữ hướng khi hỏng động cơ</span>
+        <span><b>R</b><b>F</b> · lăn chuột</span><span>Tăng / giảm ga. Trên đất giữ <b>F</b> khi ga về 0 để đảo chiều lực đẩy</span>
+        <span><b>G</b></span><span>Thu / thả càng</span>
+        <span><b>C</b><b>X</b></span><span>Thả / thu cánh tà (0, 1, 2, 3, FULL)</span>
+        <span><b>Space</b> · <b>L</b></span><span>Phanh bánh · bật/thu phanh khí (spoiler) để giảm tốc khi hạ độ cao</span>
+        <span><b>B</b></span><span>Bật / tắt đèn thắt dây an toàn</span>
+        <span><b>K</b></span><span>Phát thanh trấn an hành khách khi có sự cố</span>
+        <span><b>Z</b> · <b>J</b></span><span>Lái tự động · bay thẳng tới điểm tiếp cận</span>
+        <span><b>,</b><b>.</b> <b>[</b><b>]</b> <b>-</b><b>=</b></span><span>Khi bật lái tự động: chỉnh hướng · độ cao · tốc độ</span>
+        <span><b>N</b></span><span>Tua nhanh ×2 / ×4 (khi lái tự động)</span>
+        <span><b>V</b> · chuột</span><span>Đổi góc nhìn (sau đuôi, buồng lái, lướt qua, xoay quanh)</span>
+        <span><b>M</b> · <b>H</b> · <b>P</b></span><span>Phóng bản đồ · ẩn bảng · tạm dừng</span>
+      </div>
+    </details>
+    <a class="back" href="/">← Về trang chủ Fungame</a>
+  </div>
+</section>
+
+<!-- Tóm tắt chuyến bay -->
+<section id="brief" class="screen">
+  <div class="panel">
+    <div id="briefBody"></div>
+    <div class="actions">
+      <button class="big primary" id="goBtn">✈ Cất cánh</button>
+      <button class="big ghost" id="briefBack">Chọn chuyến khác</button>
+    </div>
+    <p class="status" id="status"></p>
+  </div>
+</section>
+
+<!-- Tạm dừng -->
+<section id="pause" class="screen">
+  <div class="panel small">
+    <h2>Tạm dừng</h2>
+    <div class="actions col">
+      <button class="big primary" id="resumeBtn">Tiếp tục bay</button>
+      <button class="big ghost" id="restartBtn">Bay lại từ đầu</button>
+      <button class="big ghost" id="quitBtn">Về danh sách chuyến bay</button>
+    </div>
+  </div>
+</section>
+
+<!-- Kết quả -->
+<section id="result" class="screen">
+  <div class="panel">
+    <div id="resultBody"></div>
+    <div class="actions">
+      <button class="big primary" id="nextBtn">Chuyến tiếp theo</button>
+      <button class="big ghost" id="retryBtn">Bay lại</button>
+      <button class="big ghost" id="listBtn">Danh sách</button>
+    </div>
+  </div>
+</section>
+
+<!-- Giao diện khi bay -->
+<div id="hud" class="hidden">
+  <div id="cockpitFrame"></div>
+  <div id="topbar">
+    <div class="tb flight"><b id="tbCode">SV101</b><span id="tbRoute">VDM → VLC</span></div>
+    <div class="tb"><small>GIỜ</small><b id="tbClock">07:30</b></div>
+    <div class="tb"><small>DỰ KIẾN ĐẾN</small><b id="tbEta">07:45</b><span id="tbLate" class="ok">Đúng giờ</span></div>
+    <div class="tb sat"><small>HÀNH KHÁCH</small><div class="satrow"><span id="tbFace">🙂</span><div class="bar"><i id="tbSat"></i><em id="tbMin"></em></div><b id="tbSatN">88%</b></div></div>
+    <div class="tb"><small>DẦU</small><div class="bar thin"><i id="tbFuel"></i></div><span id="tbFuelN">0 kg</span></div>
+    <div class="tb"><small>THÂN MÁY BAY</small><div class="bar thin"><i id="tbHull"></i></div></div>
+    <div id="belt" class="tb belt on" title="Đèn thắt dây (B)">🪑<span>THẮT DÂY</span></div>
+  </div>
+  <div id="msgs"></div>
+  <div id="warn"></div>
+  <div id="hint"></div>
+  <div id="tscale"></div>
+  <canvas id="pfd" width="380" height="270"></canvas>
+  <canvas id="nd" width="250" height="250"></canvas>
+  <div id="cabin"><small>KHOANG KHÁCH</small><div id="seats"></div></div>
+  <div id="touch">
+    <div id="stick"><i></i></div>
+    <div id="thrSlider"><i></i><span>GA</span></div>
+    <div id="tbtns">
+      <button data-k="g">Càng</button><button data-k="c">Tà +</button><button data-k="x">Tà −</button>
+      <button data-k="b">Thắt dây</button><button data-k="k">Thông báo</button><button data-k="z">Lái TĐ</button>
+      <button data-k=" " data-hold="1">Phanh</button><button data-k="rev" data-hold="1">Đảo lực</button><button data-k="v">Góc nhìn</button><button data-k="p">❚❚</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
