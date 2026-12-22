@@ -196,6 +196,56 @@ function test(name, fn) {
     assert.ok(g.result.ok && g.result.nStars === 3 && g.result.money.profit > 0);
   });
 
+  const Y = await import('../public/cotruong/systems.js');
+  await test('buồng lái lạnh: động cơ tắt, không có lực đẩy dù đẩy ga', () => {
+    const f = new F.Flight(D.FLIGHTS[3], 'thuong');
+    const y = new Y.Systems(f.sim, { cold: true, jet: true });
+    assert.ok(!y.power && y.sw.park && y.nextStep.id === 'bat');
+    const c = S.makeControls(); c.throttle = 1; c.brake = true;
+    for (let i = 0; i < 90; i++) { y.update(1 / 30); f.update(1 / 30, c); }
+    assert.ok(f.sim.engines.every((e) => e.n < 0.01) && f.sim.ias < 1);
+  });
+  await test('khởi động sai thứ tự thì động cơ chờ và báo lý do', () => {
+    const f = new F.Flight(D.FLIGHTS[3], 'thuong');
+    const y = new Y.Systems(f.sim, { cold: true, jet: true });
+    y.toggle('master0');
+    assert.strictEqual(y.eng[0].state, 'wait');
+    assert.ok(/điện/.test(y.msgs.pop()[0]));
+    y.toggle('bat1'); y.toggle('pump0');
+    assert.ok(/khí nén/.test(y.startBlock(0)));
+    assert.strictEqual(y.toggle('apuStart'), false, 'APU START cần APU MASTER trước');
+  });
+  await test('làm đủ danh sách kiểm tra thì 2 động cơ chạy, lịch bay chờ', () => {
+    const f = new F.Flight(D.FLIGHTS[3], 'thuong');
+    const y = new Y.Systems(f.sim, { cold: true, jet: true });
+    const sched0 = f.sched;
+    let t = 0;
+    for (let i = 0; i < 400 && y.nextStep; i++) {
+      y.autoStep();
+      for (let k = 0; k < 15; k++) { y.update(1 / 30); if (!y.allRunning) f.holdClock(1 / 30); t += 1 / 30; }
+    }
+    assert.ok(!y.nextStep, 'còn bước ' + (y.nextStep && y.nextStep.id));
+    assert.ok(y.allRunning && f.sim.engines.every((e) => !e.off));
+    assert.ok(t > Y.SYS.apuStart + Y.SYS.engStart.jet, 'khởi động quá nhanh: ' + t);
+    assert.ok(f.sched > sched0 + 20, 'lịch bay phải lùi theo thời gian khởi động');
+    // Đẩy ga thì có lực đẩy
+    const c = S.makeControls(); c.throttle = 1;
+    for (let i = 0; i < 300; i++) { y.update(1 / 30); f.update(1 / 30, c); }
+    assert.ok(f.sim.ias > 20, 'phải lăn được sau khi khởi động: ' + f.sim.ias);
+  });
+  await test('tắt ENG MASTER khi bay thì động cơ mất lực đẩy, bật lại được', () => {
+    const f = new F.Flight(D.FLIGHTS[6], 'thuong');
+    const y = new Y.Systems(f.sim, { cold: false, jet: true });
+    y.toggle('master0');
+    const c = S.makeControls(); c.throttle = 0.8;
+    for (let i = 0; i < 30 * 20; i++) { y.update(1 / 30); f.update(1 / 30, c); }
+    assert.ok(f.sim.engines[0].n < 0.05 && f.sim.engines[1].n > 0.5);
+    y.toggle('master0');
+    assert.strictEqual(y.eng[0].state, 'starting', 'bay nhanh thì khởi động lại bằng gió');
+    for (let i = 0; i < 30 * 20; i++) { y.update(1 / 30); f.update(1 / 30, c); }
+    assert.strictEqual(y.eng[0].state, 'run');
+  });
+
   for (const def of D.FLIGHTS) {
     await test(`phi công tự động bay trọn ${def.code} ${def.name} (Thường)`, () => {
       const f = new F.Flight(def, 'thuong');

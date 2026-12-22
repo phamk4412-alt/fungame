@@ -148,7 +148,7 @@ export class Airliner {
     if (this.aFloor && !this.onGround) thr = 1;
     let T = 0, burn = 0, asym = 0;
     this.engines.forEach((e, i) => {
-      const alive = !e.failed && this.fuel > 0;
+      const alive = !e.failed && !e.off && this.fuel > 0;
       const target = alive ? thr : 0;
       e.n += (target - e.n) * Math.min(1, dt / s.spool);
       const revT = alive && this.onGround && c.reverse ? 1 : 0;

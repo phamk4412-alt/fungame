@@ -4,6 +4,8 @@ import { PLANES, FLIGHTS, DIFFICULTY, DIFF_ORDER, AIRPORTS, LICENSE, TIMES, UNIT
 import { Flight, money, scheduleFor, fuelFor } from './flight.js';
 import { World } from './world.js';
 import { buildAirliner } from './models.js';
+import { Cockpit } from './cockpit.js';
+import { Systems, CHECKLIST } from './systems.js';
 import { drawPFD, drawND } from './hud.js';
 import { Sound } from './audio.js';
 import { getGrid, runwayLocal, activeRunway } from './terrain.js';
@@ -50,9 +52,10 @@ const sound = new Sound();
 sound.setOn(pref('sound', '1') === '1');
 sound.voice = pref('voice', '1') === '1';
 
+let sys = null, cockpit = null;
 let scene = null, world = null, plane = null, flight = null, curDef = null, curDiff = pref('diff', 'thuong');
 if (!DIFFICULTY[curDiff]) curDiff = 'thuong';
-const state = { running: false, paused: true, view: pref('view', 'chase'), tscale: 1, hud: true, ndBig: false, look: { yaw: 0, pitch: 0 }, orbit: { yaw: 0.6, pitch: 0.2, dist: 1 }, t: 0, flyby: null, calls: {}, resultShown: false };
+const state = { running: false, paused: true, view: pref('view', 'chase'), tscale: 1, hud: true, ndBig: false, look: { yaw: 0, pitch: 0 }, cold: pref('cold', '1') === '1', auto: 0, autoT: 0, everRan: true, warnList: [], orbit: { yaw: 0.6, pitch: 0.2, dist: 1 }, t: 0, flyby: null, calls: {}, resultShown: false };
 const ctl = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: false, gear: true, flaps: 1, reverse: false, spoiler: false };
 const keys = new Set();
 
@@ -126,7 +129,13 @@ function showBrief(def) {
       <div class="w"><h4>ĐIỀU KIỆN HOÀN THÀNH</h4><ul><li>Hạ cánh và dừng hẳn trên đường băng ${b.name}</li><li>Hành khách hài lòng ≥ ${def.minSat + d.minSat}%</li>${def.events.some((e) => e.type === 'medical') ? '<li>Có cấp cứu: hạ cánh ở sân gần nhất kịp giờ</li>' : ''}</ul></div>
       <div class="l"><h4>THẤT BẠI KHI</h4><ul><li>Rơi, va núi, chạm đất quá ${d.crashFpm} ft/phút</li><li>Hạ cánh khi chưa thả càng, trượt khỏi đường băng</li><li>Hạ nhầm sân bay (trừ khi khẩn cấp)</li><li>Khách bất mãn, trễ gấp 2,6 lần lịch</li></ul></div>
       <div class="s"><h4>3 SAO</h4><ul><li>★ Đến trước ${fmtClock(gameClock(def, sched))}</li><li>★ Khách hài lòng ≥ 80%</li><li>★ Chạm đất ≤ 300 ft/phút, không hư hại</li></ul></div>
-    </div>`;
+    </div>
+    ${air ? '' : `<div class="row startopt"><label>Khởi động máy bay</label><div class="chips" id="coldChips"></div><p class="note">Buồng lái lạnh: máy bay tắt hết, bạn tự bật ắc quy, APU, bơm dầu, đèn và khởi động từng động cơ bằng các nút trong buồng lái (có vòng vàng chỉ nút tiếp theo, phím <b>U</b> để tự làm). Đồng hồ lịch bay chờ bạn khởi động xong.</p></div>`}`;
+  if (!air) {
+    const cc = $('coldChips');
+    chip(cc, '🔌 Buồng lái lạnh (tự bấm nút)', state.cold, () => { state.cold = true; setPref('cold', '1'); showBrief(def); });
+    chip(cc, '✈ Động cơ chạy sẵn', !state.cold, () => { state.cold = false; setPref('cold', '0'); showBrief(def); });
+  }
   $('status').textContent = '';
   show('brief');
 }
@@ -151,6 +160,12 @@ function startFlight(def, diffId) {
   plane = buildAirliner(flight.spec.model);
   scene.add(plane.group);
   plane.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  const ground = !(def.start && def.start.air);
+  sys = new Systems(flight.sim, { cold: ground && state.cold, jet: flight.spec.model.jet });
+  if (cockpit) cockpit.dispose();
+  cockpit = new Cockpit(flight.spec, sys, flight, { key: (k) => { if (KEY_ONCE[k]) KEY_ONCE[k](); }, ctl, state, sound }, !!T.night);
+  state.auto = 0; state.autoT = 0; state.everRan = !sys.cold; state.warnList = [];
+  if (sys.cold) { state.view = 'cockpit'; state.look.yaw = 0; state.look.pitch = 0; }
   Object.assign(ctl, { pitch: 0, roll: 0, yaw: 0, brake: false, reverse: false, spoiler: false });
   ctl.throttle = flight.sim.engines[0].n;
   ctl.gear = flight.sim.gearDown;
@@ -215,6 +230,11 @@ const KEY_ONCE = {
   l: () => { ctl.spoiler = !ctl.spoiler; flight.say(ctl.spoiler ? 'Phanh khí (spoiler): BẬT' : 'Phanh khí: THU', 'info', 2); },
   m: () => { state.ndBig = !state.ndBig; $('nd').classList.toggle('big', state.ndBig); },
   h: () => { state.hud = !state.hud; document.body.classList.toggle('hidehud', !state.hud); },
+  u: () => {
+    if (!sys.cold || !sys.nextStep) return;
+    state.auto = 1; state.autoT = 0;
+    flight.say('Cơ phó tự làm các bước khởi động…', 'info', 3);
+  },
   p: () => togglePause(), escape: () => togglePause(),
 };
 addEventListener('keydown', (e) => {
@@ -228,19 +248,69 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
+// Chuột / chạm: trong buồng lái bấm được nút, kéo cần; chỗ trống thì kéo để nhìn quanh.
+let drag = null, ckDrag = null, ckStick = null, hoverCtl = null;
+const tip = $('ckTip');
+function ckPick(e) {
+  if (state.view !== 'cockpit' || !cockpit) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  return cockpit.pick(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+}
+function showTip(h, e) {
+  hoverCtl = h;
+  renderer.domElement.style.cursor = h ? (h.c.drag || h.c.stick ? 'grab' : 'pointer') : '';
+  if (!h || touch) { tip.classList.remove('show'); return; }
+  tip.textContent = h.c.label ? h.c.label() : h.c.id;
+  tip.style.left = Math.min(innerWidth - 340, e.clientX + 16) + 'px'; tip.style.top = (e.clientY + 18) + 'px';
+  tip.classList.add('show');
+}
 addEventListener('wheel', (e) => {
   if (!state.running || state.paused) return;
-  if (state.view === 'orbit') state.orbit.dist = Math.max(15, Math.min(900, state.orbit.dist * (1 + Math.sign(e.deltaY) * 0.1)));
-  else ctl.throttle = Math.max(0, Math.min(1, ctl.throttle - Math.sign(e.deltaY) * 0.05));
+  const d = -Math.sign(e.deltaY);
+  if (hoverCtl && hoverCtl.c.wheel && state.view === 'cockpit') { hoverCtl.c.wheel(d); showTip(hoverCtl, e); return; }
+  if (state.view === 'orbit') state.orbit.dist = Math.max(15, Math.min(900, state.orbit.dist * (1 - d * 0.1)));
+  else ctl.throttle = Math.max(0, Math.min(1, ctl.throttle + d * 0.05));
 }, { passive: true });
-let drag = null;
-renderer.domElement.addEventListener('pointerdown', (e) => { if (!touch) drag = { x: e.clientX, y: e.clientY }; });
-addEventListener('pointerup', () => { drag = null; if (state.view === 'cockpit') { state.look.yaw = 0; state.look.pitch = 0; } });
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (!state.running || state.paused) return;
+  const h = ckPick(e);
+  if (h) {
+    sound.resume();
+    renderer.domElement.setPointerCapture(e.pointerId);
+    if (h.c.stick) { ckStick = { x: 0, y: 0, x0: e.clientX, y0: e.clientY }; ckDrag = { h, stick: true }; }
+    else if (h.c.drag) ckDrag = { h, x: e.clientX, y: e.clientY, moved: 0, button: e.button };
+    else if (h.c.click) { h.c.click(e, h.p); showTip(h, e); }
+    return;
+  }
+  if (!touch || state.view === 'cockpit') drag = { x: e.clientX, y: e.clientY };
+});
+addEventListener('pointerup', (e) => {
+  if (ckDrag) {
+    const d = ckDrag; ckDrag = null;
+    if (d.stick) ckStick = null;
+    else if (d.moved < 4 && d.h.c.click) d.h.c.click(e, d.h.p);
+  }
+  drag = null;
+});
+renderer.domElement.addEventListener('dblclick', (e) => { if (state.view === 'cockpit' && !ckPick(e)) { state.look.yaw = 0; state.look.pitch = 0; } });
 addEventListener('pointermove', (e) => {
-  if (!drag) return;
+  if (ckDrag) {
+    if (ckDrag.stick) {
+      ckStick.x = Math.max(-1, Math.min(1, (e.clientX - ckStick.x0) / 90));
+      ckStick.y = Math.max(-1, Math.min(1, (e.clientY - ckStick.y0) / 90));
+    } else {
+      const dx = e.clientX - ckDrag.x, dy = e.clientY - ckDrag.y;
+      ckDrag.x = e.clientX; ckDrag.y = e.clientY; ckDrag.moved += Math.abs(dx) + Math.abs(dy);
+      if (ckDrag.moved >= 4) ckDrag.h.c.drag(dx, dy);
+      showTip(ckDrag.h, e);
+    }
+    return;
+  }
+  if (!drag) { if (state.running && !touch) showTip(ckPick(e), e); return; }
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
   if (state.view === 'orbit' || state.view === 'chase') { state.orbit.yaw -= dx * 0.006; state.orbit.pitch = Math.max(-0.4, Math.min(1.3, state.orbit.pitch + dy * 0.005)); if (state.view === 'chase') state.view = 'orbit'; }
-  else if (state.view === 'cockpit') { state.look.yaw = Math.max(-2.6, Math.min(2.6, state.look.yaw - dx * 0.005)); state.look.pitch = Math.max(-0.8, Math.min(0.8, state.look.pitch - dy * 0.005)); }
+  else if (state.view === 'cockpit') { state.look.yaw = Math.max(-2.6, Math.min(2.6, state.look.yaw - dx * 0.005)); state.look.pitch = Math.max(-1.0, Math.min(1.35, state.look.pitch - dy * 0.005)); tip.classList.remove('show'); }
 });
 
 // Điều khiển cảm ứng
@@ -277,6 +347,7 @@ function readControls(dt) {
   let pT = k('s', 'arrowdown') - k('w', 'arrowup');
   let rT = k('d', 'arrowright') - k('a', 'arrowleft');
   if (touchCtl.active) { pT = touchCtl.y; rT = touchCtl.x; }
+  if (ckStick) { pT = ckStick.y; rT = ckStick.x; }
   const ramp = (cur, tgt, up, down) => { const r = tgt === 0 ? down : up; return cur + Math.max(-r * dt, Math.min(r * dt, tgt - cur)); };
   ctl.pitch = ramp(ctl.pitch, pT, 2.2, 4);
   ctl.roll = ramp(ctl.roll, rT, 2.5, 5);
@@ -288,8 +359,9 @@ function readControls(dt) {
   if (keys.has('r')) ctl.throttle = Math.min(1, ctl.throttle + dt * 0.5);
   if (keys.has('f')) ctl.throttle = Math.max(0, ctl.throttle - dt * 0.5);
   if (s.ap.on && s.ap.at) ctl.throttle = s.ap.thr;
-  ctl.reverse = s.onGround && ctl.throttle < 0.05 && (keys.has('f') || touchCtl.hold.has('rev'));
-  ctl.brake = keys.has(' ') || touchCtl.hold.has(' ');
+  if (keys.has('f') || keys.has('r')) cockpit.reverse = false;
+  ctl.reverse = s.onGround && ctl.throttle < 0.05 && (keys.has('f') || touchCtl.hold.has('rev') || cockpit.reverse);
+  ctl.brake = keys.has(' ') || touchCtl.hold.has(' ') || (sys.sw.park && s.onGround);
   $('thrSlider').querySelector('i').style.height = (ctl.throttle * 100) + '%';
 }
 
@@ -314,9 +386,9 @@ function updateCamera(dt) {
   camera.near = state.view === 'cockpit' ? 0.3 : 1.5;
   let fov = 60;
   if (state.view === 'cockpit') {
-    const off = plane.cockpit.clone().applyQuaternion(q);
+    const off = plane.cockpit.clone().add(cockpit.eye).applyQuaternion(q);
     camera.position.copy(p).add(off);
-    const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(state.look.pitch - 0.08, state.look.yaw, 0, 'YXZ'));
+    const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(state.look.pitch - 0.2, state.look.yaw, 0, 'YXZ'));
     camera.quaternion.copy(q).multiply(lq);
     fov = 64;
   } else if (state.view === 'flyby') {
@@ -362,7 +434,9 @@ function updateCamera(dt) {
 const pfdG = $('pfd').getContext('2d'), ndG = $('nd').getContext('2d');
 function warnings() {
   const s = flight.sim, f = flight, out = [];
+  if (sys.sw.park && s.onGround && ctl.throttle > 0.3) out.push(['PHANH ĐỖ ĐANG KÉO', 'amber']);
   if (s.onGround && !s.landed) return out;
+  if (!s.onGround && sys.eng.every((e) => e.state !== 'run')) out.push(['TẮT CẢ HAI ĐỘNG CƠ!', 'red']);
   const agl = f.aglFt;
   if (s.stall || (!s.onGround && s.ias < s.stallKt() * 1.03)) { out.push(['THẤT TỐC', 'red']); sound.say('Stall', 'stall', 1.5); }
   else if (!s.onGround && agl < 1500 && s.vs < -3 && agl / (-s.fpm / 60) < 18 && (s.gear < 0.9 || !f.ils.dev(s.pos).ok || Math.abs(f.ils.dev(s.pos).gs) > 1.2)) { out.push(['KÉO LÊN! ĐỊA HÌNH', 'red']); sound.say('Terrain, pull up', 'pull', 2); }
@@ -398,6 +472,11 @@ function callouts() {
 
 function hintText() {
   const f = flight, s = f.sim, sp = f.spec;
+  if (sys.cold && s.onGround && !s.landed && f.phase === 'ground' && sys.nextStep) {
+    const st = sys.nextStep, i = CHECKLIST.indexOf(st);
+    const look = state.view === 'cockpit' ? 'Nút cần bấm có <b>vòng vàng</b>.' : 'Bấm <b>V</b> vào buồng lái để thấy nút.';
+    return `Khởi động ${i + 1}/${CHECKLIST.length}: <b>${st.text}</b><br><small>${look} Phím <b>U</b>: cơ phó làm giúp.</small>`;
+  }
   if (!(f.def.tutorial || f.diff.id === 'de')) return '';
   const ph = f.phase;
   if (ph === 'ground') {
@@ -473,6 +552,7 @@ function updateHUD(dt) {
     while (box.children.length > 4) box.lastChild.remove();
   }
   const w = warnings();
+  state.warnList = w;
   $('warn').innerHTML = w.map(([t, c]) => `<div class="${c === 'amber' ? 'amber' : ''}">${t}</div>`).join('');
   const h = hintText();
   const he = $('hint'); he.innerHTML = h; he.classList.toggle('show', !!h);
@@ -531,6 +611,16 @@ function step(dt) {
   if (!state.paused && !flight.result) {
     readControls(dt);
     flight.update(dt * state.tscale, ctl);
+    sys.update(dt * state.tscale);
+    for (const [t, k] of sys.msgs.splice(0)) flight.say(t, k, 3.5);
+    if (!state.everRan) {
+      if (sys.allRunning) state.everRan = true;
+      else if (flight.sim.onGround) flight.holdClock(dt * state.tscale);
+    }
+    if (state.auto) {
+      state.autoT -= dt;
+      if (state.autoT <= 0) { const r = sys.autoStep(); state.autoT = r === 'wait' ? 0.4 : 0.75; if (r) sound.click(); if (r === null) state.auto = 0; }
+    }
     state.t += dt;
     callouts();
     for (const e of flight.flashes) sound.thunder(e.hit);
@@ -546,10 +636,20 @@ function render(dt) {
   const s = flight.sim;
   plane.group.position.set(s.pos[0], s.pos[1], s.pos[2]);
   planeQuat(s, plane.group.quaternion);
-  plane.update(s, dt, world.night);
+  plane.update(s, dt, world.night, sys);
   updateCamera(dt);
   world.update(dt, camera, state.t);
   renderer.render(scene, camera);
+  if (state.view === 'cockpit') {
+    const q = planeQuat(s, new THREE.Quaternion());
+    const wl = state.warnList;
+    cockpit.update(dt, {
+      t: state.t, night: world.night, light: world.T.light ?? 1, rain: world.rain.visible,
+      sunLocal: world.sunDir.clone().applyQuaternion(q.clone().invert()),
+      warnList: wl, warnRed: wl.some((x) => x[1] === 'red'), warnAmber: wl.some((x) => x[1] === 'amber'), warnKey: wl.map((x) => x[0]).join('|'),
+    });
+    cockpit.render(renderer, camera, q);
+  }
   updateHUD(dt);
   sound.update(s, flight.spec.model.jet, world.rain.visible, state.view === 'cockpit');
 }
@@ -564,7 +664,7 @@ $('retryBtn').onclick = () => startFlight(curDef, curDiff);
 $('listBtn').onclick = () => { state.running = false; $('hud').classList.add('hidden'); renderMenu(); show('menu'); };
 
 // Móc kiểm thử: __ctManual = true dừng vòng lặp; gọi __ct.step(dt) và __ct.render().
-window.__ct = { state, ctl, keys, KEY_ONCE, start: (id, d) => startFlight(FLIGHTS.find((x) => x.id === id), d || curDiff), step: (dt) => step(dt), render: () => render(0.016), get flight() { return flight; }, set flight(v) { /* chỉ đọc */ } };
+window.__ct = { state, ctl, keys, KEY_ONCE, get sys() { return sys; }, get cockpit() { return cockpit; }, start: (id, d) => startFlight(FLIGHTS.find((x) => x.id === id), d || curDiff), step: (dt) => step(dt), render: () => render(0.016), get flight() { return flight; }, set flight(v) { /* chỉ đọc */ } };
 
 // Dựng lưới địa hình trước (vài trăm ms) rồi mở menu
 setTimeout(() => {
