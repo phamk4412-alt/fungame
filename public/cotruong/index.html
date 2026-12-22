@@ -50,6 +50,8 @@
         <span><b>,</b><b>.</b> <b>[</b><b>]</b> <b>-</b><b>=</b></span><span>Khi bật lái tự động: chỉnh hướng · độ cao · tốc độ</span>
         <span><b>N</b></span><span>Tua nhanh ×2 / ×4 (khi lái tự động)</span>
         <span><b>V</b> · chuột</span><span>Đổi góc nhìn (sau đuôi, buồng lái, lướt qua, xoay quanh)</span>
+        <span>Buồng lái · chuột</span><span>Bấm vào nút, công tắc, núm xoay (bấm nửa trái/phải hoặc lăn chuột), kéo cần ga, cần cánh tà, cần lái. Kéo chỗ trống để nhìn quanh, nhấp đúp để nhìn thẳng</span>
+        <span><b>U</b></span><span>Buồng lái lạnh: cơ phó tự làm các bước khởi động</span>
         <span><b>M</b> · <b>H</b> · <b>P</b></span><span>Phóng bản đồ · ẩn bảng · tạm dừng</span>
       </div>
     </details>
@@ -95,7 +97,6 @@
 
 <!-- Giao diện khi bay -->
 <div id="hud" class="hidden">
-  <div id="cockpitFrame"></div>
   <div id="topbar">
     <div class="tb flight"><b id="tbCode">SV101</b><span id="tbRoute">VDM → VLC</span></div>
     <div class="tb"><small>GIỜ</small><b id="tbClock">07:30</b></div>
@@ -105,6 +106,7 @@
     <div class="tb"><small>THÂN MÁY BAY</small><div class="bar thin"><i id="tbHull"></i></div></div>
     <div id="belt" class="tb belt on" title="Đèn thắt dây (B)">🪑<span>THẮT DÂY</span></div>
   </div>
+  <div id="ckTip"></div>
   <div id="msgs"></div>
   <div id="warn"></div>
   <div id="hint"></div>

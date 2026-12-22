@@ -101,13 +101,11 @@ button{font-family:inherit}
 #seats{display:grid;grid-template-columns:repeat(3,10px) 6px repeat(3,10px);gap:3px;margin-top:4px}
 #seats i{width:10px;height:10px;border-radius:3px;background:#4dff7c;display:block}
 #seats i.gap{background:none}
-#cockpitFrame{position:fixed;inset:0;z-index:6;pointer-events:none;display:none;
-  background:linear-gradient(180deg,transparent 0 72%,#11161b 72% 100%);}
-#cockpitFrame::before{content:'';position:absolute;inset:0;background:
-  linear-gradient(100deg,#0d1115 0 7%,transparent 7.3%) ,linear-gradient(-100deg,#0d1115 0 7%,transparent 7.3%),
-  linear-gradient(180deg,#0d1115 0 4%,transparent 4.5%)}
-#cockpitFrame::after{content:'';position:absolute;left:49.6%;width:.8%;top:0;height:72%;background:#0d1115}
-body.inside #cockpitFrame{display:block}
+body.inside #pfd,body.inside #nd{display:none}
+#ckTip{position:fixed;z-index:20;pointer-events:none;display:none;max-width:330px;background:rgba(8,14,22,.92);border:1px solid rgba(255,213,74,.5);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.35;color:#fff}
+#ckTip.show{display:block}
+body.inside #hint{bottom:auto;top:118px}
+.startopt{margin-top:14px}.startopt .note{font-size:13px;color:var(--dim);margin:6px 0 0}
 body.hidehud #topbar,body.hidehud #pfd,body.hidehud #nd,body.hidehud #cabin,body.hidehud #hint{display:none}
 #touch{display:none}
 body.touch #touch{display:block}

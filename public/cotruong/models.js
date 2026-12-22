@@ -254,22 +254,23 @@ export function buildAirliner(m) {
   return {
     group, gearH, cockpit: new THREE.Vector3(0, gearH + R * 0.35, -L * 0.43),
     tail: L,
-    update(sim, dt, night) {
+    update(sim, dt, night, sys) {
       tAcc += dt;
       gear.visible = sim.gear > 0.05;
       gear.scale.y = Math.max(0.05, sim.gear);
       gear.position.y = (1 - sim.gear) * gearH * 0.5;
       for (const f of flaps) f.rotation.x = sim.flap * 0.11;
-      const n = sim.engines.map((e) => (e.failed ? 0 : Math.max(e.n, 0.15 * (sim.fuel > 0 ? 1 : 0))));
+      const n = sim.engines.map((e, i) => (e.failed ? 0 : sys ? Math.max(e.off ? 0 : e.n, sys.eng[i].n2 * 0.25) : Math.max(e.n, 0.15 * (sim.fuel > 0 ? 1 : 0))));
       props.forEach((p, i) => {
         const sp = n[i] || 0;
         p.rotation[m.jet ? 'y' : 'z'] += dt * (6 + sp * 70);
         if (p.userData.disc) p.userData.disc.material.opacity = Math.min(0.35, sp * 0.4);
       });
       const blink = (tAcc % 1.2) < 0.06;
-      strobes.forEach((s) => { s.visible = blink; });
-      beacon.visible = (tAcc % 1.0) < 0.12;
-      const lights = sim.gear > 0.5 || sim.onGround;
+      const sw = sys ? sys.sw : null;
+      strobes.forEach((s) => { s.visible = blink && (!sw || sw.strobe); });
+      beacon.visible = (tAcc % 1.0) < 0.12 && (!sw || (sw.beacon && sys.power));
+      const lights = sw ? sw.land || sw.taxi : sim.gear > 0.5 || sim.onGround;
       landLight.visible = lights;
       landLight.material.opacity = night ? 1 : 0.18;
       spot.intensity = night && lights ? 120000 : 0;

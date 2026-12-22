@@ -58,6 +58,7 @@ export class Sound {
   }
   /** Tiếng "ding dong" của đèn thắt dây / phát thanh. */
   chime(two = true) { this._tone(1175, 1.3, 'sine', 0.22); if (two) this._tone(880, 1.6, 'sine', 0.22, 0.45); }
+  click() { this._tone(2400, 0.025, 'square', 0.05); this._tone(1100, 0.03, 'triangle', 0.06, 0.012); }
   warn() { this._tone(660, 0.18, 'square', 0.12); this._tone(660, 0.18, 'square', 0.12, 0.25); }
   thunder(near) {
     if (!this.ctx) return;

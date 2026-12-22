@@ -71,6 +71,7 @@ export class Flight {
       this.airborne = false;
     }
     this.t = 0;
+    this.holdT = 0;
     this.sat = COMFORT.start;
     this.belt = true;
     this.beltQuiet = 0;
@@ -122,6 +123,8 @@ export class Flight {
   }
   /** Bay bằng yên tĩnh: có thể tắt đèn thắt dây để phục vụ. */
   get quiet() { return this.phase === 'cruise' && this.sim.turb < 0.25; }
+  /** Đang khởi động máy ở sân đi: lịch bay lùi lại theo, không tính trễ. */
+  holdClock(dt) { this.sched += dt; this.holdT += dt; }
   get late() { return this.t - this.sched; }
 
   setBelt(on) {
@@ -264,7 +267,7 @@ export class Flight {
       return this._finish(false, 'Không kịp đưa hành khách đi cấp cứu');
     }
     if (this.t > this.sched * 2.6 && !s.landed) return this._finish(false, 'Trễ quá lâu, chuyến bay bị huỷ');
-    if (s.onGround && !s.landed && this.airborne === false && this.t > 240) return this._finish(false, 'Không cất cánh, hành khách bỏ về');
+    if (s.onGround && !s.landed && this.airborne === false && this.t > 240 + this.holdT) return this._finish(false, 'Không cất cánh, hành khách bỏ về');
   }
 
   _phaseHint(ph) {
