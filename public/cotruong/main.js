@@ -1,0 +1,580 @@
+// Cơ Trưởng — vòng lặp game, điều khiển, giao diện, lưu tiến trình.
+import * as THREE from 'three';
+import { PLANES, FLIGHTS, DIFFICULTY, DIFF_ORDER, AIRPORTS, LICENSE, TIMES, UNITS, FLAPS } from './data.js';
+import { Flight, money, scheduleFor, fuelFor } from './flight.js';
+import { World } from './world.js';
+import { buildAirliner } from './models.js';
+import { drawPFD, drawND } from './hud.js';
+import { Sound } from './audio.js';
+import { getGrid, runwayLocal, activeRunway } from './terrain.js';
+
+const $ = (id) => document.getElementById(id);
+const DEG = Math.PI / 180;
+const params = new URLSearchParams(location.search);
+const touch = matchMedia('(pointer: coarse)').matches;
+if (touch) document.body.classList.add('touch');
+
+// ---------- Lưu tiến trình ----------
+const SAVE_KEY = 'cotruong.save';
+function loadSave() {
+  try { return { best: {}, done: {}, money: 0, flights: 0, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { return { best: {}, done: {}, money: 0, flights: 0 }; }
+}
+let save = loadSave();
+const writeSave = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* bỏ qua */ } };
+const pref = (k, d) => { try { return localStorage.getItem('cotruong.' + k) ?? d; } catch { return d; } };
+const setPref = (k, v) => { try { localStorage.setItem('cotruong.' + k, v); } catch { /* bỏ qua */ } };
+const bestStars = (id) => Math.max(0, ...Object.values(save.best[id] || {}));
+const totalStars = () => FLIGHTS.reduce((a, f) => a + bestStars(f.id), 0);
+function lockReason(def) {
+  if (def.id > 1 && !save.done[def.id - 1]) return 'Hoàn thành chuyến trước để mở';
+  const need = LICENSE[def.plane];
+  if (totalStars() < need) return `Cần bằng lái ${PLANES[def.plane].name}: ${need}★ (bạn có ${totalStars()}★)`;
+  return null;
+}
+
+// ---------- Kết xuất ----------
+const quality = params.get('q') || pref('quality', touch ? 'low' : 'mid');
+const renderer = new THREE.WebGLRenderer({ antialias: quality !== 'low', powerPreference: 'high-performance', preserveDrawingBuffer: !!params.get('shot') });
+renderer.domElement.className = 'gl';
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'mid' ? 1.5 : 1));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = quality !== 'low';
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 200000);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+const sound = new Sound();
+sound.setOn(pref('sound', '1') === '1');
+sound.voice = pref('voice', '1') === '1';
+
+let scene = null, world = null, plane = null, flight = null, curDef = null, curDiff = pref('diff', 'thuong');
+if (!DIFFICULTY[curDiff]) curDiff = 'thuong';
+const state = { running: false, paused: true, view: pref('view', 'chase'), tscale: 1, hud: true, ndBig: false, look: { yaw: 0, pitch: 0 }, orbit: { yaw: 0.6, pitch: 0.2, dist: 1 }, t: 0, flyby: null, calls: {}, resultShown: false };
+const ctl = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: false, gear: true, flaps: 1, reverse: false, spoiler: false };
+const keys = new Set();
+
+// ---------- Menu ----------
+function chip(el, label, sel, on, cls = '') {
+  const b = document.createElement('button'); b.className = 'chip ' + cls + (sel ? ' sel' : ''); b.textContent = label;
+  b.onclick = on; el.appendChild(b); return b;
+}
+function renderMenu() {
+  const ts = totalStars();
+  $('career').innerHTML = `
+    <div class="st"><small>Tổng sao</small><b>${ts}★ / ${FLIGHTS.length * 3}</b></div>
+    <div class="st"><small>Lợi nhuận tích luỹ</small><b>${money(save.money)}</b></div>
+    <div class="st"><small>Chuyến đã bay</small><b>${save.flights}</b></div>
+    ${Object.values(PLANES).map((p) => `<div class="st"><small>Bằng ${p.name}</small><b class="lic ${ts >= LICENSE[p.id] ? '' : 'no'}">${ts >= LICENSE[p.id] ? '✔ Có' : '🔒 ' + LICENSE[p.id] + '★'}</b></div>`).join('')}`;
+  const dc = $('diffChips'); dc.innerHTML = '';
+  for (const id of DIFF_ORDER) chip(dc, DIFFICULTY[id].name, id === curDiff, () => { curDiff = id; setPref('diff', id); renderMenu(); }, 'd-' + id);
+  $('diffNote').textContent = DIFFICULTY[curDiff].note;
+  const grid = $('flightGrid'); grid.innerHTML = '';
+  for (const def of FLIGHTS) {
+    const lock = lockReason(def);
+    const st = (save.best[def.id] || {})[curDiff] || 0;
+    const b = document.createElement('button');
+    b.className = 'fc' + (lock ? ' locked' : '');
+    b.innerHTML = `<span class="stars">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span><div class="code">${def.code} · ${TIMES[def.time].label}</div><h3>${def.id}. ${def.name}</h3>
+      <div class="rt">${AIRPORTS[def.from].name} → ${AIRPORTS[def.to].name}</div><div class="pl">${PLANES[def.plane].name} · ${def.pax} khách</div>${lock ? `<div class="lock">🔒 ${lock}</div>` : ''}`;
+    if (!lock || params.get('all')) b.onclick = () => showBrief(def);
+    grid.appendChild(b);
+  }
+  const qc = $('qChips'); qc.innerHTML = '';
+  for (const [id, l] of [['low', 'Thấp'], ['mid', 'Vừa'], ['high', 'Cao']]) chip(qc, l, quality === id, () => { setPref('quality', id); location.reload(); });
+  const sc = $('sChips'); sc.innerHTML = '';
+  chip(sc, sound.on ? '🔊 Tiếng: bật' : '🔇 Tiếng: tắt', sound.on, () => { sound.setOn(!sound.on); setPref('sound', sound.on ? '1' : '0'); renderMenu(); });
+  chip(sc, sound.voice ? '🗣 Giọng báo độ cao: bật' : '🗣 Giọng báo độ cao: tắt', sound.voice, () => { sound.voice = !sound.voice; setPref('voice', sound.voice ? '1' : '0'); renderMenu(); });
+}
+function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
+
+const fmtClock = (h) => { h = ((h % 24) + 24) % 24; const m = Math.floor(h * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const CLOCK_SPEED = 10; // 1 giây chơi = 10 giây trên đồng hồ
+const gameClock = (def, t) => TIMES[def.time].clock + (t * CLOCK_SPEED) / 3600;
+const rwNum = (h) => String(Math.round((((h % 360) + 360) % 360) / 10) || 36).padStart(2, '0');
+
+function showBrief(def) {
+  curDef = def;
+  const d = DIFFICULTY[curDiff], p = PLANES[def.plane], a = AIRPORTS[def.from], b = AIRPORTS[def.to];
+  const w = def.weather;
+  const sched = scheduleFor(def, d), fuel = fuelFor(def, d);
+  const dist = Math.hypot(a.x - b.x, a.z - b.z) / 1000;
+  const air = def.start && def.start.air;
+  const landHdg = activeRunway(b, w.wind[0]);
+  const ev = (def.events || []).length ? '<b style="color:#ff9a7a">Có sự cố đã báo trước</b>' : d.randomEvent ? `Có thể có sự cố bất ngờ (${Math.round(d.randomEvent * 100)}%)` : 'Không';
+  $('briefBody').innerHTML = `
+    <div class="bh"><span class="code">${def.code}</span><h2>${def.name}</h2><span class="chip sel d-${curDiff}" style="cursor:default">${d.name}</span></div>
+    <p class="sub">${def.blurb}</p>
+    <div class="route"><div>${a.id}<small>${a.name}</small></div><div class="arr"></div><div>${b.id}<small>${b.name}</small></div></div>
+    <div class="facts">
+      <div><small>Máy bay</small><b>${p.name}</b></div>
+      <div><small>Hành khách</small><b>${def.pax} người</b></div>
+      <div><small>Quãng đường</small><b>${air ? Math.round(air.dist / 1000) + ' km (tiếp cận)' : dist.toFixed(0) + ' km'}</b></div>
+      <div><small>Khởi hành</small><b>${fmtClock(TIMES[def.time].clock)} · ${TIMES[def.time].label}</b></div>
+      <div><small>Đến dự kiến</small><b>${fmtClock(gameClock(def, sched))}</b></div>
+      <div><small>Nhiên liệu nạp</small><b>${fuel.toLocaleString('vi-VN')} kg</b></div>
+      <div><small>Gió</small><b>${String(w.wind[0]).padStart(3, '0')}° / ${Math.round(w.wind[1] * d.wind)} kt${w.gust ? ' giật ' + Math.round((w.wind[1] + w.gust) * d.wind) : ''}</b></div>
+      <div><small>Tầm nhìn</small><b>${w.fog ? w.fog + ' m (sương mù)' : (w.storms ? 'Có giông' : 'Tốt')}</b></div>
+      <div><small>Đường băng đến</small><b>${rwNum(landHdg)} · ${b.len} m · cao ${Math.round(b.elev * UNITS.FT)} ft</b></div>
+      <div><small>Bay bằng</small><b>${def.cruiseFt.toLocaleString('vi-VN')} ft</b></div>
+      <div><small>Tốc độ hạ cánh</small><b>~${p.vref} kt (cánh tà FULL)</b></div>
+      <div><small>Sự cố</small><b style="font-size:14px">${ev}</b></div>
+    </div>
+    <div class="cond">
+      <div class="w"><h4>ĐIỀU KIỆN HOÀN THÀNH</h4><ul><li>Hạ cánh và dừng hẳn trên đường băng ${b.name}</li><li>Hành khách hài lòng ≥ ${def.minSat + d.minSat}%</li>${def.events.some((e) => e.type === 'medical') ? '<li>Có cấp cứu: hạ cánh ở sân gần nhất kịp giờ</li>' : ''}</ul></div>
+      <div class="l"><h4>THẤT BẠI KHI</h4><ul><li>Rơi, va núi, chạm đất quá ${d.crashFpm} ft/phút</li><li>Hạ cánh khi chưa thả càng, trượt khỏi đường băng</li><li>Hạ nhầm sân bay (trừ khi khẩn cấp)</li><li>Khách bất mãn, trễ gấp 2,6 lần lịch</li></ul></div>
+      <div class="s"><h4>3 SAO</h4><ul><li>★ Đến trước ${fmtClock(gameClock(def, sched))}</li><li>★ Khách hài lòng ≥ 80%</li><li>★ Chạm đất ≤ 300 ft/phút, không hư hại</li></ul></div>
+    </div>`;
+  $('status').textContent = '';
+  show('brief');
+}
+
+// ---------- Bắt đầu chuyến bay ----------
+function disposeScene(sc) {
+  sc.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of ms) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }
+  });
+}
+
+function startFlight(def, diffId) {
+  curDef = def; curDiff = diffId;
+  if (scene) { disposeScene(scene); renderer.renderLists.dispose(); }
+  scene = new THREE.Scene();
+  flight = new Flight(def, diffId, Number(params.get('seed')) || undefined);
+  const T = TIMES[def.time];
+  renderer.toneMappingExposure = T.night ? 1.0 : 0.95;
+  world = new World(scene, flight, T, quality);
+  plane = buildAirliner(flight.spec.model);
+  scene.add(plane.group);
+  plane.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  Object.assign(ctl, { pitch: 0, roll: 0, yaw: 0, brake: false, reverse: false, spoiler: false });
+  ctl.throttle = flight.sim.engines[0].n;
+  ctl.gear = flight.sim.gearDown;
+  ctl.flaps = Math.round(flight.sim.flap);
+  state.t = 0; state.tscale = 1; state.calls = {}; state.resultShown = false; state.flyby = null; state.msgShown = 0;
+  state.orbit.dist = flight.spec.model.len * 2.2;
+  $('tbCode').textContent = def.code;
+  $('tbRoute').textContent = `${def.from} → ${def.to}`;
+  buildSeats();
+  $('hud').classList.remove('hidden');
+  $('msgs').innerHTML = '';
+  state.running = true; state.paused = false;
+  show(null);
+  sound.init(); sound.resume();
+  sound.chime();
+  camSnap = true;
+  window.__ct.flight = flight;
+}
+
+function buildSeats() {
+  const el = $('seats'); el.innerHTML = '';
+  for (let r = 0; r < 10; r++) for (let c = 0; c < 7; c++) {
+    const i = document.createElement('i'); if (c === 3) i.className = 'gap'; el.appendChild(i);
+  }
+  state.seatMood = Array.from({ length: 70 }, () => Math.random());
+}
+
+// ---------- Điều khiển ----------
+const KEY_ONCE = {
+  g: () => {
+    const s = flight.sim;
+    if (s.onGround && ctl.gear) { flight.say('Đang trên đất: không thu càng được.', 'warn', 2); return; }
+    ctl.gear = !ctl.gear;
+    if (!s.hydraulic && !ctl.gear) { ctl.gear = true; flight.say('Mất thủy lực: không thu được càng.', 'warn', 3); }
+  },
+  c: () => { const max = flight.sim.hydraulic ? 4 : 1; if (ctl.flaps < max) ctl.flaps++; else if (!flight.sim.hydraulic) flight.say('Cánh tà kẹt ở 1 vì mất thủy lực.', 'warn', 3); },
+  x: () => { if (ctl.flaps > 0) ctl.flaps--; },
+  b: () => { flight.setBelt(!flight.belt); sound.chime(false); },
+  k: () => { if (flight.announce()) sound.chime(); },
+  z: () => {
+    const s = flight.sim;
+    if (s.ap.on) { s.setAutopilot(false); flight.say('Lái tự động: TẮT', 'info', 2); sound.warn(); state.tscale = 1; }
+    else if (s.setAutopilot(true)) flight.say(`Lái tự động: BẬT · giữ ${Math.round(s.ap.alt * UNITS.FT)} ft, hướng ${Math.round(s.hdgDeg)}°, ${s.ap.ias} kt`, 'good', 3);
+    else flight.say('Chỉ bật lái tự động khi đang bay.', 'warn', 2);
+  },
+  j: () => {
+    const s = flight.sim; const e = flight.ils.point(15000);
+    const brg = Math.atan2(e[0] - s.pos[0], -(e[2] - s.pos[2]));
+    if (!s.ap.on && !s.setAutopilot(true)) return;
+    s.ap.hdg = brg;
+    flight.say(`Lái tự động bay thẳng tới điểm tiếp cận: hướng ${Math.round(((brg / DEG) + 360) % 360)}°`, 'good', 3);
+  },
+  ',': () => { flight.sim.ap.hdg -= 5 * DEG; }, '.': () => { flight.sim.ap.hdg += 5 * DEG; },
+  '[': () => { flight.sim.ap.alt = Math.max(300, flight.sim.ap.alt - 500 / UNITS.FT); }, ']': () => { flight.sim.ap.alt += 500 / UNITS.FT; },
+  '-': () => { flight.sim.ap.ias -= 5; }, '=': () => { flight.sim.ap.ias += 5; },
+  n: () => {
+    const s = flight.sim;
+    if (!s.ap.on) { flight.say('Tua nhanh chỉ dùng khi bật lái tự động (Z).', 'warn', 3); return; }
+    state.tscale = state.tscale >= 4 ? 1 : state.tscale * 2;
+  },
+  v: () => { const order = ['chase', 'cockpit', 'flyby', 'orbit']; state.view = order[(order.indexOf(state.view) + 1) % order.length]; setPref('view', state.view); state.look.yaw = 0; state.look.pitch = 0; camSnap = true; state.flyby = null; },
+  l: () => { ctl.spoiler = !ctl.spoiler; flight.say(ctl.spoiler ? 'Phanh khí (spoiler): BẬT' : 'Phanh khí: THU', 'info', 2); },
+  m: () => { state.ndBig = !state.ndBig; $('nd').classList.toggle('big', state.ndBig); },
+  h: () => { state.hud = !state.hud; document.body.classList.toggle('hidehud', !state.hud); },
+  p: () => togglePause(), escape: () => togglePause(),
+};
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (!state.running) return;
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (keys.has(k)) return;
+  keys.add(k);
+  if (state.paused && k !== 'p' && k !== 'escape') return;
+  if (KEY_ONCE[k]) KEY_ONCE[k]();
+});
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+addEventListener('wheel', (e) => {
+  if (!state.running || state.paused) return;
+  if (state.view === 'orbit') state.orbit.dist = Math.max(15, Math.min(900, state.orbit.dist * (1 + Math.sign(e.deltaY) * 0.1)));
+  else ctl.throttle = Math.max(0, Math.min(1, ctl.throttle - Math.sign(e.deltaY) * 0.05));
+}, { passive: true });
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { if (!touch) drag = { x: e.clientX, y: e.clientY }; });
+addEventListener('pointerup', () => { drag = null; if (state.view === 'cockpit') { state.look.yaw = 0; state.look.pitch = 0; } });
+addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
+  if (state.view === 'orbit' || state.view === 'chase') { state.orbit.yaw -= dx * 0.006; state.orbit.pitch = Math.max(-0.4, Math.min(1.3, state.orbit.pitch + dy * 0.005)); if (state.view === 'chase') state.view = 'orbit'; }
+  else if (state.view === 'cockpit') { state.look.yaw = Math.max(-2.6, Math.min(2.6, state.look.yaw - dx * 0.005)); state.look.pitch = Math.max(-0.8, Math.min(0.8, state.look.pitch - dy * 0.005)); }
+});
+
+// Điều khiển cảm ứng
+const touchCtl = { x: 0, y: 0, active: false, hold: new Set() };
+(function setupTouch() {
+  const st = $('stick'), knob = st.querySelector('i');
+  const mv = (e) => {
+    const r = st.getBoundingClientRect(), t = e.touches ? e.touches[0] : e;
+    let x = (t.clientX - (r.left + r.width / 2)) / (r.width / 2), y = (t.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    touchCtl.x = x; touchCtl.y = y; touchCtl.active = true;
+    knob.style.transform = `translate(${x * 46}px,${y * 46}px)`;
+  };
+  const end = () => { touchCtl.x = touchCtl.y = 0; touchCtl.active = false; knob.style.transform = ''; };
+  st.addEventListener('pointerdown', (e) => { st.setPointerCapture(e.pointerId); mv(e); });
+  st.addEventListener('pointermove', (e) => { if (touchCtl.active) mv(e); });
+  st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+  const th = $('thrSlider');
+  const tmv = (e) => { const r = th.getBoundingClientRect(); ctl.throttle = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)); };
+  th.addEventListener('pointerdown', (e) => { th.setPointerCapture(e.pointerId); tmv(e); });
+  th.addEventListener('pointermove', (e) => { if (e.buttons || e.pressure) tmv(e); });
+  for (const b of document.querySelectorAll('#tbtns button')) {
+    const k = b.dataset.k;
+    if (b.dataset.hold) {
+      b.addEventListener('pointerdown', () => touchCtl.hold.add(k));
+      b.addEventListener('pointerup', () => touchCtl.hold.delete(k)); b.addEventListener('pointerleave', () => touchCtl.hold.delete(k));
+    } else b.addEventListener('click', () => { if (!state.running) return; if (k === 'p') togglePause(); else if (!state.paused && KEY_ONCE[k]) KEY_ONCE[k](); });
+  }
+})();
+
+function readControls(dt) {
+  const s = flight.sim;
+  const k = (a, b) => (keys.has(a) || (b && keys.has(b)) ? 1 : 0);
+  let pT = k('s', 'arrowdown') - k('w', 'arrowup');
+  let rT = k('d', 'arrowright') - k('a', 'arrowleft');
+  if (touchCtl.active) { pT = touchCtl.y; rT = touchCtl.x; }
+  const ramp = (cur, tgt, up, down) => { const r = tgt === 0 ? down : up; return cur + Math.max(-r * dt, Math.min(r * dt, tgt - cur)); };
+  ctl.pitch = ramp(ctl.pitch, pT, 2.2, 4);
+  ctl.roll = ramp(ctl.roll, rT, 2.5, 5);
+  ctl.yaw = ramp(ctl.yaw, k('e') - k('q'), 2, 3);
+  if (s.ap.on && (Math.abs(pT) > 0.2 || Math.abs(rT) > 0.2)) {
+    s.setAutopilot(false); state.tscale = 1;
+    flight.say('Lái tự động ngắt vì bạn cầm lái.', 'warn', 3); sound.warn();
+  }
+  if (keys.has('r')) ctl.throttle = Math.min(1, ctl.throttle + dt * 0.5);
+  if (keys.has('f')) ctl.throttle = Math.max(0, ctl.throttle - dt * 0.5);
+  if (s.ap.on && s.ap.at) ctl.throttle = s.ap.thr;
+  ctl.reverse = s.onGround && ctl.throttle < 0.05 && (keys.has('f') || touchCtl.hold.has('rev'));
+  ctl.brake = keys.has(' ') || touchCtl.hold.has(' ');
+  $('thrSlider').querySelector('i').style.height = (ctl.throttle * 100) + '%';
+}
+
+function togglePause() {
+  if (!state.running || flight.result) return;
+  state.paused = !state.paused;
+  show(state.paused ? 'pause' : null);
+  if (window.speechSynthesis) speechSynthesis.cancel();
+}
+
+// ---------- Máy quay ----------
+let camSnap = true;
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+const tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
+function planeQuat(s, out) { tmpE.set(s.theta, -s.psi, -s.phi, 'YXZ'); return out.setFromEuler(tmpE); }
+function updateCamera(dt) {
+  const s = flight.sim, L = flight.spec.model.len;
+  const p = new THREE.Vector3(s.pos[0], s.pos[1], s.pos[2]);
+  const q = planeQuat(s, tmpQ);
+  document.body.classList.toggle('inside', state.view === 'cockpit');
+  plane.group.visible = state.view !== 'cockpit';
+  camera.near = state.view === 'cockpit' ? 0.3 : 1.5;
+  let fov = 60;
+  if (state.view === 'cockpit') {
+    const off = plane.cockpit.clone().applyQuaternion(q);
+    camera.position.copy(p).add(off);
+    const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(state.look.pitch - 0.08, state.look.yaw, 0, 'YXZ'));
+    camera.quaternion.copy(q).multiply(lq);
+    fov = 64;
+  } else if (state.view === 'flyby') {
+    if (!state.flyby || p.distanceTo(state.flyby) > L * 30) {
+      const fw = new THREE.Vector3(Math.sin(s.track), 0, -Math.cos(s.track));
+      const side = new THREE.Vector3(fw.z, 0, -fw.x);
+      state.flyby = p.clone().addScaledVector(fw, L * 14 + s.gs * 4).addScaledVector(side, L * 1.6);
+      state.flyby.y = Math.max(state.flyby.y + L * 0.3, flight.env.ground(state.flyby.x, state.flyby.z).h + 4);
+    }
+    camera.position.copy(state.flyby);
+    camera.lookAt(p.x, p.y + plane.gearH, p.z);
+    fov = Math.max(12, Math.min(60, 2 * Math.atan((L * 1.6) / camera.position.distanceTo(p)) / DEG));
+  } else {
+    const o = state.orbit;
+    const yaw = state.view === 'chase' ? -s.psi : -s.psi + o.yaw;
+    const pitch = state.view === 'chase' ? 0.2 : o.pitch;
+    const dist = state.view === 'chase' ? L * 1.3 + 10 : o.dist;
+    tmpV.set(Math.sin(-yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(-yaw) * Math.cos(pitch)).multiplyScalar(dist);
+    // sin(-yaw) với yaw=-psi: sau đuôi là ngược hướng mũi
+    tmpV.x = -Math.sin(-yaw) * Math.cos(pitch) * dist * -1;
+    const back = new THREE.Vector3(-Math.sin(s.psi + (state.view === 'chase' ? 0 : o.yaw)), 0, Math.cos(s.psi + (state.view === 'chase' ? 0 : o.yaw)));
+    const target = p.clone().addScaledVector(back, dist * Math.cos(pitch));
+    target.y += dist * Math.sin(pitch) + plane.gearH;
+    const gnd = flight.env.ground(target.x, target.z).h + 3;
+    if (target.y < gnd) target.y = gnd;
+    const k = camSnap ? 1 : 1 - Math.exp(-dt * (state.view === 'chase' ? 5 : 12));
+    camPos.lerp(target, k);
+    const look = p.clone(); look.y += plane.gearH + L * 0.08;
+    if (state.view === 'chase') look.add(new THREE.Vector3(Math.sin(s.track), 0, -Math.cos(s.track)).multiplyScalar(L * 1.2));
+    camLook.lerp(look, camSnap ? 1 : 1 - Math.exp(-dt * 14));
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    if (state.view === 'chase') { camera.rotateZ(-s.phi * 0.25); }
+  }
+  camSnap = false;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  // Rung máy quay khi xóc
+  const sh = s.turb * 0.002 * (state.view === 'cockpit' ? 3 : 1);
+  if (sh > 0) { camera.rotateX((Math.random() - 0.5) * sh); camera.rotateY((Math.random() - 0.5) * sh); }
+}
+
+// ---------- Giao diện khi bay ----------
+const pfdG = $('pfd').getContext('2d'), ndG = $('nd').getContext('2d');
+function warnings() {
+  const s = flight.sim, f = flight, out = [];
+  if (s.onGround && !s.landed) return out;
+  const agl = f.aglFt;
+  if (s.stall || (!s.onGround && s.ias < s.stallKt() * 1.03)) { out.push(['THẤT TỐC', 'red']); sound.say('Stall', 'stall', 1.5); }
+  else if (!s.onGround && agl < 1500 && s.vs < -3 && agl / (-s.fpm / 60) < 18 && (s.gear < 0.9 || !f.ils.dev(s.pos).ok || Math.abs(f.ils.dev(s.pos).gs) > 1.2)) { out.push(['KÉO LÊN! ĐỊA HÌNH', 'red']); sound.say('Terrain, pull up', 'pull', 2); }
+  else if (!s.onGround && agl < 1500 && s.fpm < -1900) { out.push(['TỐC ĐỘ HẠ QUÁ NHANH', 'amber']); sound.say('Sink rate', 'sink', 3); }
+  if (!s.onGround && agl < 700 && s.gear < 0.9 && s.vs < 0) { out.push(['CÀNG CHƯA THẢ', 'red']); sound.say('Too low, gear', 'gear', 3); }
+  const vfe = f.spec.vfe[Math.round(s.flap)] || 999;
+  if (s.ias > Math.min(f.spec.vmo, s.flap > 0.5 ? vfe : 999) + 3) { out.push(['VƯỢT TỐC', 'red']); sound.say('Overspeed', 'ovs', 3); }
+  if (Math.abs(s.bankDeg) > 45) { out.push(['NGHIÊNG QUÁ NHIỀU', 'amber']); sound.say('Bank angle', 'bank', 3); }
+  if (s.fuel / s.fuel0 < 0.12) out.push([s.fuel <= 0 ? 'HẾT NHIÊN LIỆU' : 'SẮP HẾT DẦU', 'amber']);
+  if (s.engines.some((e) => e.failed)) out.push(['ĐỘNG CƠ 2 HỎNG', 'amber']);
+  if (!s.hydraulic) out.push(['MẤT THỦY LỰC', 'amber']);
+  if (s.turb > 0.35 && !f.belt) out.push(['XÓC MẠNH! BẬT ĐÈN THẮT DÂY (B)', 'amber']);
+  if (f.emergency === 'medical' && !s.landed) {
+    const left = Math.max(0, f.medicalDeadline - f.t);
+    out.push([`CẤP CỨU: còn ${Math.ceil(left * CLOCK_SPEED / 60)} phút để hạ cánh`, 'amber']);
+  }
+  return out;
+}
+
+function callouts() {
+  const s = flight.sim, c = state.calls, agl = flight.aglFt, spec = flight.spec;
+  if (s.onGround && !s.landed) {
+    if (s.ias > spec.vr - 6 && !c.v1) { c.v1 = 1; sound.say('V one'); }
+    if (s.ias > spec.vr && !c.rot) { c.rot = 1; sound.say('Rotate'); }
+    return;
+  }
+  if (!s.onGround && agl > 1200) { c.armed = 1; }
+  if (!c.armed || s.onGround) return;
+  for (const [h, txt] of [[1000, 'One thousand'], [500, 'Five hundred'], [100, 'One hundred'], [50, 'Fifty'], [40, 'Forty'], [30, 'Thirty'], [20, 'Twenty'], [10, 'Ten']]) {
+    if (agl < h && s.vs < 0 && !c['a' + h]) { c['a' + h] = 1; sound.say(txt, 'alt' + h, 0); if (h === 20 && ctl.throttle > 0.15) setTimeout(() => sound.say('Retard', 'ret', 0), 450); }
+  }
+}
+
+function hintText() {
+  const f = flight, s = f.sim, sp = f.spec;
+  if (!(f.def.tutorial || f.diff.id === 'de')) return '';
+  const ph = f.phase;
+  if (ph === 'ground') {
+    if (ctl.throttle < 0.95) return 'Giữ <b>R</b> (hoặc lăn chuột lên) để đẩy ga tối đa.';
+    if (s.ias < sp.vr - 8) return `Đang tăng tốc trên đường băng… tới <b>${sp.vr} kt</b> thì kéo <b>S</b>.`;
+    return 'Kéo <b>S</b> nhẹ để ngóc mũi lên khoảng 8°!';
+  }
+  if (ph === 'landed') return s.stopped ? '' : 'Đã chạm đất! Phanh tự động đang hãm. Giữ <b>F</b> để đảo chiều lực đẩy, <b>Space</b> để phanh mạnh.';
+  if (f.aglFt < 60 && s.vs < 0 && f.distDest < 6000) return 'Sắp chạm đất: giảm ga về 0 (giữ <b>F</b>) và kéo nhẹ <b>S</b> để chạm êm.';
+  if (ph === 'climb') {
+    if (s.gear > 0.5 && f.aglFt > 150) return 'Bấm <b>G</b> để thu càng.';
+    if (ctl.flaps > 0 && s.ias > (sp.vfe[1] - 30)) return 'Bấm <b>X</b> thu cánh tà về 0 trước khi bay quá nhanh.';
+    return `Leo lên khoảng <b>${f.def.cruiseFt.toLocaleString('vi-VN')} ft</b>: mũi 5–8°, đừng nghiêng quá 30° kẻo khách chóng mặt.`;
+  }
+  if (ph === 'cruise') {
+    if (f.belt && f.quiet) return 'Trời êm: bấm <b>B</b> tắt đèn thắt dây để tiếp viên phục vụ (khách vui hơn).';
+    if (!s.ap.on) return 'Bấm <b>Z</b> bật lái tự động, rồi <b>J</b> để bay thẳng tới chấm xanh (điểm tiếp cận) trên bản đồ.';
+    return 'Lái tự động đang bay. Bấm <b>N</b> để tua nhanh, <b>[</b> <b>]</b> để chỉnh độ cao.';
+  }
+  if (ph === 'approach') {
+    if (!f.belt) return 'Bấm <b>B</b> bật đèn thắt dây trước khi hạ cánh!';
+    const dev = f.ils.dev(s.pos);
+    if (!dev.ok || dev.dist > 16500) return 'Bay về chấm xanh trên bản đồ, hạ dần xuống khoảng <b>3.000 ft</b> rồi chui vào các vòng dẫn đường.';
+    if (ctl.flaps < 3 && dev.dist < 12000) return `Bấm <b>C</b> thả cánh tà dần tới FULL, giảm tốc về khoảng <b>${sp.vref + 10} kt</b>.`;
+    if (s.gear < 0.5 && dev.dist < 9000) return 'Bấm <b>G</b> thả càng!';
+    if (s.ap.on && dev.dist < 9000) return 'Bấm <b>Z</b> tắt lái tự động và tự hạ cánh theo vòng vàng.';
+    return `Chui qua vòng vàng, giữ khoảng <b>${sp.vref} kt</b>. Đèn PAPI bên trái: 2 trắng 2 đỏ là đúng dốc.`;
+  }
+  return '';
+}
+
+function satFace(v) { return v >= 85 ? '😄' : v >= 70 ? '🙂' : v >= 55 ? '😐' : v >= 40 ? '😟' : v >= 25 ? '😠' : '🤬'; }
+let hudT = 0;
+function updateHUD(dt) {
+  const f = flight, s = f.sim, def = f.def;
+  drawPFD(pfdG, 380, 270, f);
+  drawND(ndG, 250, 250, f, state.ndBig ? 30000 : f.distDest < 14000 ? 8000 : 18000);
+  hudT += dt;
+  if (hudT < 0.15) return;
+  hudT = 0;
+  $('tbClock').textContent = fmtClock(gameClock(def, f.t));
+  $('tbEta').textContent = fmtClock(gameClock(def, f.sched));
+  const late = f.late;
+  const lateEl = $('tbLate');
+  if (f.emergency === 'medical') { lateEl.textContent = 'Cấp cứu'; lateEl.className = 'bad'; }
+  else if (late > 0) { lateEl.textContent = 'Trễ ' + Math.ceil(late * CLOCK_SPEED / 60) + ' phút'; lateEl.className = 'bad'; }
+  else { lateEl.textContent = 'Còn ' + Math.floor(-late * CLOCK_SPEED / 60) + ' phút'; lateEl.className = 'ok'; }
+  const sat = f.sat;
+  $('tbFace').textContent = satFace(sat);
+  const si = $('tbSat'); si.style.width = sat + '%'; si.style.background = sat >= 80 ? '#4dff7c' : sat >= f.minSat ? '#ffd54a' : '#ff4d3d';
+  $('tbMin').style.left = f.minSat + '%';
+  $('tbSatN').textContent = Math.round(sat) + '%';
+  const fr = s.fuel / s.fuel0;
+  const fi = $('tbFuel'); fi.style.width = (fr * 100) + '%'; fi.style.background = fr < 0.15 ? '#ff4d3d' : fr < 0.3 ? '#ffd54a' : '#4fc3ff';
+  $('tbFuelN').textContent = Math.round(s.fuel).toLocaleString('vi-VN') + ' kg';
+  const hi = $('tbHull'); hi.style.width = (100 - s.damage) + '%'; hi.style.background = s.damage > 50 ? '#ff4d3d' : s.damage > 15 ? '#ffd54a' : '#4dff7c';
+  $('belt').classList.toggle('on', f.belt);
+  // Ghế khách đổi màu theo tâm trạng
+  const seats = $('seats').children; let k = 0;
+  for (const el of seats) {
+    if (el.className === 'gap') continue;
+    const m = sat + (state.seatMood[k++] - 0.5) * 30 - (s.turb > 0.3 && !f.belt ? 25 : 0);
+    el.style.background = m >= 75 ? '#4dff7c' : m >= 55 ? '#c8f04a' : m >= 40 ? '#ffd54a' : m >= 25 ? '#ff8a3d' : '#ff3d3d';
+  }
+  // Thông báo
+  const box = $('msgs');
+  while (state.msgShown < f.msgs.length) {
+    const m = f.msgs[state.msgShown++];
+    const el = document.createElement('div'); el.className = m.kind; el.textContent = m.text;
+    box.prepend(el);
+    setTimeout(() => el.remove(), m.dur * 1000);
+    if (m.kind === 'bad') sound.warn();
+    while (box.children.length > 4) box.lastChild.remove();
+  }
+  const w = warnings();
+  $('warn').innerHTML = w.map(([t, c]) => `<div class="${c === 'amber' ? 'amber' : ''}">${t}</div>`).join('');
+  const h = hintText();
+  const he = $('hint'); he.innerHTML = h; he.classList.toggle('show', !!h);
+  if (state.tscale > 1 && (!s.ap.on || w.length || f.phase === 'approach' || s.turb > 0.3)) state.tscale = 1;
+  $('tscale').textContent = state.tscale > 1 ? '▶▶ ×' + state.tscale : '';
+}
+
+// ---------- Kết quả ----------
+function showResult() {
+  const r = flight.result, def = flight.def;
+  state.resultShown = true;
+  if (r.ok) {
+    save.done[def.id] = true;
+    save.best[def.id] = save.best[def.id] || {};
+    save.best[def.id][curDiff] = Math.max(save.best[def.id][curDiff] || 0, r.nStars);
+  }
+  save.money += r.money.profit;
+  save.flights++;
+  writeSave();
+  const m = r.money;
+  const row = (l, v) => `<span>${l}</span><span class="${v < 0 ? 'neg' : 'pos'}">${money(v)}</span>`;
+  const mm = (t) => Math.round(t * CLOCK_SPEED / 60);
+  const starL = [
+    [r.stars[0], r.emergency ? 'Xử lý sự cố gọn gàng' + (r.emergency === 'medical' ? ', kịp giờ cấp cứu' : '') : `Đúng giờ (bay ${mm(r.time)} / ${mm(r.sched)} phút)`],
+    [r.stars[1], `Khách hài lòng ${r.sat}% (cần 80%)`],
+    [r.stars[2], r.fpm != null ? `Chạm đất ${r.fpm} ft/phút — ${r.grade}${r.damage ? ', hư hại ' + r.damage + '%' : ''}` : 'Chạm đất êm'],
+  ];
+  const next = FLIGHTS.find((x) => x.id === def.id + 1);
+  $('resultBody').innerHTML = `<div class="res">
+    <h2 class="${r.ok ? 'ok' : 'fail'}">${r.ok ? 'CHUYẾN BAY HOÀN THÀNH' : 'CHUYẾN BAY THẤT BẠI'}</h2>
+    <div class="why">${r.reason}</div>
+    <div class="bigstars">${r.stars.map((x) => (x ? '★' : '<i>★</i>')).join('')}</div>
+    <div class="starl">${starL.map(([ok, t]) => `<span>${ok ? '✅' : '▫️'}</span><span>${t}</span>`).join('')}</div>
+    ${r.injuries ? `<p class="neg">${r.injuries} hành khách bị thương vì không thắt dây khi xóc.</p>` : ''}
+    <div class="money">${row('Doanh thu vé', m.revenue)}${m.bonus ? row('Thưởng đúng giờ', m.bonus) : ''}${m.lateFine ? row('Bồi thường trễ giờ', -m.lateFine) : ''}${row('Nhiên liệu', -m.fuelCost)}${m.repair ? row('Sửa chữa, bồi thường', -m.repair) : ''}
+      <span class="tot">Lợi nhuận</span><span class="tot ${m.profit < 0 ? 'neg' : 'pos'}">${money(m.profit)}</span></div>
+  </div>`;
+  const nb = $('nextBtn');
+  const nextLock = next ? lockReason(next) : 'Hết chuyến';
+  nb.style.display = next && !nextLock ? '' : 'none';
+  nb.onclick = () => showBrief(next);
+  if (next && nextLock && r.ok) $('resultBody').insertAdjacentHTML('beforeend', `<p class="note">Chuyến tiếp theo: 🔒 ${nextLock}</p>`);
+  setTimeout(() => show('result'), r.ok ? 1800 : 1400);
+}
+
+// ---------- Vòng lặp ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!window.__ctManual) step(dt);
+  if (!window.__ctManual) requestAnimationFrame(frame);
+}
+function step(dt) {
+  if (!state.running) return;
+  if (!state.paused && !flight.result) {
+    readControls(dt);
+    flight.update(dt * state.tscale, ctl);
+    state.t += dt;
+    callouts();
+    for (const e of flight.flashes) sound.thunder(e.hit);
+  }
+  if (flight.result && !state.resultShown) {
+    if (flight.sim.crashed) sound.crash();
+    showResult();
+  }
+  render(dt);
+}
+function render(dt) {
+  if (!scene) return;
+  const s = flight.sim;
+  plane.group.position.set(s.pos[0], s.pos[1], s.pos[2]);
+  planeQuat(s, plane.group.quaternion);
+  plane.update(s, dt, world.night);
+  updateCamera(dt);
+  world.update(dt, camera, state.t);
+  renderer.render(scene, camera);
+  updateHUD(dt);
+  sound.update(s, flight.spec.model.jet, world.rain.visible, state.view === 'cockpit');
+}
+
+// ---------- Nút ----------
+$('goBtn').onclick = () => { $('status').textContent = 'Đang chuẩn bị máy bay…'; $('goBtn').disabled = true; setTimeout(() => { startFlight(curDef, curDiff); $('goBtn').disabled = false; }, 30); };
+$('briefBack').onclick = () => { renderMenu(); show('menu'); };
+$('resumeBtn').onclick = () => togglePause();
+$('restartBtn').onclick = () => startFlight(curDef, curDiff);
+$('quitBtn').onclick = () => { state.running = false; $('hud').classList.add('hidden'); renderMenu(); show('menu'); };
+$('retryBtn').onclick = () => startFlight(curDef, curDiff);
+$('listBtn').onclick = () => { state.running = false; $('hud').classList.add('hidden'); renderMenu(); show('menu'); };
+
+// Móc kiểm thử: __ctManual = true dừng vòng lặp; gọi __ct.step(dt) và __ct.render().
+window.__ct = { state, ctl, keys, KEY_ONCE, start: (id, d) => startFlight(FLIGHTS.find((x) => x.id === id), d || curDiff), step: (dt) => step(dt), render: () => render(0.016), get flight() { return flight; }, set flight(v) { /* chỉ đọc */ } };
+
+// Dựng lưới địa hình trước (vài trăm ms) rồi mở menu
+setTimeout(() => {
+  getGrid();
+  $('loading').classList.add('gone');
+  renderMenu();
+  const f = Number(params.get('f'));
+  if (params.get('d') && DIFFICULTY[params.get('d')]) curDiff = params.get('d');
+  if (f && params.get('go')) { curDiff = params.get('d') || curDiff; startFlight(FLIGHTS.find((x) => x.id === f), curDiff); }
+  else if (f) showBrief(FLIGHTS.find((x) => x.id === f));
+  else show('menu');
+  requestAnimationFrame(frame);
+}, 20);

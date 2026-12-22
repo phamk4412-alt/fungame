@@ -1,0 +1,208 @@
+// Kiểm thử Cơ Trưởng: dữ liệu, địa hình sân bay, mô hình bay, luật chơi và bay trọn 8 chuyến bằng phi công tự động.
+const assert = require('assert');
+
+function test(name, fn) {
+  return Promise.resolve(fn()).then(() => console.log('  ✓ ' + name));
+}
+
+(async () => {
+  const D = await import('../public/cotruong/data.js');
+  const T = await import('../public/cotruong/terrain.js');
+  const S = await import('../public/cotruong/sim.js');
+  const F = await import('../public/cotruong/flight.js');
+  const calm = T.makeAir({ wind: [0, 0] }, D.DIFFICULTY.thuong);
+  const env = { ground: T.groundAt, air: (p, t) => calm.at(p, t) };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /** Phi công tự động dùng cho kiểm thử: cất cánh, bay theo lái tự động, bám ILS, tự hạ cánh. */
+  function robotFly(f, maxT = 1500) {
+    const s = f.sim, c = S.makeControls(), sp = f.spec;
+    c.flaps = 1; c.gear = true;
+    let thr = 0.5, flare = false, mode = 'enroute', dest = null;
+    const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    for (let i = 0; i < maxT * 30 && !f.result; i++) {
+      const dt = 1 / 30;
+      if (dest !== f.dest) { dest = f.dest; mode = 'enroute'; }
+      if (s.onGround && !s.landed) {
+        c.throttle = 1; c.pitch = s.ias > sp.vr ? 0.45 : 0;
+      } else if (!s.landed) {
+        if (f.aglFt > 300) c.gear = false;
+        if (s.ias > sp.vfe[1] - 25 && f.aglFt > 250 && mode === 'enroute') c.flaps = 0;
+        const dev = f.ils.dev(s.pos);
+        const e = f.ils.point(15000);
+        const de = Math.hypot(e[0] - s.pos[0], e[2] - s.pos[2]);
+        if (mode === 'enroute' && (de < 3000 || (dev.ok && dev.dist < 15000 && Math.abs(dev.loc) < 4))) mode = 'final';
+        if (mode === 'final' && f.aglFt < 30) flare = true;
+        if (!flare) {
+          if (!s.ap.on) { c.throttle = 1; c.pitch = clamp((s.ias - (sp.vr + 12)) * 0.04 - Math.max(0, (s.fpm - 2500) / 1500), f.aglFt < 200 ? 0 : -0.4, 0.5) - s.gamma * 0.3; c.roll = clamp(-s.phi * 2, -1, 1); }
+          if (!s.ap.on && f.aglFt > 600) s.setAutopilot(true);
+          if (s.ap.on) {
+            let tgt, alt;
+            if (mode === 'enroute') {
+              tgt = e;
+              alt = de < 14000 ? e[1] : Math.max(e[1], f.from.elev + f.def.cruiseFt / 3.28084);
+              s.ap.ias = de < 16000 ? Math.min(sp.cruiseKt, sp.vfe[1] - 12) : sp.cruiseKt;
+              s.ap.vsff = 0;
+            } else {
+              tgt = f.ils.point(Math.max(-1500, dev.dist - Math.max(2000, s.V * 25)));
+              alt = f.ils.point(Math.max(0, dev.dist))[1];
+              s.ap.vsff = -s.V * Math.tan(3 * Math.PI / 180);
+              s.ap.ias = sp.vref + 8;
+              if (dev.dist < 13000) { let k = 0; for (let n = 1; n <= 4; n++) if (s.ias < sp.vfe[n] - 6) k = n; c.flaps = Math.max(c.flaps, k); }
+              if (dev.dist < 10000) c.gear = true;
+            }
+            s.ap.hdg = Math.atan2(tgt[0] - s.pos[0], -(tgt[2] - s.pos[2])) - wrap(s.track - s.psi);
+            s.ap.alt = alt;
+            c.spoiler = s.ias > s.ap.ias + 12 && f.aglFt > 1000;
+          }
+          thr = s.ap.thr;
+        } else {
+          if (s.ap.on) s.setAutopilot(false);
+          c.spoiler = false;
+          c.pitch = clamp(((-(s.agl * 0.22 + 0.5)) - s.vs) * 0.5, -1, 1);
+          c.roll = clamp(-s.phi * 2, -1, 1);
+          c.throttle = s.agl < 6 ? 0 : thr * 0.6;
+          c.gear = true;
+        }
+      } else {
+        c.throttle = 0; c.pitch = 0; c.roll = 0; c.brake = true; c.yaw = 0;
+        const g = T.groundAt(s.pos[0], s.pos[2]);
+        if (g.rwy) {
+          const h = g.rwy.ap.hdg * Math.PI / 180, fw = Math.cos(wrap(s.psi - h)) >= 0 ? h : h + Math.PI, sg = fw === h ? 1 : -1;
+          c.yaw = clamp(wrap(fw - clamp(g.rwy.cross * sg * 0.01, -0.1, 0.1) - s.psi) * 8, -1, 1);
+        }
+      }
+      f.setBelt(!f.quiet);
+      if (f.fear > 0) f.announce();
+      f.update(dt, c);
+    }
+    return f.result;
+  }
+
+  console.log('Cơ Trưởng:');
+
+  await test('dữ liệu: chuyến bay tham chiếu đúng sân bay và máy bay, độ khó tăng dần', () => {
+    for (const fl of D.FLIGHTS) {
+      assert.ok(D.AIRPORTS[fl.from] && D.AIRPORTS[fl.to] && D.PLANES[fl.plane], fl.code);
+      assert.ok(D.TIMES[fl.time], fl.code + ' time');
+    }
+    const ds = D.DIFF_ORDER.map((k) => D.DIFFICULTY[k]);
+    for (let i = 1; i < ds.length; i++) {
+      assert.ok(ds[i].wind >= ds[i - 1].wind && ds[i].sat >= ds[i - 1].sat && ds[i].sched <= ds[i - 1].sched && ds[i].fuel <= ds[i - 1].fuel);
+    }
+  });
+
+  await test('địa hình tất định, đường băng phẳng và cao hơn mặt biển', () => {
+    assert.strictEqual(T.heightAt(1234.5, -987.25), T.heightAt(1234.5, -987.25));
+    for (const ap of Object.values(D.AIRPORTS)) {
+      for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) {
+        const { dir } = T.runwayAxes(ap);
+        const g = T.groundAt(ap.x + dir[0] * ap.len * k * 0.98, ap.z + dir[1] * ap.len * k * 0.98);
+        assert.ok(g.rwy && g.rwy.id === ap.id && g.h === ap.elev && !g.water, ap.id);
+      }
+    }
+  });
+
+  await test('đường tiếp cận 3° của mọi sân, cả hai đầu, không vướng núi trong 15 km', () => {
+    for (const ap of Object.values(D.AIRPORTS)) {
+      for (const h of [ap.hdg, (ap.hdg + 180) % 360]) {
+        const ils = T.ilsFor(ap, h);
+        for (let d = 600; d <= 15000; d += 150) {
+          const p = ils.point(d);
+          const ground = Math.max(0, T.heightAt(p[0], p[2]));
+          assert.ok(p[1] - ground > 25, `${ap.id} hướng ${h} cách ${d} m: dốc ${p[1].toFixed(0)} m, đất ${ground.toFixed(0)} m`);
+        }
+      }
+    }
+  });
+
+  await test('bay bằng lái tự động 90 giây giữ độ cao, hướng và tốc độ', () => {
+    for (const id of ['prop', 'narrow', 'wide']) {
+      const sp = D.PLANES[id], a = new S.Airliner(sp, env), c = S.makeControls();
+      a.reset({ pos: [0, 1500, 0], hdg: 90, ias: sp.cruiseKt * 0.8, onGround: false, gear: false, flaps: 0, fuel: 9000, throttle: 0.5 });
+      a.setAutopilot(true); a.ap.hdg = Math.PI;
+      for (let i = 0; i < 90 * 60; i++) a.step(1 / 60, c);
+      assert.strictEqual(a.crashed, null);
+      assert.ok(Math.abs(a.pos[1] - a.ap.alt) < 15, id + ' độ cao');
+      assert.ok(Math.abs(a.hdgDeg - 180) < 2, id + ' hướng ' + a.hdgDeg);
+      assert.ok(Math.abs(a.ias - a.ap.ias) < 10, id + ' tốc độ ' + a.ias);
+    }
+  });
+
+  await test('luật thường chống thất tốc, tắt bảo vệ thì thất tốc khi kéo cần lúc chậm', () => {
+    const sp = D.PLANES.narrow;
+    for (const law of ['normal', 'direct']) {
+      const a = new S.Airliner(sp, env, { law }), c = S.makeControls();
+      a.reset({ pos: [0, 2000, 0], hdg: 0, ias: 170, onGround: false, gear: false, flaps: 0, fuel: 9000, throttle: 0 });
+      c.throttle = 0; c.pitch = 1;
+      let stalled = false;
+      for (let i = 0; i < 40 * 60; i++) { a.step(1 / 60, c); if (a.stall) stalled = true; }
+      if (law === 'normal') assert.ok(!stalled && a.aFloor === false || !stalled, 'luật thường không thất tốc');
+      else assert.ok(stalled, 'không bảo vệ phải thất tốc');
+    }
+  });
+
+  await test('hạ cánh: chưa thả càng, ngoài đường băng, xuống biển, quá mạnh đều rơi', () => {
+    const sp = D.PLANES.prop, ap = D.AIRPORTS.VLC;
+    const drop = (pos, opts, fpm) => {
+      const a = new S.Airliner(sp, env), c = S.makeControls();
+      a.reset({ pos, hdg: 90, ias: 120, onGround: false, gear: opts.gear, flaps: 4, fuel: 500, throttle: 0.2 });
+      a.gamma = -Math.asin((fpm / 196.85) / a.V);
+      c.gear = opts.gear; c.flaps = 4; c.throttle = 0.2;
+      for (let i = 0; i < 600 && !a.onGround && !a.crashed; i++) a.step(1 / 60, c);
+      return a;
+    };
+    assert.match(drop([ap.x, ap.elev + 2, ap.z], { gear: false }, 300).crashed, /chưa thả càng/);
+    assert.match(drop([ap.x, ap.elev + 3, ap.z + 600], { gear: true }, 300).crashed, /ngoài đường băng|địa hình/);
+    assert.match(drop([ap.x + 9000, 3, ap.z - 9000], { gear: true }, 300).crashed, /biển/);
+    assert.match(drop([ap.x, ap.elev + 3, ap.z], { gear: true }, 1500).crashed, /quá mạnh/);
+    const ok = drop([ap.x, ap.elev + 2, ap.z], { gear: true }, 200);
+    assert.strictEqual(ok.crashed, null); assert.ok(ok.onGround && ok.landed);
+  });
+
+  await test('khách: không thắt dây khi xóc thì bị thương và mất hài lòng nhiều hơn', () => {
+    const def = { ...D.FLIGHTS[2], events: [], start: { air: { dist: 30000, alt: 6000, ias: 200 } }, weather: { wind: [0, 0], turb: 0.6 } };
+    const run = (belt) => {
+      const f = new F.Flight(def, 'thuong', 5);
+      f.sim.setAutopilot(true);
+      f.belt = belt;
+      const c = S.makeControls();
+      for (let i = 0; i < 40 * 30; i++) f.update(1 / 30, c);
+      return f;
+    };
+    const on = run(true), off = run(false);
+    assert.ok(off.injuries > 0 && on.injuries === 0);
+    assert.ok(off.sat < on.sat - 10, `${off.sat} vs ${on.sat}`);
+  });
+
+  await test('sự cố: hỏng động cơ ở độ cao kịch bản, cấp cứu đổi đích sang sân gần nhất', () => {
+    const f = new F.Flight(D.FLIGHTS[4], 'thuong');
+    robotFly(f, 160);
+    assert.ok(f.sim.engines[1].failed && f.emergency === 'engine');
+    const g = new F.Flight(D.FLIGHTS[5], 'thuong');
+    robotFly(g, 80);
+    assert.strictEqual(g.emergency, 'medical');
+    const near = T.nearestAirport(g.sim.pos[0], g.sim.pos[2], g.from.id);
+    assert.ok(g.dest === near || Math.hypot(g.dest.x - g.sim.pos[0], g.dest.z - g.sim.pos[2]) < 60000);
+  });
+
+  await test('kết quả: hạ cánh nhầm sân bay là thất bại, sao và tiền được tính', () => {
+    const f = new F.Flight(D.FLIGHTS[0], 'thuong');
+    f._arrive('VNN');
+    assert.ok(!f.result.ok && /nhầm/.test(f.result.reason));
+    const g = new F.Flight(D.FLIGHTS[0], 'thuong');
+    g.touch = { fpm: 150, grade: 'Rất êm' }; g.sat = 90; g.t = 10;
+    g._arrive('VLC');
+    assert.ok(g.result.ok && g.result.nStars === 3 && g.result.money.profit > 0);
+  });
+
+  for (const def of D.FLIGHTS) {
+    await test(`phi công tự động bay trọn ${def.code} ${def.name} (Thường)`, () => {
+      const f = new F.Flight(def, 'thuong');
+      const r = robotFly(f);
+      assert.ok(r, 'chưa kết thúc sau thời gian giới hạn, ở ' + f.phase + ' cách đích ' + Math.round(f.distDest));
+      assert.ok(r.ok, `${r.reason} (hài lòng ${r.sat}, chạm ${r.fpm})`);
+    });
+  }
+  console.log('Cơ Trưởng: tất cả đều qua.');
+})().catch((e) => { console.error(e); process.exit(1); });

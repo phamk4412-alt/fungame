@@ -9,7 +9,7 @@ Hiện có 2 game, chọn khi tạo phòng mới:
 
 Vào phòng bằng link mời thì tự vào đúng game của phòng đó.
 
-Ngoài ra có **🐟 Câu Cá Pixel** (bản cho iPhone, mở ở `/caucapixel/`) **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
+Ngoài ra có **🐟 Câu Cá Pixel** (bản cho iPhone, mở ở `/caucapixel/`) **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🧑‍✈️ Cơ Trưởng** (lái máy bay chở khách, mở ở `/cotruong/`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
 
 ## Tính năng Poker
 
@@ -65,6 +65,22 @@ Bản dựng trên Unity 6 với đồ hoạ chân thực hơn và **phải bay 
 - **Hệ thống:** điện 28 V, ắc quy hao khi không sạc, nhiên liệu trong ống, bơm mồi và ngập xăng, băng chế hoà khí, bơm chân không cho con quay, con quay trôi, áp kế theo QNH, VOR, ATIS 127.55, đài 118.30.
 - **Quy trình:** 12 giai đoạn danh sách kiểm tra tự đánh dấu (phím K), chấm điểm lỗi quy trình, sổ tay bay trong game (phím M, nội dung ở `Assets/SaiCanh/Resources/SoTayBay.txt`).
 - **Mã:** `Assets/SaiCanh/Scripts/` — `FlightModel.cs` (bản C# của `physics.js`), `AircraftSystems.cs`, `Cockpit.cs`, `Gauges.cs`, `TerrainBuilder.cs`, `AirportBuilder.cs`, `Environment.cs`, `Procedures.cs`, `EngineAudio.cs`, `FlightGame.cs`, `Hud.cs`. Shader ở `Assets/SaiCanh/Resources/`.
+
+## Cơ Trưởng (lái máy bay chở khách)
+
+Khác Sải Cánh (bay tự do), Cơ Trưởng là chuỗi **8 chuyến bay có điều kiện thắng thua** trên một quần đảo 76 km có 5 sân bay. Mã ở `public/cotruong/`.
+
+- **Mục tiêu mỗi chuyến:** hạ cánh và dừng hẳn trên đường băng sân đến, khách hài lòng không dưới mức yêu cầu. Thua khi rơi, va núi, chạm đất quá mạnh, hạ cánh chưa thả càng, trượt khỏi đường băng, hạ nhầm sân, khách bất mãn hoặc trễ quá lâu.
+- **3 sao:** đúng giờ, khách hài lòng từ 80%, chạm đất êm không quá 300 ft/phút. Có tiền lời lỗ (vé, thưởng đúng giờ, dầu, sửa chữa).
+- **Hành khách:** nghiêng quá 30°, giật g, leo/xuống quá gắt, trễ giờ đều làm khách bực. Đèn thắt dây (phím `B`) phải bật khi cất/hạ cánh và khi xóc; tắt lúc bay bằng yên tĩnh để tiếp viên phục vụ. Không thắt dây lúc xóc là có người bị thương. Có sự cố thì phát thanh trấn an (`K`).
+- **4 mức độ khó:** Dễ, Thường, Khó, Cơ Trưởng. Mức càng khó thì gió và nhiễu động mạnh hơn, khách khó tính hơn, lịch bay và dầu sát hơn, mất vòng dẫn đường và trợ lái; mức Cơ Trưởng tắt mọi bảo vệ nên máy bay có thể thất tốc và chắc chắn có sự cố bất ngờ.
+- **3 máy bay, bằng lái theo sao:** Cánh Bạc 72 (cánh quạt), Thân Hẹp 320 (cần 5★), Thân Rộng 350 (cần 14★). Máy bay càng to càng nặng tay.
+- **Sự cố và thời tiết:** gió ngang và xoáy sau núi, ổ giông có sét (hiện trên radar), sương mù chỉ còn kim ILS, hỏng động cơ (giữ hướng bằng `Q`/`E`), cấp cứu phải chuyển hướng sân gần nhất, mất thủy lực (cánh tà kẹt, càng thả chậm).
+- **Buồng lái:** màn hình PFD (chân trời, băng tốc độ có dải thất tốc, độ cao, ILS), bản đồ ND có radar thời tiết, lái tự động (`Z`, `J` bay tới điểm tiếp cận, `,` `.` `[` `]` `-` `=` chỉnh), tua nhanh `N`, giọng báo độ cao tiếng Anh như máy bay thật.
+
+Phím: `W`/`S` chúi/ngóc, `A`/`D` nghiêng, `Q`/`E` bàn đạp, `R`/`F` ga (giữ `F` trên đất để đảo chiều lực đẩy), `G` càng, `C`/`X` cánh tà, `Space` phanh, `L` phanh khí, `V` góc nhìn, `M` bản đồ lớn, `P` tạm dừng. Có điều khiển cảm ứng trên điện thoại.
+
+Mã: `data.js` (máy bay, độ khó, sân bay, chuyến bay — mọi con số cân bằng), `terrain.js` (địa hình, đường băng, ILS, gió), `sim.js` (mô hình bay luật lái điện tử, không cần Three.js), `flight.js` (luật chơi: hài lòng, sự cố, kết quả), `world.js` + `models.js` (cảnh 3D, máy bay), `hud.js` (PFD, ND), `audio.js`, `main.js`. Kiểm thử `tests/cotruong.test.js` có một phi công tự động bay trọn cả 8 chuyến.
 
 ## Đèn Khuya (kinh dị ca đêm)
 
