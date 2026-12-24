@@ -71,18 +71,23 @@ Bản dựng trên Unity 6 với đồ hoạ chân thực hơn và **phải bay 
 Khác Sải Cánh (bay tự do), Cơ Trưởng là chuỗi **8 chuyến bay có điều kiện thắng thua** trên một quần đảo 76 km có 5 sân bay. Mã ở `public/cotruong/`.
 
 - **Mục tiêu mỗi chuyến:** hạ cánh và dừng hẳn trên đường băng sân đến, khách hài lòng không dưới mức yêu cầu. Thua khi rơi, va núi, chạm đất quá mạnh, hạ cánh chưa thả càng, trượt khỏi đường băng, hạ nhầm sân, khách bất mãn hoặc trễ quá lâu.
-- **3 sao:** đúng giờ, khách hài lòng từ 80%, chạm đất êm không quá 300 ft/phút. Có tiền lời lỗ (vé, thưởng đúng giờ, dầu, sửa chữa).
+- **3 sao:** đúng giờ, khách hài lòng từ 80%, chạm đất êm không quá 300 ft/phút. Có tiền lời lỗ (vé, thưởng đúng giờ, dầu, bồi thường).
+- **Tiền của hãng** (màn hình Xưởng bay, luật ở `economy.js`, giá ở `data.js`):
+  - *Sửa máy bay:* chạm đất trên 400 ft/phút, sét đánh, bay quá tốc làm hư máy bay; rơi là hư 100%. Hư từ 60% phải sửa mới được bay. Thiếu tiền thì ghi nợ nên không bao giờ bị kẹt.
+  - *Nâng cấp* từng máy bay, mỗi món 3 bậc: động cơ, phanh, radar (tầm thấy giông 8 → 30 km), ghế êm.
+  - *Mua máy bay:* bắt đầu với Cánh Bạc 72. Chuyến nào cũng bay được bằng máy bay mình có, máy bay lớn chở nhiều khách hơn. Bản lưu cũ được giữ loại đã từng bay.
+  - *Mua dầu trước chuyến:* 5 mức từ Sát nút tới Đầy bình. Nhiều dầu thì nặng và tốn tiền, dầu thừa hoàn 50%. Bỏ chuyến giữa đường vẫn mất tiền dầu.
 - **Hành khách:** nghiêng quá 30°, giật g, leo/xuống quá gắt, trễ giờ đều làm khách bực. Đèn thắt dây (phím `B`) phải bật khi cất/hạ cánh và khi xóc; tắt lúc bay bằng yên tĩnh để tiếp viên phục vụ. Không thắt dây lúc xóc là có người bị thương. Có sự cố thì phát thanh trấn an (`K`).
 - **Buồng lái 3D bấm được:** góc nhìn buồng lái (phím V) có bảng đồng hồ với màn hình PFD, ND, ECAM thật, FCU lái tự động (núm SPD/HDG/ALT, nút AP1, A/THR, LOC/APPR), bảng trần (ắc quy, APU, bơm dầu, đèn ngoài, biển thắt dây, gạt mưa, đèn trần), bệ cần ga (cần ga kéo được, phanh khí, cánh tà, ENG MASTER, ENG MODE, phanh đỗ, PA), cần càng và cần lái kéo bằng chuột. Rê chuột lên nút để xem tên và trạng thái.
 - **Buồng lái lạnh:** chọn ở màn tóm tắt chuyến bay. Máy bay tắt hết, phải tự bật ắc quy, đèn beacon, bơm dầu, chạy APU, xoay ENG MODE, gạt ENG MASTER từng động cơ, bật đèn strobe/landing rồi nhả phanh đỗ. Nút cần bấm tiếp có vòng vàng, phím U để cơ phó làm giúp, lịch bay chờ tới khi nổ máy xong.
 - **4 mức độ khó:** Dễ, Thường, Khó, Cơ Trưởng. Mức càng khó thì gió và nhiễu động mạnh hơn, khách khó tính hơn, lịch bay và dầu sát hơn, mất vòng dẫn đường và trợ lái; mức Cơ Trưởng tắt mọi bảo vệ nên máy bay có thể thất tốc và chắc chắn có sự cố bất ngờ.
-- **3 máy bay, bằng lái theo sao:** Cánh Bạc 72 (cánh quạt), Thân Hẹp 320 (cần 5★), Thân Rộng 350 (cần 14★). Máy bay càng to càng nặng tay.
-- **Sự cố và thời tiết:** gió ngang và xoáy sau núi, ổ giông có sét (hiện trên radar), sương mù chỉ còn kim ILS, hỏng động cơ (giữ hướng bằng `Q`/`E`), cấp cứu phải chuyển hướng sân gần nhất, mất thủy lực (cánh tà kẹt, càng thả chậm).
+- **3 máy bay, mua bằng tiền và cần bằng lái theo sao:** Cánh Bạc 72 (có sẵn), Thân Hẹp 320 (5★, 350 triệu), Thân Rộng 350 (14★, 1,5 tỷ). Máy bay càng to càng nặng tay.
+- **Sự cố và thời tiết:** gió ngang và xoáy sau núi, ổ giông có sét (hiện trên radar khi vào tầm), sương mù chỉ còn kim ILS, hỏng động cơ (giữ hướng bằng `Q`/`E`), cấp cứu phải chuyển hướng sân gần nhất, mất thủy lực (cánh tà kẹt, càng thả chậm).
 - **Buồng lái:** màn hình PFD (chân trời, băng tốc độ có dải thất tốc, độ cao, ILS), bản đồ ND có radar thời tiết, lái tự động (`Z`, `J` bay tới điểm tiếp cận, `,` `.` `[` `]` `-` `=` chỉnh), tua nhanh `N`, giọng báo độ cao tiếng Anh như máy bay thật.
 
 Phím: `W`/`S` chúi/ngóc, `A`/`D` nghiêng, `Q`/`E` bàn đạp, `R`/`F` ga (giữ `F` trên đất để đảo chiều lực đẩy), `G` càng, `C`/`X` cánh tà, `Space` phanh, `L` phanh khí, `V` góc nhìn, `M` bản đồ lớn, `P` tạm dừng. Có điều khiển cảm ứng trên điện thoại.
 
-Mã: `data.js` (máy bay, độ khó, sân bay, chuyến bay — mọi con số cân bằng), `terrain.js` (địa hình, đường băng, ILS, gió), `sim.js` (mô hình bay luật lái điện tử, không cần Three.js), `flight.js` (luật chơi: hài lòng, sự cố, kết quả), `world.js` + `models.js` (cảnh 3D, máy bay), `hud.js` (PFD, ND), `audio.js`, `main.js`. Kiểm thử `tests/cotruong.test.js` có một phi công tự động bay trọn cả 8 chuyến.
+Mã: `data.js` (máy bay, độ khó, sân bay, chuyến bay — mọi con số cân bằng), `terrain.js` (địa hình, đường băng, ILS, gió), `sim.js` (mô hình bay luật lái điện tử, không cần Three.js), `flight.js` (luật chơi: hài lòng, sự cố, kết quả), `economy.js` (hãng bay: sửa, nâng cấp, mua máy bay), `world.js` + `models.js` (cảnh 3D, máy bay), `hud.js` (PFD, ND), `audio.js`, `main.js`. Kiểm thử `tests/cotruong.test.js` có một phi công tự động bay trọn cả 8 chuyến.
 
 ## Đèn Khuya (kinh dị ca đêm)
 

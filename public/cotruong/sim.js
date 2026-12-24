@@ -22,13 +22,14 @@ export function makeControls() {
 /**
  * Máy bay chở khách.
  * env.ground(x,z) -> {h, water, rwy}; env.air(p,t) -> {wind, turb}.
- * opts: { law: 'normal'|'direct', autoLevel, autoRudder, crashFpm }
+ * opts: { law: 'normal'|'direct', autoLevel, autoRudder, crashFpm, fuelWeight, fuelRef }
+ * fuelWeight/fuelRef: mỗi kg dầu nhiều hơn fuelRef làm máy bay nặng thêm fuelWeight kg (0 = bỏ qua).
  */
 export class Airliner {
   constructor(spec, env, opts = {}) {
     this.spec = spec;
     this.env = env;
-    this.opts = { law: 'normal', autoLevel: false, autoRudder: true, crashFpm: 1000, ...opts };
+    this.opts = { law: 'normal', autoLevel: false, autoRudder: true, crashFpm: 1000, fuelWeight: 0, fuelRef: 0, ...opts };
     this.events = [];
     this.reset({ pos: [0, 0, 0], hdg: 0, ias: 0, onGround: true });
   }
@@ -68,6 +69,8 @@ export class Airliner {
   get fpm() { return this.vs * UNITS.FPM; }
   get bankDeg() { return this.phi / DEG; }
   get pitchDeg() { return this.theta / DEG; }
+  /** Khối lượng hiện tại (kg), gồm phần dầu chênh so với mức chuẩn. */
+  get mass() { return this.spec.mass + this.opts.fuelWeight * (this.fuel - this.opts.fuelRef); }
   /** Lực đẩy hiện tại của từng động cơ (N, âm là đảo chiều). */
   thrustOf(e) {
     const s = this.spec;
@@ -77,7 +80,7 @@ export class Airliner {
   /** Tốc độ thất tốc hiện tại (kt) với hệ số tải 1. */
   stallKt() {
     const s = this.spec, clmax = s.clmax + lerpTable(FLAPS.dCLmax, this.flap);
-    return Math.sqrt((2 * s.mass * G) / (1.225 * s.wing * clmax)) * UNITS.KT;
+    return Math.sqrt((2 * this.mass * G) / (1.225 * s.wing * clmax)) * UNITS.KT;
   }
 
   /** Bật/tắt lái tự động, giữ độ cao, hướng và tốc độ hiện tại. */
@@ -187,7 +190,7 @@ export class Airliner {
   }
 
   _air(dt, c, T, qS, cl0, clmax, cdx, asym, air, wg) {
-    const s = this.spec, o = this.opts, m = s.mass;
+    const s = this.spec, o = this.opts, m = this.mass;
     const normal = o.law === 'normal';
 
     // ---- Lăn (nghiêng cánh) ----
@@ -297,7 +300,7 @@ export class Airliner {
   }
 
   _ground(dt, c, T, qS, cl0, cdx, r) {
-    const s = this.spec, m = s.mass;
+    const s = this.spec, m = this.mass;
     // Xoay mũi khi cất cánh
     const iasKt = this.ias;
     if (c.pitch > 0.1 && iasKt > s.vr * 0.82) this.theta += c.pitch * 3.2 * DEG * dt;
@@ -308,7 +311,7 @@ export class Airliner {
     const L = qS * cl;
     const N = Math.max(0, m * G - L);
     const brake = c.brake || (this.landed && c.throttle < 0.15);
-    const mu = brake ? 0.32 : 0.018;
+    const mu = brake ? 0.32 * (s.brakeK || 1) : 0.018;
     const a = (T - qS * (cdx + s.k * cl * cl) - mu * N * Math.sign(this.gs || 1)) / m;
     this.gs = Math.max(0, this.gs + a * dt);
     if (this.gs === 0 && T > 0 && a > 0) this.gs = a * dt;

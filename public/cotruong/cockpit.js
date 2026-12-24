@@ -839,7 +839,7 @@ export class Cockpit {
     g.strokeStyle = '#2a2f35'; g.beginPath(); g.moveTo(8, H - 70); g.lineTo(W - 8, H - 70); g.stroke();
     g.textAlign = 'left'; g.font = '600 12px sans-serif'; g.fillStyle = '#9fb0bf';
     const kv = (x, y, k, v, col = '#4dff7c') => { g.fillStyle = '#9fb0bf'; g.font = '600 12px sans-serif'; g.fillText(k, x, y); g.fillStyle = col; g.font = 'bold 13px monospace'; g.fillText(v, x + 44, y); };
-    kv(10, H - 48, 'GW', Math.round((this.spec.mass + s.fuel) / 100) / 10 + ' T');
+    kv(10, H - 48, 'GW', Math.round(s.mass / 100) / 10 + ' T');
     kv(10, H - 26, 'FU', Math.round(s.fuel0 - s.fuel) + ' KG');
     kv(W / 2 + 6, H - 48, 'BAT', this.sys.sw.bat1 || this.sys.sw.bat2 ? '28 V' : '0 V');
     kv(W / 2 + 6, H - 26, 'HYD', s.hydraulic ? '3000' : 'LO', s.hydraulic ? '#4dff7c' : '#ffb020');
