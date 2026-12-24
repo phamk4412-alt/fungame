@@ -1,6 +1,6 @@
 // Mạng cho "Trùng Sinh: 30 Giây": tin nhắn WebSocket có type bắt đầu bằng "ts:".
 //   Client gửi: ts:join {room, name, id, color, mem}; ts:start; ts:s {f, x, y, a, m} (~15 lần/giây, m = kiểu đi)
-//               ts:atk {a}; ts:open; ts:take {cid, u}; ts:close; ts:use {slot, tx, ty}; ts:drop {slot, k}; ts:craft {r};
+//               ts:atk {a}; ts:open {cid}; ts:take {cid, u}; ts:close; ts:use {slot, tx, ty}; ts:drop {slot, k}; ts:craft {r};
 //               ts:ally {target}; ts:betray; ts:board; ts:door (đóng/mở cửa gần nhất)
 //   Server gửi: ts:welcome {id, room, host, map}; ts:map {map}; ts:snap {...}; ts:me {...};
 //               ts:ev {list}; ts:fix {f, x, y}; ts:error {message}
@@ -101,7 +101,7 @@ function handle(ws, msg) {
       break;
     case 'ts:open':
     case 'ts:loot':
-      g.open(id);
+      g.open(id, typeof msg.cid === 'string' ? msg.cid.slice(0, 40) : Number.isInteger(msg.cid) ? msg.cid : null);
       break;
     case 'ts:take':
       g.take(id, typeof msg.cid === 'string' ? msg.cid.slice(0, 40) : Number(msg.cid), Number(msg.u));

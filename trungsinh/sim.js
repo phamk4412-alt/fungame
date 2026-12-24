@@ -856,11 +856,14 @@ class Game {
   /**
    * Mở rương để lục: đồ hiện ra từng món theo thứ tự, món càng xịn càng lâu.
    * Két sắt phải cạy crackSec giây nếu không nhớ mật mã.
+   * @param {string} id
+   * @param {number|string} [cid] thứ người chơi đang trỏ tâm vào; ngoài tầm tay hoặc bỏ trống thì mở thứ gần nhất
    */
-  open(id) {
+  open(id, cid) {
     const s = this.survivors.get(id);
     if (!s || !s.alive || s.boarded || this.phase === 'lobby' || this.phase === 'end') return null;
-    const c = this.nearestLoot(s) || this.nearestLoot(s, true);
+    const aimed = cid != null && this.findBox(cid);
+    const c = aimed && this.inReach(s, aimed) ? aimed : this.nearestLoot(s) || this.nearestLoot(s, true);
     if (!c) return null;
     const crack = c.kind === 'safe' && !s.mem.has('ket') && !(c.cracked && c.cracked.has(s.id)) ? this.cfg.crackSec : 0;
     s.search = { cid: c.id, start: this.t, crack };

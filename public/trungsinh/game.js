@@ -42,13 +42,13 @@ const S = {
   surv: new Map(), zomb: new Map(), me: null, priv: { inv: [], hunger: 100, hint: '' },
   floor: 0, sendT: 0, zoom: 14, mouse: new THREE.Vector2(), keys: new Set(), aim: 0,
   shake: 0, lastHp: 100, flick: 1, phaseT: 0, introShown: false, joined: false,
-  aimX: 0, aimY: 0, search: null, craftOpen: false, stamina: 100, mode: 1, ev: null, fires: [], mem: JSON.parse(localStorage.getItem('ts.mem') || '[]'), gained: null,
+  aimX: 0, aimY: 0, spec: null, deadAt: 0, hover: null, search: null, craftOpen: false, stamina: 100, mode: 1, ev: null, fires: [], mem: JSON.parse(localStorage.getItem('ts.mem') || '[]'), gained: null,
 };
 const me = { f: 0, x: 2.5, y: 7.5, a: 0, onStair: false, alive: false, moving: false };
 window.__ts = { S, me, toScreen: (x, y) => { const v = new THREE.Vector3(x, 0.9, y).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } };
 
 // ---------- renderer / cảnh ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -529,6 +529,7 @@ function addPileMesh(p) {
   g.add(box(0.3, 0.12, 0.2, M('#a33'), 0.22, 0.06, 0.12));
   const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: '#9effa8' }));
   sp.position.y = 0.75; g.add(sp); g.userData.sparkle = sp;
+  const hit = box(0.8, 0.5, 0.8, HIT_MAT, 0.05, 0.25, 0.03, false); hit.visible = false; g.add(hit); // đống nhỏ: nới chỗ trỏ tâm cho dễ trúng
   floorGroup.add(g);
   pileMeshes.set(p.id, g);
 }
@@ -608,6 +609,7 @@ function makeHeli() {
 }
 
 // ---------- nhân vật low-poly ----------
+const HIT_MAT = new THREE.MeshBasicMaterial();
 const skinTones = ['#f1c7a1', '#d9a67a', '#b98157', '#e8b48c'];
 function makeHuman(shirt, opts = {}) {
   const z = !!opts.zombie;
@@ -633,7 +635,9 @@ function makeHuman(shirt, opts = {}) {
   const sh = new THREE.Mesh(new THREE.CircleGeometry(0.35, 12), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = 0.015; g.add(sh);
   const mats2 = [skin, shirtM, pants, hair];
-  return { g, body, torso, head, armL, armR, legL, legR, weapon, mats: mats2, zombie: z, phase: Math.random() * 6, wpn: null, hitT: 0 };
+  // hộp vô hình rộng hơn người một chút để trỏ tâm cho dễ trúng
+  const hit = box(0.7, 1.85, 0.7, HIT_MAT, 0, 0.93, 0, false); hit.visible = false; g.add(hit);
+  return { g, hit, body, torso, head, armL, armR, legL, legR, weapon, mats: mats2, zombie: z, phase: Math.random() * 6, wpn: null, hitT: 0 };
 }
 function setWeapon(h, w) {
   if (h.wpn === w) return;
@@ -985,7 +989,7 @@ function onEvent(e) {
       }
       break;
     case 'zdie': if (here(e.f)) { blood(e.x, e.y, 22, 0.8); decal(e.x, e.y, 0.6); } break;
-    case 'die': if (here(e.f)) { blood(e.x, e.y, 30, 0.8); decal(e.x, e.y, 0.8); } if (e.id === S.id) { flash('#600', 0.9); me.alive = false; } break;
+    case 'die': if (here(e.f)) { blood(e.x, e.y, 30, 0.8); decal(e.x, e.y, 0.8); } if (e.id === S.id) { flash('#600', 0.9); me.alive = false; closeSearch(); S.craftOpen = false; $('craft').style.display = 'none'; } break;
     case 'bite': if (here(e.f)) { Snd.groan(0.25); if (e.tgt === S.id) blood(e.x, e.y, 6); } break;
     case 'loot': {
       const list = e.pile ? S.map.piles : S.map.containers;
@@ -1047,6 +1051,13 @@ function hud() {
   const playing = S.phase !== 'lobby' && S.phase !== 'end';
   ph.className = 'hud glass ' + ({ prologue: 'pro', night: 'night', rescue: 'rescue' }[S.phase] || '') + (playing ? '' : ' hidden');
   document.body.classList.toggle('menu', !playing);
+  const spec = spectating() ? S.surv.get(S.spec) : null;
+  document.body.classList.toggle('spec', spectating());
+  if (spec) {
+    const w = WEAPONS[spec.w] || WEAPONS.tay;
+    setHtml($('spec'), `<div>👁 Đang xem <b>${esc(spec.n)}</b>${spec.b ? ' (máy)' : ''} · ❤️ ${Math.ceil(clamp(spec.hp, 0, 100))} · ${w[0]} ${w[1]} · ${LV(spec.f).name}</div><small><b>Chuột trái</b> người tiếp theo · <b>Chuột phải</b> người trước</small>`);
+  }
+  $('spec').style.display = spec ? 'block' : 'none';
   const big = $('phBig'), lbl = $('phLbl'), clock = $('phClock'), ic = $('phIc');
   if (S.phase === 'prologue') { big.textContent = S.left; lbl.textContent = 'giây trước đại dịch'; }
   else if (S.phase === 'day') { ic.textContent = '☀️'; big.textContent = `NGÀY ${S.day}`; lbl.textContent = S.day === 1 ? 'Lục đồ · tìm vũ khí · đóng cửa nhà' : 'Trời sáng, zombie chậm hơn'; }
@@ -1087,10 +1098,11 @@ function hud() {
     $('floorName').textContent = LV(S.floor).name.toUpperCase();
     let html = '';
     // hai toà đứng cạnh nhau, cống ở dưới cùng
+    const eye = miniEye();
     const order = [[4, 8], [3, 7], [2, 6], [1, 5], [0, -1]];
     const row = (f) => {
       if (f < 0 || f >= S.map.FLOORS) return '<div class="fl empty"></div>';
-      const ppl = S.me && S.me.al && !S.me.bd && S.me.f === f ? `<i style="background:${S.me.color};outline:2px solid #fff"></i>` : ''; // chỉ hiện mình, không lộ người khác
+      const ppl = eye && eye.f === f ? `<i style="background:${eye.color};outline:2px solid #fff"></i>` : ''; // chỉ hiện mình (hoặc người đang xem), không lộ người khác
       const zc = [...S.zomb.values()].filter((z) => z.f === f && !z.npc).length;
       return `<div class="fl ${f === S.floor ? 'cur' : ''}"><span>${LV(f).short}</span><div class="ppl">${ppl}</div><span class="zc">${zc ? '🧟' + zc : ''}</span></div>`;
     };
@@ -1133,6 +1145,7 @@ function hud() {
 }
 // bản đồ nhỏ của tầng đang xem: 16 điểm ảnh một ô
 let miniBase = null, miniKey = '';
+const miniEye = () => (me.alive ? S.me : spectating() ? S.surv.get(S.spec) : null);
 function drawMini() {
   const cv = $('mini'), g = cv.getContext('2d');
   const map = S.map, f = S.floor, P = 16;
@@ -1167,9 +1180,9 @@ function drawMini() {
   for (const p of map.piles) if (p.f === f) { g.fillStyle = '#9effa8'; g.beginPath(); g.arc(p.x * P, p.y * P, 3, 0, 7); g.fill(); }
   for (const [, ff, x, y, r] of S.fires) if (ff === f) { g.fillStyle = 'rgba(255,120,30,.45)'; g.beginPath(); g.arc(x * P, y * P, r * P, 0, 7); g.fill(); }
   for (const z of S.zomb.values()) if (z.f === f) { g.fillStyle = z.npc ? '#c9a0a0' : z.big ? '#ff2a1a' : '#e3412f'; g.beginPath(); g.arc(z.x * P, z.y * P, z.big ? 6 : 4, 0, 7); g.fill(); }
-  // chỉ vẽ chính mình: người chơi khác (kể cả đồng minh) không hiện trên bản đồ
-  const e = S.me;
-  if (e && e.al && !e.bd && e.f === f) {
+  // chỉ vẽ chính mình (chết rồi thì người đang xem): người chơi khác, kể cả đồng minh, không hiện trên bản đồ
+  const e = miniEye();
+  if (e && e.f === f) {
     g.fillStyle = e.color; g.strokeStyle = '#fff'; g.lineWidth = 3;
     g.beginPath(); g.arc(e.x * P, e.y * P, 6, 0, 7); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(e.x * P, e.y * P); g.lineTo(e.x * P + Math.cos(e.a) * 16, e.y * P + Math.sin(e.a) * 16); g.stroke();
@@ -1200,12 +1213,21 @@ function doorAction() {
   return { key: 'G', text: `Đóng cửa ${roomName(d.room)}: chỉ bạn và liên minh vào được` };
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/** Mã tủ hoặc đống đồ đang sáng viền, không có thì null. */
+const aimedLoot = () => (S.hover && S.hover.type === 'loot' ? S.hover.id : null);
 function nearestAction() {
   if (!me.alive || !S.map || S.phase === 'lobby' || S.phase === 'end') return null;
   if (S.phase === 'rescue' && tileAt(me.f, Math.floor(me.x), Math.floor(me.y)) === T.PAD) return { k: 'board', text: `Leo lên trực thăng (còn ${S.seats} chỗ)` };
   let best = null, bd = INTERACT;
-  for (const c of S.map.containers) { if (c.f !== me.f) continue; const d = Math.hypot(c.x + 0.5 - me.x, c.y + 0.5 - me.y); if (d < bd) { bd = d; best = { k: 'loot', text: c.n ? `Lục ${KIND[c.kind]}` : `${KIND[c.kind]} (trống)` + '' }; if (c.kind === 'safe' && c.n) best.text = S.mem.includes('ket') ? 'Mở két sắt (bạn nhớ mật mã)' : 'Cạy két sắt (ồn, mất 8 giây)'; } }
-  for (const p of S.map.piles) { if (p.f !== me.f) continue; const d = Math.hypot(p.x - me.x, p.y - me.y); if (d < bd) { bd = d; best = { k: 'loot', text: 'Nhặt đống đồ' }; } }
+  // thứ đang sáng viền mà trong tầm tay thì được chọn trước, không thì lấy thứ gần nhất
+  const aimed = aimedLoot();
+  const near = (id, d) => { if (d >= INTERACT || (id !== aimed && d >= bd)) return false; bd = id === aimed ? -1 : d; return true; };
+  for (const c of S.map.containers) {
+    if (c.f !== me.f || !near(c.id, Math.hypot(c.x + 0.5 - me.x, c.y + 0.5 - me.y))) continue;
+    best = { k: 'loot', cid: c.id, text: c.n ? `Lục ${KIND[c.kind]}` : `${KIND[c.kind]} (trống)` };
+    if (c.kind === 'safe' && c.n) best.text = S.mem.includes('ket') ? 'Mở két sắt (bạn nhớ mật mã)' : 'Cạy két sắt (ồn, mất 8 giây)';
+  }
+  for (const p of S.map.piles) if (p.f === me.f && near(p.id, Math.hypot(p.x - me.x, p.y - me.y))) best = { k: 'loot', cid: p.id, text: 'Nhặt đống đồ' };
   if (!best && S.phase !== 'prologue') {
     let o = null, od = ALLY;
     for (const e of S.surv.values()) { if (e.id === S.id || !e.al || e.bd || e.f !== me.f) continue; const d = Math.hypot(e.x - me.x, e.y - me.y); if (d < od) { od = d; o = e; } }
@@ -1271,7 +1293,15 @@ addEventListener('mousemove', (e) => {
 });
 // thời gian hồi (giây) để giữ chuột đánh liên tục, khớp với server
 const WEAPON_CD = { tay: 0.55, chao: 0.55, dao: 0.45, bua: 0.6, gay: 0.7, giao: 0.75, xa: 0.8, matau: 0.6, riu: 1.0, katana: 0.45, cua: 0.16, no: 1.3, sungluc: 0.4, sungsan: 1.1 };
-renderer.domElement.addEventListener('mousedown', (e) => { if (e.button === 0) { S.mouseDown = true; doAttack(); } });
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (spectating()) {
+    // vừa chết mà còn đang bấm đánh thì chưa đổi người ngay
+    if (performance.now() - S.deadAt > 700 && (e.button === 0 || e.button === 2)) { Snd.init(); specStep(e.button === 0 ? 1 : -1); }
+    return;
+  }
+  if (e.button === 0) { S.mouseDown = true; doAttack(); }
+});
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mouseup', (e) => { if (e.button === 0) S.mouseDown = false; });
 addEventListener('wheel', (e) => { S.zoom = clamp(S.zoom + Math.sign(e.deltaY) * 1.2, 9, 26); }, { passive: true });
 $('inv').addEventListener('click', (e) => { const s = e.target.closest('.slot'); if (s) useSlot(Number(s.dataset.i)); });
@@ -1297,7 +1327,7 @@ function doAction() {
   const a = nearestAction();
   if (!a) return;
   if (a.k === 'board') send({ type: 'ts:board' });
-  else if (a.k === 'loot') send({ type: 'ts:open' });
+  else if (a.k === 'loot') send(a.cid === aimedLoot() ? { type: 'ts:open', cid: a.cid } : { type: 'ts:open' });
   else if (a.k === 'ally') send({ type: 'ts:ally', target: a.id });
   else if (a.k === 'van') useSlot((S.priv.inv || []).indexOf('van'));
 }
@@ -1497,6 +1527,85 @@ function controlMe(dt) {
   if (S.sendT <= 0) { S.sendT = 1 / 15; send({ type: 'ts:s', f: me.f, x: +me.x.toFixed(3), y: +me.y.toFixed(3), a: +me.a.toFixed(3), m: S.mode }); }
 }
 
+// ---------- xem người khác sau khi chết ----------
+const canWatch = (e) => !!(e && e.id !== S.id && e.al && !e.bd);
+const spectating = () => !me.alive && !!S.map && S.phase !== 'lobby' && S.phase !== 'end';
+/** Chuyển sang người còn sống kế tiếp (dir = 1) hoặc trước đó (dir = -1); người thật xếp trước, máy xếp sau. */
+function specStep(dir) {
+  const list = [...S.surv.values()].filter((e) => e.id !== S.id).sort((a, b) => a.b - b.b);
+  const n = list.length;
+  let i = list.findIndex((e) => e.id === S.spec);
+  if (i < 0) i = dir > 0 ? -1 : n;
+  for (let k = 1; k <= n; k++) {
+    const e = list[(((i + dir * k) % n) + n) % n];
+    if (canWatch(e)) { S.spec = e.id; return; }
+  }
+  S.spec = null;
+}
+/** Người đang được xem; người đó chết hoặc đã lên trực thăng thì tự chuyển sang người kế tiếp. */
+function specTarget() {
+  if (!canWatch(S.surv.get(S.spec))) specStep(1);
+  return S.surv.get(S.spec) || null;
+}
+
+// ---------- viền trắng quanh thứ đang trỏ tâm vào ----------
+const OUTLINE_PX = 2.5;
+// Vẽ hai lượt: lượt đầu đánh dấu (stencil) hình của vật, lượt sau vẽ bản phình to màu trắng ở ngoài phần đã đánh dấu.
+// Lượt sau có so độ sâu nên phần khuất sau tường không hiện viền.
+const olMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });
+const olHull = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false, toneMapped: false, depthWrite: false, side: THREE.DoubleSide,
+  stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc });
+const olPool = [];
+const olSize = new THREE.Vector3(), olMid = new THREE.Vector3(), olScale = new THREE.Vector3(), olM = new THREE.Matrix4();
+const hoverRay = new THREE.Raycaster();
+/** Thứ nằm ngay dưới tâm ngắm: người, zombie, tủ hoặc đống còn đồ. Tường, cửa đóng và tủ trống che mất thì trả về null. */
+function pickHover() {
+  camera.updateMatrixWorld();
+  hoverRay.setFromCamera(S.mouse, camera);
+  const objs = [], owner = new Map();
+  const add = (o, info) => { objs.push(o); owner.set(o, info); };
+  for (const e of S.surv.values()) if (e.id !== S.id && e.h.g.visible) add(e.h.hit, { type: 'surv', id: e.id, g: e.h.g });
+  for (const z of S.zomb.values()) if (z.h.g.visible) add(z.h.hit, { type: 'zomb', id: z.id, g: z.h.g });
+  for (const c of S.map.containers) { const g = cMeshes.get(c.id); if (g) add(g, c.n > 0 ? { type: 'loot', id: c.id, g } : null); }
+  for (const [id, g] of pileMeshes) add(g, { type: 'loot', id, g });
+  if (wallInst) add(wallInst, null);
+  for (const dm of doorMeshes.values()) if (dm.hinge.visible) add(dm.hinge, null);
+  const hit = hoverRay.intersectObjects(objs, true)[0];
+  if (!hit) return null;
+  let o = hit.object;
+  while (o && !owner.has(o)) o = o.parent;
+  return owner.get(o) || null;
+}
+/** Vẽ viền quanh nhóm g (null = tắt). Độ dày tính theo điểm ảnh nên zoom gần hay xa đều như nhau. */
+function drawOutline(g) {
+  let n = 0;
+  if (g) {
+    const px = (OUTLINE_PX * S.zoom) / innerHeight;
+    g.updateWorldMatrix(true, true);
+    g.traverseVisible((o) => {
+      if (!o.isMesh || o.material.isMeshBasicMaterial) return; // bỏ bóng dưới chân, ánh lấp lánh
+      let p = olPool[n];
+      if (!p) {
+        p = [new THREE.Mesh(o.geometry, olMask), new THREE.Mesh(o.geometry, olHull)];
+        p.forEach((m, i) => { m.matrixAutoUpdate = false; m.renderOrder = 20 + i; scene.add(m); });
+        olPool.push(p);
+      }
+      n++;
+      const geo = o.geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      geo.boundingBox.getSize(olSize); geo.boundingBox.getCenter(olMid);
+      olScale.setFromMatrixScale(o.matrixWorld);
+      const grow = (ax) => 1 + (2 * px) / Math.max(1e-3, olSize[ax] * olScale[ax]);
+      const gx = grow('x'), gy = grow('y'), gz = grow('z');
+      p[0].matrix.copy(o.matrixWorld);
+      p[1].matrix.copy(o.matrixWorld).multiply(olM.makeScale(gx, gy, gz).setPosition(olMid.x * (1 - gx), olMid.y * (1 - gy), olMid.z * (1 - gz)));
+      for (const m of p) { m.geometry = geo; m.visible = true; m.matrixWorldNeedsUpdate = true; }
+    });
+  }
+  for (let i = n; i < olPool.length; i++) for (const m of olPool[i]) m.visible = false;
+}
+
 // ---------- ánh sáng theo pha ----------
 const LOOK = {
   lobby: { sun: 1.6, sunC: '#ffe8c8', hemi: 0.7, bg: '#1a1d24', exp: 1.0, cor: 6, flash: 0, fire: 0 },
@@ -1527,8 +1636,9 @@ function lighting(dt, t) {
     c.l.color.set(broken && S.phase !== 'day' ? '#ff6a4a' : '#ffe2b0');
     c.fix.material.emissiveIntensity = 2 * fl;
   }
-  flashlight.intensity = me.alive ? Math.max(cur.flash, under ? 5 : 0) * 8 : 0;
-  meGlow.intensity = me.alive ? 0.6 + cur.flash * 0.25 : 0;
+  const lit = me.alive || (spectating() && S.spec);
+  flashlight.intensity = lit ? Math.max(cur.flash, under ? 5 : 0) * 8 : 0;
+  meGlow.intensity = lit ? 0.6 + cur.flash * 0.25 : 0;
   for (const fi of fires) { fi.fl.intensity = cur.fire * (30 + Math.sin(t * 17 + fi.fl.position.x) * 10); fi.fm.visible = cur.fire > 0.2; fi.fm.scale.y = 0.8 + Math.sin(t * 11 + fi.fl.position.z) * 0.25; }
   if (cityMats) cityMats.win.emissiveIntensity = S.phase === 'night' || S.phase === 'rescue' ? 0.25 : S.phase === 'prologue' || S.phase === 'lobby' ? 0.7 : 0.35;
   if (wallInst && wallInst.userData.glass) wallInst.userData.glass.material.emissiveIntensity = cur.sun * 0.25;
@@ -1545,11 +1655,12 @@ function frame() {
   controlMe(dt);
   if (S.mouseDown && me.alive && performance.now() >= (S.atkReady || 0)) doAttack();
   // tầng đang xem: tầng của mình, chết thì theo người còn sống
-  let focus = me.alive ? { f: me.f, x: me.x, y: me.y } : null;
+  let focus = me.alive ? { f: me.f, x: me.x, y: me.y, a: me.a } : null;
+  if (me.alive) S.spec = null;
+  if (!spectating()) S.deadAt = performance.now();
   if (!focus) {
-    const alive = [...S.surv.values()].filter((e) => e.al && !e.bd);
-    const pickE = alive.find((e) => !e.b) || alive[0];
-    focus = pickE ? { f: pickE.f, x: pickE.x, y: pickE.y } : { f: S.floor, x: 13, y: 7.5 };
+    const pickE = specTarget();
+    focus = pickE ? { f: pickE.f, x: pickE.x, y: pickE.y, a: pickE.a } : { f: S.floor, x: 13, y: 7.5 };
     if (S.phase === 'lobby') focus = { f: 0, x: 13 + Math.sin(t * 0.1) * 4, y: 7.5 };
   }
   S.floor = focus.f;
@@ -1612,8 +1723,10 @@ function frame() {
   camera.top = S.zoom / 2; camera.bottom = -S.zoom / 2; camera.left = (-S.zoom * asp) / 2; camera.right = (S.zoom * asp) / 2;
   camera.updateProjectionMatrix();
   sun.position.copy(camTarget).add(v1.set(-8, 20, 6)); sun.target.position.copy(camTarget);
-  flashlight.position.set(me.x, 1.6, me.y); flashlight.target.position.set(me.x + Math.cos(me.a) * 5, 0, me.y + Math.sin(me.a) * 5);
-  meGlow.position.set(me.x, 2.2, me.y);
+  // đèn pin đi theo mình, hoặc theo người đang được xem
+  const fa = focus.a || 0;
+  flashlight.position.set(focus.x, 1.6, focus.y); flashlight.target.position.set(focus.x + Math.cos(fa) * 5, 0, focus.y + Math.sin(fa) * 5);
+  meGlow.position.set(focus.x, 2.2, focus.y);
   lighting(dt, t);
   stepFx(dt);
   updateFires(t);
@@ -1623,6 +1736,8 @@ function frame() {
   const aiming = me.alive && S.phase !== 'lobby' && S.phase !== 'end' && !S.search;
   $('reticle').style.display = aiming ? 'block' : 'none';
   renderer.domElement.style.cursor = aiming ? 'none' : '';
+  S.hover = aiming && S.map ? pickHover() : null;
+  drawOutline(S.hover && S.hover.g);
   if (S.search) renderGrid(false);
   // vòng tiếng động: chỉ hiện khi đang phát ra tiếng
   const nr = me.alive && me.moving ? (S.mode === 2 ? 7 : S.mode === 0 ? 0 : 2.5) * (S.ev && S.ev.k === 'matdien' ? 1.4 : 1) : 0;
