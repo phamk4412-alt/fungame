@@ -230,6 +230,17 @@ test('E mở đúng thứ đang trỏ tâm vào nếu với tới, không thì m
   assert.strictEqual(g.open('h', fridge.id).cid, fridge.id);
 });
 
+test('số zombie kéo tới cả trận bớt đúng 10%, phần lẻ dồn sang đợt sau', () => {
+  const g = started();
+  const sp = CONFIG.spawn;
+  assert.strictEqual(sp.rateK, 0.9);
+  let full = 0, got = 0;
+  const add = (n) => { full += n; g.queueSpawn(n); got += g.spawnQueue; assert.ok(Math.abs(got - full * 0.9) <= 0.5 + 1e-6, `${got} / ${full}`); };
+  for (let d = 1; d <= CONFIG.days; d++) { add(sp.dayBase + sp.dayPerDay * d); add(sp.nightBase + sp.nightPerDay * d); }
+  add(sp.nightBase + sp.nightPerDay * CONFIG.days);
+  assert.deepStrictEqual([full, got], [113, 102]);
+});
+
 test('lấy vũ khí kém hơn thì vào túi, bấm số để cầm', () => {
   const g = started();
   const h = g.survivors.get('h');

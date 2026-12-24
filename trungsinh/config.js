@@ -48,6 +48,7 @@ const CONFIG = {
   },
   brute: { hp: 420, dmg: 24, speedK: 0.85, doorK: 4 }, // zombie khổng lồ (sự kiện đêm)
   spawn: {
+    rateK: 0.9, // hệ số nhân số zombie kéo tới mỗi ngày, mỗi đêm (0.9 = bớt 10%)
     residentsPerFloor: 2, // hàng xóm hoá zombie lúc dịch bùng
     dayBase: 1,
     dayPerDay: 2,
