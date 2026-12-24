@@ -199,6 +199,9 @@ kbd.k{background:#fff;color:#000;border-radius:5px;padding:1px 7px;font-weight:8
 .pill{left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:22px;font-size:13px;display:none;white-space:nowrap;box-shadow:var(--shadow);font-weight:600}
 #event{top:150px;background:rgba(90,12,6,.82);border:1px solid rgba(255,90,60,.55)}
 #forecast{top:150px;background:rgba(20,30,70,.8);border:1px solid rgba(120,160,255,.5)}
+#spec{bottom:24px;text-align:center;background:rgba(12,14,22,.86);border:1px solid var(--line2);font-size:15px;padding:10px 22px}
+#spec small{display:block;margin-top:5px;font-size:12px;color:var(--dim);font-weight:500}#spec small b{color:#fff}
+body.spec #hotbar,body.spec #bars,body.spec #keys{display:none}
 #invite{bottom:150px;background:rgba(16,60,30,.9);border:1px solid var(--green)}
 #reticle{position:fixed;z-index:3;pointer-events:none;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid rgba(255,255,255,.75);border-radius:50%;display:none;box-shadow:0 0 6px rgba(0,0,0,.6)}
 #reticle::before,#reticle::after{content:'';position:absolute;background:rgba(255,255,255,.85);left:50%;top:50%}
@@ -235,6 +238,7 @@ kbd.k{background:#fff;color:#000;border-radius:5px;padding:1px 7px;font-weight:8
   <div class="dropTip">🗑️ Vứt đồ: 1–6 món trong túi · 0 vũ khí đang cầm</div>
 </div>
 <div class="hud" id="prompt"></div>
+<div class="hud pill" id="spec"></div>
 <div class="hud pill" id="invite"></div>
 <div class="hud pill" id="event"></div>
 <div class="hud pill" id="forecast"></div>

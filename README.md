@@ -140,6 +140,7 @@ Hình ảnh 3D low-poly nhìn chéo (Three.js từ CDN): tường phía trước
 - **Máu và thức ăn:** mỗi người có 100 máu và thanh thức ăn tối đa 100. Băng gạc hồi 30 máu. Khi thức ăn trên 90 thì cứ 2 giây hồi 1 máu; đói về 0 thì mất máu dần.
 - **Vứt đồ:** món vứt ra nằm thành đống dưới chân, ai cũng nhặt được, nên dùng để dọn túi hoặc đưa đồ cho đồng minh. Súng, nỏ đã vứt thì nhặt lại không kèm đạn mới.
 - **Viền trắng:** trỏ tâm vào người, zombie hoặc tủ, đống còn đồ thì thứ đó có viền trắng. Bị tường hay cửa đóng che thì không hiện viền. Bấm E thì lục đúng thứ đang sáng viền nếu với tới, không thì lục thứ gần nhất.
+- **Xem người khác sau khi chết:** bấm chuột trái để chuyển sang người còn sống tiếp theo, chuột phải để quay lại người trước (người thật xếp trước, hàng xóm máy xếp sau). Người đang xem chết thì tự chuyển sang người kế. Khi mọi người thật đều đã chết thì trận kết thúc luôn, trừ lúc trực thăng đang đón.
 - **Bản đồ nhỏ** chỉ hiện bạn, zombie, cửa và đồ; không hiện người chơi khác, kể cả đồng minh.
 - **Lục rương:** mở tủ ra là một lưới ô, mỗi món hiện đúng kích thước nhưng bị che đen, có kính lúp xoay. Đồ hiện ra lần lượt, đồ càng xịn chờ càng lâu (mì 0,6 giây, rìu 2,6 giây). Két sắt phải cạy 8 giây (ồn) nếu không nhớ mật mã.
 - **Tiếng động:** zombie chỉ nhìn thấy ở gần; xa hơn thì chúng nghe tiếng chạy, tiếng đánh, đập cửa, nổ bom rồi tìm tới. Vòng tròn dưới chân cho biết mình đang ồn tới đâu.
