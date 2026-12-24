@@ -1,6 +1,7 @@
 // Cơ Trưởng — vòng lặp game, điều khiển, giao diện, lưu tiến trình.
 import * as THREE from 'three';
 import { PLANES, FLIGHTS, DIFFICULTY, DIFF_ORDER, AIRPORTS, TIMES, UNITS, FLAPS, ECONOMY, FUEL, UPGRADES } from './data.js';
+import { ACTIONS } from './incidents.js';
 import { REAL_FLIGHTS, REAL_PLANES, REAL_RULES } from './real.js';
 import { Flight, money, scheduleFor, fuelFor, paxFor } from './flight.js';
 import { ensureAirline, newSave, isOldSave, upgradedSpec, repairCost, isGrounded, repair, upgradeCost, buyUpgrade, buyBlock, buyPlane, dailyStatus, claimDaily, settle, settleReal } from './economy.js';
@@ -127,8 +128,7 @@ function show(id) { for (const s of document.querySelectorAll('.screen')) s.clas
 
 const fmtClock = (h) => { h = ((h % 24) + 24) % 24; const m = Math.floor(h * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 const CLOCK_SPEED = 10; // 1 giây chơi = 10 giây trên đồng hồ
-const clockSpeed = (def) => (def.real ? 1 : CLOCK_SPEED); // chuyến có thật chạy theo giờ thật
-const gameClock = (def, t) => (def.real ? def.real.clock : TIMES[def.time].clock) + (t * clockSpeed(def)) / 3600;
+const gameClock = (def, t) => TIMES[def.time].clock + (t * CLOCK_SPEED) / 3600; // chuyến có thật dùng flight.realClock
 const rwNum = (h) => String(Math.round((((h % 360) + 360) % 360) / 10) || 36).padStart(2, '0');
 
 // ---------- Xưởng bay ----------
@@ -184,7 +184,7 @@ const srcHtml = (r) => 'Nguồn: ' + r.src.map(([t, u]) => `<a href="${u}" targe
 
 /** Tóm tắt chuyến có thật: không chọn máy bay hay mua dầu, vì mọi thứ giữ theo chuyến thật. */
 function showRealBrief(def) {
-  const r = def.real, p = REAL_PLANES[def.plane], air = def.start && def.start.air;
+  const r = def.real, p = REAL_PLANES[def.plane];
   $('briefBody').innerHTML = `
     <div class="bh"><span class="code">${def.code}</span><h2>${def.name}</h2><span class="chip sel d-ac" style="cursor:default">Chuyến có thật</span></div>
     <p class="sub">${r.blurb}</p>
@@ -193,23 +193,31 @@ function showRealBrief(def) {
       <div><small>Đường bay</small><b style="font-size:16px">${r.route}</b></div>
       <div><small>Máy bay</small><b>${p.name}</b></div>
       <div><small>Trên máy bay</small><b>${r.onboard} người</b></div>
-      <div><small>Bắt đầu ở</small><b>${air ? air.alt.toLocaleString('vi-VN') + ' ft' : 'Đường băng'}</b></div>
-      <div><small>${air && !air.out ? 'Cách nơi đáp' : 'Bay từ'}</small><b>${air && !air.out ? Math.round(air.dist / 1000) + ' km' : AIRPORTS[def.from].name}</b></div>
+      <div><small>Cất cánh từ</small><b>${AIRPORTS[def.from].name}</b></div>
+      <div><small>Tốc độ kéo mũi</small><b>${p.vr} kt</b></div>
     </div>
     <p class="note"><b>${r.role}.</b> ${r.stand}.</p>
     <div class="cond">
-      <div class="w"><h4>VIỆC CẦN LÀM</h4><ul>${r.tasks.map((t) => `<li>${t}</li>`).join('')}</ul></div>
-      <div class="l"><h4>LƯU Ý</h4><ul><li>Phím <b>O</b> (nút Xử lý): bước xử lý tiếp theo của tổ lái</li><li>Phím <b>N</b>: tua nhanh khi còn trên 5.000 ft</li><li>Không có bảo vệ chống thất tốc, trừ khi có ghi khác</li><li>Bay hỏng không mất tiền và không làm hư máy bay của hãng</li></ul></div>
+      <div class="w"><h4>BẢNG THAO TÁC (phím 1–6)</h4><ul>${ACTIONS.map((a) => `<li><b>${a.key}</b> ${a.name(null)}</li>`).join('')}</ul></div>
+      <div class="l"><h4>LƯU Ý</h4><ul><li>Khi có chuyện, game chỉ báo máy bay đang bị gì. Xử lý thế nào là do bạn</li><li>Bạn cất cánh và leo như bình thường, sự cố xảy ra sau</li><li>Phím <b>Z</b> rồi <b>N</b>: lái tự động leo và tua nhanh, tự dừng trước khi có chuyện</li><li>Không có bảo vệ chống thất tốc, trừ khi có ghi khác</li><li>Bay hỏng không mất tiền và không làm hư máy bay của hãng</li></ul></div>
       <div class="s"><h4>3 SAO</h4><ul>${def.inc.kind === 'upset'
     ? `<li>★ Đưa máy bay về bay bằng</li><li>★ Mất không quá ${def.inc.maxLossFt.toLocaleString('vi-VN')} ft độ cao</li><li>★ Kéo cần không quá ${def.inc.maxG}g</li>`
     : `<li>★ Máy bay hư thêm dưới ${REAL_RULES.maxDamage}%</li><li>★ Khách bình tĩnh ≥ ${REAL_RULES.calmSat}% (bấm K phát thanh)</li><li>★ Chạm đất ≤ ${REAL_RULES.softFpm} ft/phút${def.inc.ditch ? `, chạm nước ≤ ${REAL_RULES.ditchFpm}` : ''}</li>`}</ul></div>
-    </div>`;
+    </div>${COLD_ROW}`;
+  coldChips(def);
   $('goBtn').disabled = false;
-  $('goBtn').textContent = air ? '✈ Bắt đầu' : '✈ Cất cánh';
+  $('goBtn').textContent = '✈ Cất cánh';
   $('status').textContent = '';
   show('brief');
 }
 
+const COLD_ROW = '<div class="row startopt"><label>Khởi động máy bay</label><div class="chips" id="coldChips"></div><p class="note">Buồng lái lạnh: máy bay tắt hết, bạn tự bật ắc quy, APU, bơm dầu, đèn và khởi động từng động cơ bằng các nút trong buồng lái (có vòng vàng chỉ nút tiếp theo, phím <b>U</b> để tự làm). Đồng hồ lịch bay chờ bạn khởi động xong.</p></div>';
+/** Hai lựa chọn khởi động máy bay trong COLD_ROW. */
+function coldChips(def) {
+  const cc = $('coldChips');
+  chip(cc, '🔌 Buồng lái lạnh (tự bấm nút)', state.cold, () => { state.cold = true; setPref('cold', '1'); showBrief(def); });
+  chip(cc, '✈ Động cơ chạy sẵn', !state.cold, () => { state.cold = false; setPref('cold', '0'); showBrief(def); });
+}
 function showBrief(def) {
   if (!$('brief').classList.contains('show')) $('brief').querySelector('.panel').scrollTop = 0;
   if (curDef !== def) fuelX = null;
@@ -252,7 +260,7 @@ function showBrief(def) {
       <div class="l"><h4>THẤT BẠI KHI</h4><ul><li>Rơi, va núi, chạm đất quá ${d.crashFpm} ft/phút</li><li>Hạ cánh khi chưa thả càng, trượt khỏi đường băng</li><li>Hạ nhầm sân bay (trừ khi khẩn cấp)</li><li>Khách bất mãn, trễ gấp 2,6 lần lịch</li></ul></div>
       <div class="s"><h4>3 SAO</h4><ul><li>★ Đến trước ${fmtClock(gameClock(def, sched))}</li><li>★ Khách hài lòng ≥ 80%</li><li>★ Chạm đất ≤ 300 ft/phút, không hư hại</li></ul></div>
     </div>
-    ${air ? '' : `<div class="row startopt"><label>Khởi động máy bay</label><div class="chips" id="coldChips"></div><p class="note">Buồng lái lạnh: máy bay tắt hết, bạn tự bật ắc quy, APU, bơm dầu, đèn và khởi động từng động cơ bằng các nút trong buồng lái (có vòng vàng chỉ nút tiếp theo, phím <b>U</b> để tự làm). Đồng hồ lịch bay chờ bạn khởi động xong.</p></div>`}`;
+    ${air ? '' : COLD_ROW}`;
   const pc = $('planeChips');
   for (const id of Object.keys(PLANES)) if (save.planes[id]) chip(pc, PLANES[id].name, id === save.sel, () => { save.sel = id; writeSave(); showBrief(def); });
   chip(pc, '🔧 Xưởng bay', false, () => showHangar(() => showBrief(def)));
@@ -260,11 +268,7 @@ function showBrief(def) {
   for (const o of FUEL.options) chip(fc, o.name + (o.x === d.fuel ? ' (gợi ý)' : ''), o.x === fx, () => { fuelX = o.x; showBrief(def); });
   bindRepair($('briefBody'), () => showBrief(def));
   $('goBtn').disabled = grounded;
-  if (!air) {
-    const cc = $('coldChips');
-    chip(cc, '🔌 Buồng lái lạnh (tự bấm nút)', state.cold, () => { state.cold = true; setPref('cold', '1'); showBrief(def); });
-    chip(cc, '✈ Động cơ chạy sẵn', !state.cold, () => { state.cold = false; setPref('cold', '0'); showBrief(def); });
-  }
+  if (!air) coldChips(def);
   $('status').textContent = '';
   show('brief');
 }
@@ -292,7 +296,7 @@ function startFlight(def, diffId) {
   scene.add(plane.group);
   plane.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   const ground = !(def.start && def.start.air);
-  sys = new Systems(flight.sim, { cold: ground && state.cold && !def.real, jet: flight.spec.model.jet });
+  sys = new Systems(flight.sim, { cold: ground && state.cold, jet: flight.spec.model.jet });
   if (cockpit) cockpit.dispose();
   cockpit = new Cockpit(flight.spec, sys, flight, { key: (k) => { if (KEY_ONCE[k]) KEY_ONCE[k](); }, ctl, state, sound }, !!T.night);
   state.auto = 0; state.autoT = 0; state.everRan = !sys.cold; state.warnList = [];
@@ -306,8 +310,8 @@ function startFlight(def, diffId) {
   $('tbCode').textContent = def.code;
   $('tbRoute').textContent = def.real ? def.real.date : `${def.from} → ${def.to}`;
   document.body.classList.toggle('real', !!def.real);
-  $('tbClockBox').hidden = !!(def.real && def.real.noClock);
-  buildSeats();
+  state.legSeen = 0; state.legHold = 0; $('leg').classList.remove('show');
+  buildSeats(); buildActs();
   $('hud').classList.remove('hidden');
   $('msgs').innerHTML = '';
   state.running = true; state.paused = false;
@@ -316,6 +320,34 @@ function startFlight(def, diffId) {
   sound.chime();
   camSnap = true;
   window.__ct.flight = flight;
+}
+
+/** Bảng thao tác của chuyến có thật: lúc nào cũng đủ mọi nút, không gợi ý nút nào cần bấm. */
+function buildActs() {
+  const el = $('actBtns'); el.innerHTML = '';
+  document.body.classList.toggle('acts', !touch);
+  sys.onToggle = null;
+  if (!flight.incident) return;
+  for (const a of ACTIONS) {
+    const b = document.createElement('button');
+    b.dataset.act = a.id; b.onclick = () => doAct(a.id);
+    el.appendChild(b);
+  }
+  // Công tắc trong buồng lái cũng làm được các việc này khi đang bay
+  sys.onToggle = (id) => {
+    if (flight.sim.onGround) return;
+    if (id === 'apuStart') doAct('apu');
+    const m = /^master(\d)$/.exec(id);
+    if (m) doAct(sys.sw.master[m[1]] ? 'relight' : m[1] === '0' ? 'offL' : 'offR');
+  };
+}
+function doAct(id) { if (state.running && !state.paused && state.legHold <= 0 && flight.act(id)) sound.chime(false); }
+function updateActs(i) {
+  if (!i) return;
+  for (const b of $('actBtns').children) { const a = ACTIONS.find((x) => x.id === b.dataset.act), h = `<kbd>${a.key}</kbd>${a.name(i)}`; if (b._h !== h) { b._h = h; b.innerHTML = h; } b.classList.toggle('on', a.on(i)); }
+  const st = i.status, h = st.map((x) => `<li>${x}</li>`).join(''), el = $('actStat');
+  if (el._h !== h) { el._h = h; el.innerHTML = h; }
+  $('actStatBox').hidden = !st.length;
 }
 
 function buildSeats() {
@@ -335,7 +367,7 @@ function noAutopilot() {
   return true;
 }
 /** Chuyến có thật được tua nhanh cả khi lái tay, miễn là còn cao và máy bay đang ổn. */
-const canWarp = () => { const s = flight.sim; return !s.onGround && flight.aglFt > 5000 && !s.stall && Math.abs(s.bankDeg) < 40 && !flight.incident.locked && flight.incident.p.kind !== 'upset'; };
+const canWarp = () => { const s = flight.sim, i = flight.incident; if (i.soon) return false; if (!i.stage && s.ap.on) return s.flap < 0.1 && s.gear < 0.1; return !s.onGround && flight.aglFt > 5000 && !s.stall && Math.abs(s.bankDeg) < 40 && !flight.incident.locked && flight.incident.p.kind !== 'upset'; };
 const KEY_ONCE = {
   g: () => {
     const s = flight.sim;
@@ -349,7 +381,7 @@ const KEY_ONCE = {
     else if (flight.def.real && max < 4) flight.say(max ? `Chỉ thả cánh tà tới mức ${max}.` : 'Không có lực để thả cánh tà.', 'warn', 3);
     else if (!flight.sim.hydraulic) flight.say('Cánh tà kẹt ở 1 vì mất thủy lực.', 'warn', 3);
   },
-  o: () => { if (flight.act()) sound.chime(false); },
+  o: () => { if (flight.incident) document.body.classList.toggle('acts'); },
   x: () => { if (ctl.flaps > 0) ctl.flaps--; },
   b: () => { flight.setBelt(!flight.belt); sound.chime(false); },
   k: () => { if (flight.announce()) sound.chime(); },
@@ -357,10 +389,12 @@ const KEY_ONCE = {
     const s = flight.sim;
     if (noAutopilot()) return;
     if (s.ap.on) { s.setAutopilot(false); flight.say('Lái tự động: TẮT', 'info', 2); sound.warn(); state.tscale = 1; }
+    else if (flight.incident && flight.incident.departing) { if (flight.climbAp()) flight.say(`Lái tự động: BẬT, leo tới ${flight.def.climb.alt.toLocaleString('vi-VN')} ft theo đường bay`, 'good', 3); else flight.say('Chỉ bật lái tự động khi đang bay.', 'warn', 2); }
     else if (s.setAutopilot(true)) flight.say(`Lái tự động: BẬT · giữ ${Math.round(s.ap.alt * UNITS.FT)} ft, hướng ${Math.round(s.hdgDeg)}°, ${s.ap.ias} kt`, 'good', 3);
     else flight.say('Chỉ bật lái tự động khi đang bay.', 'warn', 2);
   },
   j: () => {
+    if (flight.incident && flight.incident.departing) { if (!flight.sim.ap.on) KEY_ONCE.z(); return; } // chưa tới lúc quay về hạ cánh
     const s = flight.sim; const e = flight.ils.point(15000);
     const brg = Math.atan2(e[0] - s.pos[0], -(e[2] - s.pos[2]));
     if (noAutopilot() || (!s.ap.on && !s.setAutopilot(true))) return;
@@ -372,8 +406,8 @@ const KEY_ONCE = {
   '-': () => { flight.sim.ap.ias -= 5; }, '=': () => { flight.sim.ap.ias += 5; },
   n: () => {
     const s = flight.sim;
-    if (flight.def.real ? !canWarp() : !s.ap.on) { flight.say(flight.def.real ? 'Chỉ tua nhanh được khi bay êm trên 5.000 ft.' : 'Tua nhanh chỉ dùng khi bật lái tự động (Z).', 'warn', 3); return; }
-    state.tscale = state.tscale >= 4 ? 1 : state.tscale * 2;
+    if (flight.def.real ? !canWarp() : !s.ap.on) { flight.say(flight.def.real ? (flight.incident.departing ? 'Thu càng, thu cánh tà và bật lái tự động (Z) rồi mới tua nhanh được.' : 'Lúc này không tua nhanh được: phải bay êm, trên 5.000 ft.') : 'Tua nhanh chỉ dùng khi bật lái tự động (Z).', 'warn', 3); return; }
+    state.tscale = state.tscale >= (flight.def.real ? REAL_RULES.warp : 4) ? 1 : state.tscale * 2;
   },
   v: () => { const order = ['chase', 'cockpit', 'flyby', 'orbit']; state.view = order[(order.indexOf(state.view) + 1) % order.length]; setPref('view', state.view); state.look.yaw = 0; state.look.pitch = 0; camSnap = true; state.flyby = null; },
   l: () => { ctl.spoiler = !ctl.spoiler; flight.say(ctl.spoiler ? 'Phanh khí (spoiler): BẬT' : 'Phanh khí: THU', 'info', 2); },
@@ -394,6 +428,8 @@ addEventListener('keydown', (e) => {
   keys.add(k);
   if (state.paused && k !== 'p' && k !== 'escape') return;
   if (KEY_ONCE[k]) KEY_ONCE[k]();
+  const act = flight.incident && ACTIONS.find((a) => a.key === k);
+  if (act) doAct(act.id);
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
@@ -602,7 +638,7 @@ function warnings() {
   if (dead.length && dead.length < s.engines.length && s.fuel > 0) out.push([`ĐỘNG CƠ ${dead.join(', ')} HỎNG`, 'amber']);
   if (f.incident) out.push(...f.incident.warnings);
   if (!s.hydraulic && !(f.incident && f.incident.rat)) out.push(['MẤT THỦY LỰC', 'amber']);
-  if (s.turb > 0.35 && !f.belt) out.push(['XÓC MẠNH! BẬT ĐÈN THẮT DÂY (B)', 'amber']);
+  if (s.turb > 0.35 && !f.belt) out.push([f.incident ? 'XÓC MẠNH' : 'XÓC MẠNH! BẬT ĐÈN THẮT DÂY (B)', 'amber']);
   if (f.emergency === 'medical' && !s.landed) {
     const left = Math.max(0, f.medicalDeadline - f.t);
     out.push([`CẤP CỨU: còn ${Math.ceil(left * CLOCK_SPEED / 60)} phút để hạ cánh`, 'amber']);
@@ -631,7 +667,7 @@ function hintText() {
     const look = state.view === 'cockpit' ? 'Nút cần bấm có <b>vòng vàng</b>.' : 'Bấm <b>V</b> vào buồng lái để thấy nút.';
     return `Khởi động ${i + 1}/${CHECKLIST.length}: <b>${st.text}</b><br><small>${look} Phím <b>U</b>: cơ phó làm giúp.</small>`;
   }
-  if (f.incident) return s.landed ? '' : f.incident.prompt;
+  if (f.incident) return '';
   if (!(f.def.tutorial || f.diff.id === 'de')) return '';
   const ph = f.phase;
   if (ph === 'ground') {
@@ -678,11 +714,12 @@ function updateHUD(dt) {
   const f = flight, s = f.sim, def = f.def;
   drawPFD(pfdG, 380, 270, f);
   drawND(ndG, 250, 250, f, state.ndBig ? 30000 : f.distDest < 14000 ? 8000 : def.real ? Math.max(18000, f.distDest * 1.25) : 18000);
-  updateRealFx(f.incident);
+  updateRealFx(f.incident); updateActs(f.incident);
   hudT += dt;
   if (hudT < 0.15) return;
   hudT = 0;
-  $('tbClock').textContent = fmtClock(gameClock(def, f.t));
+  $('tbClockBox').hidden = !!def.real && f.realClock == null;
+  $('tbClock').textContent = fmtClock(def.real ? f.realClock || 0 : gameClock(def, f.t));
   $('tbEta').textContent = fmtClock(gameClock(def, f.sched));
   const late = f.late;
   const lateEl = $('tbLate');
@@ -696,7 +733,8 @@ function updateHUD(dt) {
   $('tbSatN').textContent = Math.round(sat) + '%';
   const fr = s.fuel / s.fuel0;
   const fi = $('tbFuel'); fi.style.width = (fr * 100) + '%'; fi.style.background = fr < 0.15 ? '#ff4d3d' : fr < 0.3 ? '#ffd54a' : '#4fc3ff';
-  $('tbFuelN').textContent = Math.round(s.fuel).toLocaleString('vi-VN') + ' kg';
+  if (def.noGauge) fi.style.width = '0';
+  $('tbFuelN').textContent = def.noGauge ? 'đồng hồ hỏng' : Math.round(s.fuel).toLocaleString('vi-VN') + ' kg';
   const hi = $('tbHull'); hi.style.width = (100 - s.damage) + '%'; hi.style.background = s.damage > 50 ? '#ff4d3d' : s.damage > 15 ? '#ffd54a' : '#4dff7c';
   $('belt').classList.toggle('on', f.belt);
   // Ghế khách đổi màu theo tâm trạng
@@ -807,7 +845,7 @@ function flyAgain() {
   if (curDef.real || !isGrounded(save, save.sel)) { startFlight(curDef, curDiff); return; }
   leaveFlight(); showBrief(curDef);
 }
-function leaveFlight() { state.running = false; updateRealFx(null); $('hud').classList.add('hidden'); }
+function leaveFlight() { state.running = false; $('leg').classList.remove('show'); updateRealFx(null); $('hud').classList.add('hidden'); }
 
 // ---------- Vòng lặp ----------
 let last = performance.now();
@@ -819,7 +857,15 @@ function frame(now) {
 }
 function step(dt) {
   if (!state.running) return;
-  if (!state.paused && !flight.result) {
+  // Chuyển chặng: màn đen có chữ, mô phỏng đứng yên cho tới khi mở lại
+  if (flight.leg !== state.legSeen) {
+    const L = flight.def.legs[flight.leg - 1];
+    state.legSeen = flight.leg; state.legHold = 3; state.tscale = 1; camSnap = true;
+    $('leg').innerHTML = `<b>${L.title}</b><span>${L.text}</span>`; $('leg').classList.add('show');
+    state.flyby = null;
+  }
+  if (state.legHold > 0 && !state.paused) { state.legHold -= dt; if (state.legHold <= 0) $('leg').classList.remove('show'); }
+  else if (!state.paused && !flight.result) {
     readControls(dt);
     flight.update(dt * state.tscale, ctl);
     sys.update(dt * state.tscale);

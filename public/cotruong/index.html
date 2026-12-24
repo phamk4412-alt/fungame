@@ -53,10 +53,10 @@
         <span><b>Space</b> · <b>L</b></span><span>Phanh bánh · bật/thu phanh khí (spoiler) để giảm tốc khi hạ độ cao</span>
         <span><b>B</b></span><span>Bật / tắt đèn thắt dây an toàn</span>
         <span><b>K</b></span><span>Phát thanh trấn an hành khách khi có sự cố</span>
-        <span><b>O</b></span><span>Chuyến có thật: bước xử lý tiếp theo của tổ lái (mặt nạ oxy, APU, nổ máy lại…)</span>
+        <span><b>O</b></span><span>Chuyến có thật: hiện/ẩn bảng thao tác (phím 1–6: oxy, APU, động cơ, điều áp)</span>
         <span><b>Z</b> · <b>J</b></span><span>Lái tự động · bay thẳng tới điểm tiếp cận</span>
         <span><b>,</b><b>.</b> <b>[</b><b>]</b> <b>-</b><b>=</b></span><span>Khi bật lái tự động: chỉnh hướng · độ cao · tốc độ</span>
-        <span><b>N</b></span><span>Tua nhanh ×2 / ×4 (khi lái tự động)</span>
+        <span><b>N</b></span><span>Tua nhanh ×2 / ×4, chuyến có thật tới ×8 (khi lái tự động)</span>
         <span><b>V</b> · chuột</span><span>Đổi góc nhìn (sau đuôi, buồng lái, lướt qua, xoay quanh)</span>
         <span>Buồng lái · chuột</span><span>Bấm vào nút, công tắc, núm xoay (bấm nửa trái/phải hoặc lăn chuột), kéo cần ga, cần cánh tà, cần lái. Kéo chỗ trống để nhìn quanh, nhấp đúp để nhìn thẳng</span>
         <span><b>U</b></span><span>Buồng lái lạnh: cơ phó tự làm các bước khởi động</span>
@@ -124,11 +124,12 @@
     <div class="tb"><small>THÂN MÁY BAY</small><div class="bar thin"><i id="tbHull"></i></div></div>
     <div id="belt" class="tb belt on" title="Đèn thắt dây (B)">🪑<span>THẮT DÂY</span></div>
   </div>
-  <div id="haze"></div><div id="elmo"></div><div id="dim"></div>
+  <div id="haze"></div><div id="elmo"></div><div id="dim"></div><div id="leg"></div>
   <div id="ckTip"></div>
   <div id="msgs"></div>
   <div id="warn"></div>
   <div id="hint"></div>
+  <div id="acts"><div id="actStatBox" hidden><small>TÌNH TRẠNG MÁY BAY</small><ul id="actStat"></ul></div><small>BẢNG THAO TÁC</small><div id="actBtns"></div></div>
   <div id="tscale"></div>
   <canvas id="pfd" width="380" height="270"></canvas>
   <canvas id="nd" width="250" height="250"></canvas>
@@ -138,7 +139,7 @@
     <div id="thrSlider"><i></i><span>GA</span></div>
     <div id="tbtns">
       <button data-k="g">Càng</button><button data-k="c">Tà +</button><button data-k="x">Tà −</button>
-      <button data-k="o" class="onlyreal">Xử lý</button><button data-k="n" class="onlyreal">Tua</button>
+      <button data-k="o" class="onlyreal">Thao tác</button><button data-k="n" class="onlyreal">Tua</button>
       <button data-k="b">Thắt dây</button><button data-k="k">Thông báo</button><button data-k="z">Lái TĐ</button>
       <button data-k=" " data-hold="1">Phanh</button><button data-k="rev" data-hold="1">Đảo lực</button><button data-k="v">Góc nhìn</button><button data-k="p">❚❚</button>
     </div>

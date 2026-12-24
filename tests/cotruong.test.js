@@ -362,7 +362,7 @@ function test(name, fn) {
   // ---------- 10 chuyến bay có thật ----------
   const R = await import('../public/cotruong/real.js');
   const I = await import('../public/cotruong/incidents.js');
-  const { flyReal } = require('./cotruong-robot-real.js');
+  const { flyReal, makeRealPilot } = require('./cotruong-robot-real.js');
   const real = (id) => R.REAL_FLIGHTS.find((f) => f.id === id);
   await test('chuyến có thật: đủ 10, mã không trùng, có nguồn, máy bay và nơi đáp hợp lệ', () => {
     assert.strictEqual(R.REAL_FLIGHTS.length, 10);
@@ -377,7 +377,20 @@ function test(name, fn) {
   });
   for (const def of R.REAL_FLIGHTS) {
     await test(`${def.code} ${def.name}: bay được tới cuối ở mức Cơ Trưởng`, () => {
-      const f = new F.Flight(def, 'ac'), r = flyReal(f, S.makeControls);
+      const f = new F.Flight(def, 'ac'), s = f.sim;
+      assert.ok(s.onGround && f.env.ground(s.pos[0], s.pos[2]).rwy.id === def.from && s.engines.every((e) => !e.failed) && s.hydraulic, 'bắt đầu trên đường băng, máy bay bình thường');
+      let t0 = null, soonT = null, maxAlt = 0;
+      const act = f.update.bind(f);
+      f.update = (dt, c) => {
+        act(dt, c);
+        if (soonT == null && f.incident.soon) soonT = f.t;
+        if (t0 == null) maxAlt = Math.max(maxAlt, f.aglFt);
+        if (t0 == null && (f.emergency || s.engines.some((e) => e.failed))) t0 = f.t;
+      };
+      const r = flyReal(f, S.makeControls);
+      assert.ok(maxAlt > 2500 && t0 > 60, `sự cố chỉ xảy ra sau khi cất cánh (${Math.round(t0)}s)`);
+      assert.ok(soonT < t0 - 8, 'tua nhanh dừng trước khi có sự cố');
+      assert.strictEqual(f.legsLeft, 0);
       assert.ok(r && r.ok, r ? r.reason : 'chưa xong');
       assert.ok(r.nStars >= 1 && r.money.profit > 0 && f.incident.stage > 0);
     });
@@ -385,8 +398,51 @@ function test(name, fn) {
   await test('Helios 522: không đeo mặt nạ thì tổ lái bất tỉnh, thiếu oxy càng cao càng nhanh', () => {
     assert.ok(I.consciousTime(9000) === Infinity && I.consciousTime(20000) > I.consciousTime(30000) && I.consciousTime(45000) > 0);
     const f = new F.Flight(real(108), 'ac'), c = S.makeControls(); c.gear = false;
-    for (let i = 0; i < 1500 * 30 && !f.result; i++) f.update(1 / 30, c);
+    const fly = makeRealPilot(f, c);
+    for (let i = 0; i < 1500 * 30 && !f.result; i++) { if (!f.incident.stage) fly(1 / 30); f.update(1 / 30, c); }
     assert.ok(!f.result.ok && /thiếu oxy/.test(f.result.reason), f.result.reason);
+  });
+  await test('chuyến có thật: quay lại hạ cánh trước khi có sự cố thì không tính là hoàn thành', () => {
+    const f = new F.Flight(real(102), 'ac'); f.airborne = true;
+    f._arrive('VLC');
+    assert.ok(!f.result.ok && f.result.nStars === 0);
+  });
+  await test('chuyến có thật: chuyển chặng giữ hư hại, cần lái khớp máy bay, giờ thật nhảy theo', () => {
+    const f = new F.Flight(real(104), 'ac'), c = S.makeControls();
+    f.sim.damage = 7; f.nextLeg(); f.update(1 / 60, c);
+    assert.ok(f.leg === 1 && f.sim.damage === 7 && !c.gear && c.flaps === 0 && f.sim.ap.on && f.sim.engines.every((e) => !e.failed));
+    assert.ok(Math.abs(f.realClock - 5.587) < 0.01 && f.sim.pos[1] > 11000);
+  });
+  await test('Boeing 747 khởi động lạnh: hai công tắc nổ đủ bốn động cơ', () => {
+    const f = new F.Flight(real(105), 'ac'), y = new Y.Systems(f.sim, { cold: true, jet: true });
+    for (let i = 0; i < 400 && y.nextStep; i++) { y.autoStep(); y.update(0.5); }
+    assert.ok(y.allRunning && y.eng.length === 4 && f.sim.engines.every((e) => !e.off));
+  });
+  await test('chuyến có thật: chỉ báo tình trạng, không gợi ý cách xử lý; bảng thao tác giống nhau ở mọi chuyến', () => {
+    const { ACTIONS } = I;
+    assert.strictEqual(new Set(ACTIONS.map((a) => a.key)).size, ACTIONS.length);
+    for (const def of R.REAL_FLIGHTS) {
+      assert.ok(!def.real.tasks, def.code);
+      const f = new F.Flight(def, 'ac'), seen = new Set(), up = f.update.bind(f);
+      f.update = (dt, c) => { up(dt, c); if (f.incident.stage) for (const x of f.incident.status) seen.add(x); };
+      flyReal(f, S.makeControls);
+      assert.ok(seen.size > 0, def.code + ' có báo tình trạng');
+      const texts = [...seen, ...f.msgs.filter((m) => m.kind !== 'info' || !/^Phím Z/.test(m.text)).map((m) => m.text)];
+      for (const x of texts) assert.ok(!/<b>|[Bb]ấm |[Đđ]ạp |hãy |phải tắt|Q\/E|\(W\)/.test(x), `${def.code}: ${x}`);
+    }
+  });
+  await test('thao tác sai vẫn có hậu quả thật: tắt động cơ đang tốt thì mất lực đẩy, nổ lại được', () => {
+    const f = new F.Flight(real(110), 'ac'), c = S.makeControls();
+    f.nextLeg(); f.update(1 / 60, c);
+    f.act('offR'); for (let i = 0; i < 900; i++) f.update(1 / 60, c);
+    assert.ok(f.sim.engines[1].n < 0.1 && f.sim.engines[0].n > 0.3);
+    f.act('relight'); for (let i = 0; i < 900; i++) f.update(1 / 60, c);
+    assert.ok(f.sim.engines[1].n > 0.3);
+  });
+  await test('Helios 522: chỉnh điều áp từ trước thì còi không kêu', () => {
+    const f = new F.Flight(real(108), 'ac'); f.act('press');
+    const r = flyReal(f, S.makeControls);
+    assert.ok(r.ok && !f.msgs.some((m) => /CÒI/.test(m.text)), r.reason);
   });
   await test('đáp nước: êm và thu càng thì nổi, thả càng hoặc quá mạnh thì hỏng', () => {
     const drop = (gear, fpm) => {

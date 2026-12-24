@@ -66,6 +66,7 @@ export const SAVE_VERSION = 2;
  * injury: bồi thường mỗi khách bị thương. bigPlaneDemand: máy bay lớn hơn loại của chuyến bán được
  * tối đa bấy nhiêu lần số khách gốc.
  * maxDebt: được mua máy bay ghi nợ, trừ khi hãng đang nợ quá mức này.
+ * payMul: nhân doanh thu vé của mỗi chuyến.
  * daily: tiền điểm danh ngày 1..7 liên tiếp; sau ngày 7 quay lại ngày 1, bỏ một ngày cũng về ngày 1.
  */
 export const ECONOMY = {
@@ -74,7 +75,8 @@ export const ECONOMY = {
   injury: 25000000,
   bigPlaneDemand: 1.5,
   maxDebt: 10000000000,
-  daily: [20000000, 25000000, 30000000, 40000000, 50000000, 60000000, 120000000],
+  daily: [40000000, 50000000, 60000000, 80000000, 100000000, 120000000, 240000000],
+  payMul: 2.5,
 };
 
 /**
