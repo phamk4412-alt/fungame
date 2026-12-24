@@ -54,6 +54,7 @@ body.menu .hud,body.menu #reticle{display:none!important}
 #phase.hidden{display:none}
 #hint{top:200px;left:50%;transform:translateX(-50%);padding:12px 18px;border-color:rgba(255,181,71,.45);font-size:14px;color:#ffe0a8;max-width:min(560px,90vw);text-align:left;display:none}
 #hint div{margin:3px 0}
+#hint .tip{color:#bfe7ff}
 /* trái: người sống sót */
 #roster{top:14px;left:14px;padding:12px 12px 8px;width:236px;font-size:13px}
 #roster .r{display:grid;grid-template-columns:22px 1fr 26px 46px;align-items:center;gap:7px;margin:3px 0;padding:4px 6px;border-radius:8px}
@@ -97,6 +98,17 @@ body.menu .hud,body.menu #reticle{display:none!important}
 #hpI{background:linear-gradient(90deg,#b8261b,#ff5a44);box-shadow:0 0 10px rgba(255,80,60,.5)}
 #huI{background:linear-gradient(90deg,#a86b12,#ffc04a)}
 #stI{background:linear-gradient(90deg,#1f9a4c,#5fe08a)}
+/* bảng góc trái dưới có hai mặt: trạng thái và ký ức kiếp trước, bấm Tab để đổi */
+#bars .tab{position:absolute;top:12px;right:14px;font-size:10.5px;color:var(--dim);white-space:nowrap;display:none}
+#bars .tab b{display:inline-block;background:#fff;color:#000;border-radius:4px;padding:0 5px;font-size:10px;margin-right:4px}
+#bars .who .av{flex:none}
+#bars .who>div:nth-child(2){min-width:0;flex:1}
+#myName{padding-right:72px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#memFace{display:none;font-size:12.5px;line-height:1.4;color:#ffe0a8}
+#memFace div{margin-top:6px;padding-left:20px;text-indent:-20px}
+#bars.mem #memFace{display:block}#bars.mem #statFace{display:none}#bars.mem{border-color:rgba(255,181,71,.45)}
+#bars.ping{animation:ping .9s ease-out}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(255,181,71,.9)}100%{box-shadow:0 0 0 22px rgba(255,181,71,0)}}
 #mode{margin-top:6px;font-size:11.5px;color:var(--dim);padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.04)}
 #mode b{color:#fff}
 /* dưới giữa: thanh đồ */
@@ -226,11 +238,14 @@ body.spec #hotbar,body.spec #bars,body.spec #keys{display:none}
 <div class="hud glass" id="tower"><div class="ttl">Toà nhà <b id="floorName">TẦNG 1</b></div><canvas id="mini" width="416" height="240"></canvas><div class="floors" id="towerList"></div></div>
 <div class="hud" id="feed"></div>
 <div class="hud glass" id="bars">
-  <div class="who"><div class="av" id="myAv">?</div><div><b id="myName">—</b><small id="myInfo">Phòng —</small></div></div>
+  <div class="who"><div class="av" id="myAv">?</div><div><b id="myName">—</b><small id="myInfo">Phòng —</small></div><span class="tab" id="barsTab"></span></div>
+  <div id="statFace">
   <div class="row"><span>❤️</span><div class="bar"><i id="hpI" style="width:100%"></i></div><em id="hpN">100</em></div>
   <div class="row"><span>🍖</span><div class="bar"><i id="huI" style="width:100%"></i></div><em id="huN">100</em></div>
   <div class="row"><span>⚡</span><div class="bar"><i id="stI" style="width:100%"></i></div><em id="stN">100</em></div>
   <div id="mode">🚶 Đi thường</div>
+  </div>
+  <div id="memFace"></div>
 </div>
 <div class="hud" id="hotbar">
   <div class="glass" id="weapon"><span class="wi" id="wpIcon">✊</span><div class="wn" id="wpName">Tay không</div></div>
@@ -245,7 +260,7 @@ body.spec #hotbar,body.spec #bars,body.spec #keys{display:none}
 <div id="search" class="glass"><h4><span id="searchTitle">Lục đồ</span><small>Click món đã hiện để lấy · E hoặc Esc để đóng</small></h4><div id="grid"></div>
   <div id="searchBtns"><button id="takeAll">Lấy hết đồ đã hiện (R)</button><button id="closeSearch">Đóng (Esc)</button></div></div>
 <div id="craft" class="glass"><div class="ttl">Chế tạo <b>C</b></div><div id="craftList"></div></div>
-<div class="hud glass" id="keys"><div class="full"><b>WASD</b> đi · <b>Chuột</b> nhắm<br><b>Click / Space</b> đánh, bắn · <b>E</b> lục đồ<br><b>G</b> đóng / mở cửa (khoá cho liên minh)<br><b>Shift</b> chạy (ồn) · <b>Q</b> rón rén (im)<br><b>1–6</b> dùng đồ, đổi vũ khí, ném · <b>C</b> chế tạo<br><b>Giữ X + 1–6</b> vứt đồ, <b>X + 0</b> vứt vũ khí (hoặc chuột phải)<br><b>F</b> liên minh · <b>B</b> phản bội · <b>Lăn chuột</b> zoom<br></div><b>H</b> ẩn/hiện phím</div>
+<div class="hud glass" id="keys"><div class="full"><b>WASD</b> đi · <b>Chuột</b> nhắm<br><b>Click / Space</b> đánh, bắn · <b>E</b> lục đồ<br><b>G</b> đóng / mở cửa (khoá cho liên minh)<br><b>Shift</b> chạy (ồn) · <b>Q</b> rón rén (im)<br><b>1–6</b> dùng đồ, đổi vũ khí, ném · <b>C</b> chế tạo<br><b>Giữ X + 1–6</b> vứt đồ, <b>X + 0</b> vứt vũ khí (hoặc chuột phải)<br><b>F</b> liên minh · <b>B</b> phản bội · <b>Lăn chuột</b> zoom<br></div><b>Tab</b> trạng thái / ký ức · <b>H</b> ẩn/hiện phím</div>
 
 <div id="intro"><p id="in1">Kiếp trước, bạn chết trên sân thượng toà nhà này vào ngày thứ năm của đại dịch.</p><p id="in2">Rồi bạn mở mắt.</p><p id="in3">Còn đúng 30 giây.</p></div>
 

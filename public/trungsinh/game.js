@@ -42,7 +42,7 @@ const S = {
   surv: new Map(), zomb: new Map(), me: null, priv: { inv: [], hunger: 100, hint: '' },
   floor: 0, sendT: 0, zoom: 14, mouse: new THREE.Vector2(), keys: new Set(), aim: 0,
   shake: 0, lastHp: 100, flick: 1, phaseT: 0, introShown: false, joined: false,
-  aimX: 0, aimY: 0, spec: null, deadAt: 0, hover: null, search: null, craftOpen: false, stamina: 100, mode: 1, ev: null, fires: [], mem: JSON.parse(localStorage.getItem('ts.mem') || '[]'), gained: null,
+  aimX: 0, aimY: 0, spec: null, deadAt: 0, hintAt: 0, hintUp: false, memFace: false, hover: null, search: null, craftOpen: false, stamina: 100, mode: 1, ev: null, fires: [], mem: JSON.parse(localStorage.getItem('ts.mem') || '[]'), gained: null,
 };
 const me = { f: 0, x: 2.5, y: 7.5, a: 0, onStair: false, alive: false, moving: false };
 window.__ts = { S, me, toScreen: (x, y) => { const v = new THREE.Vector3(x, 0.9, y).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } };
@@ -948,7 +948,7 @@ function onPhase(prev, ph) {
   S.phaseT = 0;
   if (ph === 'prologue') {
     $('waitScreen').classList.add('hide'); $('endScreen').classList.add('hide');
-    S.started = false;
+    S.started = false; S.memFace = false; S.hintAt = performance.now() + INTRO_MS;
     playIntro();
   }
   if (ph === 'day' && prev === 'prologue') {
@@ -963,13 +963,14 @@ function flash(color, op) {
   const el = $('flash'); el.style.background = color; el.style.transition = 'none'; el.style.opacity = String(op);
   requestAnimationFrame(() => { el.style.transition = 'opacity 1.4s'; el.style.opacity = '0'; });
 }
+const INTRO_MS = 3600, HINT_MS = 5000; // màn mở đầu, rồi ký ức hiện giữa màn hình 5 giây
 function playIntro() {
   if (S.introShown) return;
   S.introShown = true;
   const el = $('intro');
   el.style.transition = 'none'; el.style.opacity = '1';
   ['in1', 'in2', 'in3'].forEach((id, i) => { $(id).classList.remove('on'); setTimeout(() => $(id).classList.add('on'), 200 + i * 1100); });
-  setTimeout(() => { el.style.transition = 'opacity 1.2s'; el.style.opacity = '0'; flash('#ffffff', 0.9); Snd.tone(880, 220, 1.2, 0.2, 'sine'); }, 3600);
+  setTimeout(() => { el.style.transition = 'opacity 1.2s'; el.style.opacity = '0'; flash('#ffffff', 0.9); Snd.tone(880, 220, 1.2, 0.2, 'sine'); }, INTRO_MS);
   setTimeout(() => { S.introShown = false; }, 5000);
 }
 
@@ -1046,6 +1047,28 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const PHASE_LEN = { prologue: 30, day: 75, night: 50, rescue: 45 };
 const setHtml = (el, v) => { if (el.dataset.v !== v) { el.innerHTML = v; el.dataset.v = v; } };
 const initial = (n) => esc(String(n || '?').trim().split(/\s+/).pop().charAt(0).toUpperCase());
+/** Ký ức kiếp trước: hiện giữa màn hình 5 giây rồi bay về thanh trạng thái; sau đó bấm Tab để xem. */
+function hudHints(playing) {
+  const hint = $('hint'), bars = $('bars');
+  const hints = playing && me.alive ? S.priv.hints || [] : [];
+  const age = performance.now() - S.hintAt;
+  const up = hints.length > 0 && S.phase === 'prologue' && age >= 0 && age < HINT_MS;
+  if (up) {
+    hint.style.display = 'block';
+    setHtml(hint, hints.map((h) => `<div>🧠 Ký ức kiếp trước: ${esc(h)}.</div>`).join('') + '<div class="tip">🚪 Về nhà bấm <b>G</b> để đóng cửa: chỉ bạn và liên minh vào được.</div>');
+  } else if (S.hintUp && hints.length) {
+    const a = hint.getBoundingClientRect(), b = bars.getBoundingClientRect();
+    const dx = b.left + b.width / 2 - a.left - a.width / 2, dy = b.top + b.height / 2 - a.top - a.height / 2;
+    const fly = hint.animate([{ transform: 'translateX(-50%)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px),${dy}px) scale(.3)`, opacity: 0 }], { duration: 500, easing: 'ease-in' });
+    fly.onfinish = () => { hint.style.display = 'none'; bars.classList.remove('ping'); void bars.offsetWidth; bars.classList.add('ping'); };
+  } else if (!hint.getAnimations().length) hint.style.display = 'none';
+  S.hintUp = up;
+  const mem = S.memFace && hints.length > 0;
+  bars.classList.toggle('mem', mem);
+  $('barsTab').style.display = hints.length && !up ? 'block' : 'none';
+  setHtml($('barsTab'), `<b>Tab</b>${mem ? 'trạng thái' : '🧠 ký ức'}`);
+  setHtml($('memFace'), hints.map((h) => `<div>🧠 ${esc(h[0].toUpperCase() + h.slice(1))}.</div>`).join(''));
+}
 function hud() {
   const ph = $('phase');
   const playing = S.phase !== 'lobby' && S.phase !== 'end';
@@ -1068,12 +1091,7 @@ function hud() {
   let dots = '';
   for (let d = 1; d <= 5; d++) dots += `<i class="${d < S.day || S.phase === 'rescue' ? 'done' : d === S.day ? 'now' : ''}"></i>`;
   setHtml($('phDays'), dots);
-  const hint = $('hint');
-  const hints = S.priv.hints || [];
-  if (S.phase === 'prologue' && hints.length) {
-    hint.style.display = 'block';
-    setHtml(hint, hints.map((h) => `<div>🧠 Ký ức kiếp trước: ${esc(h)}.</div>`).join('') + '<div style="color:#bfe7ff">🚪 Về nhà bấm <b>G</b> để đóng cửa: chỉ bạn và liên minh vào được.</div>');
-  } else hint.style.display = 'none';
+  hudHints(playing);
   // sự kiện đêm, dự đoán
   const evEl = $('event'), fc = $('forecast');
   if (S.ev && (S.phase === 'night')) { evEl.style.display = 'block'; evEl.textContent = `⚠ ${S.ev.name} · ${S.ev.desc}`; } else evEl.style.display = 'none';
@@ -1278,6 +1296,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') { S.craftOpen = !S.craftOpen; $('craft').style.display = S.craftOpen ? 'block' : 'none'; if (S.craftOpen) renderCraft(); }
   if (e.code === 'KeyF') doAlly();
   if (e.code === 'KeyG') { Snd.init(); if (doorAction()) send({ type: 'ts:door' }); }
+  if (e.code === 'Tab' && S.phase !== 'lobby' && S.phase !== 'end') {
+    e.preventDefault();
+    if (!e.repeat && me.alive) { S.memFace = !S.memFace; hudHints(true); }
+  }
   if (e.code === 'KeyH') $('keys').classList.toggle('min');
   if (e.code === 'KeyB') { if (S.me && S.me.tm) send({ type: 'ts:betray' }); }
   if (/^Digit[1-6]$/.test(e.code)) { const i = Number(e.code.slice(5)) - 1; if (S.keys.has('KeyX')) { if (!e.repeat) dropSlot(i); } else useSlot(i); }

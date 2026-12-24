@@ -242,6 +242,7 @@ class Game {
     this.winners = [];
     this.spawnQueue = 0;
     this.spawnTimer = 0;
+    this.spawnCarry = 0.5; // phần lẻ dồn sang đợt sau (0.5 để làm tròn gần nhất)
     this.event = null;
     this.nightEvents = [];
     this.fieldCache = new Map();
@@ -526,23 +527,30 @@ class Game {
     return null;
   }
 
+  /** Xếp hàng n zombie sắp kéo tới, nhân spawn.rateK; phần lẻ dồn sang đợt sau để cả trận đúng tỉ lệ. */
+  queueSpawn(n) {
+    const want = n * this.cfg.spawn.rateK + this.spawnCarry;
+    this.spawnQueue = Math.floor(want + 1e-9);
+    this.spawnCarry = want - this.spawnQueue;
+  }
+
   nextPhase() {
     const c = this.cfg;
     if (this.phase === 'prologue') {
       this.phase = 'day'; this.day = 1; this.left = c.daySec;
       for (const z of this.zombies) z.npc = false;
       this.msg('ĐẠI DỊCH BÙNG PHÁT! Hàng xóm của bạn không còn là người nữa.');
-      this.spawnQueue = c.spawn.dayBase + c.spawn.dayPerDay;
+      this.queueSpawn(c.spawn.dayBase + c.spawn.dayPerDay);
     } else if (this.phase === 'day') {
       this.phase = 'night'; this.left = c.nightSec;
-      this.spawnQueue = c.spawn.nightBase + c.spawn.nightPerDay * this.day;
+      this.queueSpawn(c.spawn.nightBase + c.spawn.nightPerDay * this.day);
       this.msg(`Đêm thứ ${this.day}. Zombie nhanh và đông hơn.`);
       this.startEvent(this.nightEvents[this.day - 1]);
     } else if (this.phase === 'night') {
       this.endEvent();
       if (this.day >= c.days) {
         this.phase = 'rescue'; this.left = c.rescueSec; this.seatsLeft = c.heliSeats;
-        this.spawnQueue = c.spawn.nightBase + c.spawn.nightPerDay * this.day;
+        this.queueSpawn(c.spawn.nightBase + c.spawn.nightPerDay * this.day);
         this.msg(`Trực thăng cứu hộ đáp xuống sân thượng! Chỉ còn ${c.heliSeats} chỗ.`);
       } else {
         this.phase = 'day'; this.day += 1; this.left = c.daySec;
@@ -551,7 +559,7 @@ class Game {
           const small = this.zombies.filter((z) => !z.brute);
           this.zombies.splice(this.zombies.indexOf(pick(this.rng, small)), 1);
         }
-        this.spawnQueue = c.spawn.dayBase + c.spawn.dayPerDay * this.day;
+        this.queueSpawn(c.spawn.dayBase + c.spawn.dayPerDay * this.day);
         this.msg(`Ngày thứ ${this.day}. Đồ ăn cạn dần, zombie kéo tới thêm.`);
         if (this.day === 2) {
           this.msg('🌉 Người toà bên cạnh đã bắc cầu tạm giữa hai mái và ván qua cửa sổ tầng 3. Toà B mở cửa: nhiều đồ, nhiều zombie.');
