@@ -65,6 +65,7 @@ export const SAVE_VERSION = 2;
  * hardLanding: chạm đất mạnh hơn from (ft/phút) thì mỗi perPct ft/phút hao thêm 1%, tính tới mức to.
  * injury: bồi thường mỗi khách bị thương. bigPlaneDemand: máy bay lớn hơn loại của chuyến bán được
  * tối đa bấy nhiêu lần số khách gốc.
+ * startMoney: tiền có sẵn của mỗi người chơi; bản lưu có từ trước được cộng đúng một lần.
  * maxDebt: được mua máy bay ghi nợ, trừ khi hãng đang nợ quá mức này.
  * payMul: nhân doanh thu vé của mỗi chuyến.
  * daily: tiền điểm danh ngày 1..7 liên tiếp; sau ngày 7 quay lại ngày 1, bỏ một ngày cũng về ngày 1.
@@ -74,6 +75,7 @@ export const ECONOMY = {
   hardLanding: { from: 400, to: 600, perPct: 40 },
   injury: 25000000,
   bigPlaneDemand: 1.5,
+  startMoney: 500000000,
   maxDebt: 10000000000,
   daily: [40000000, 50000000, 60000000, 80000000, 100000000, 120000000, 240000000],
   payMul: 2.5,
