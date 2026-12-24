@@ -213,6 +213,23 @@ test('két sắt: không nhớ mật mã thì phải cạy, nhớ thì mở ngay
   assert.strictEqual(ev.items[0].at, CONFIG.revealSec.bang);
 });
 
+test('E mở đúng thứ đang trỏ tâm vào nếu với tới, không thì mở thứ gần nhất', () => {
+  const g = started();
+  const fridge = g.containers.find((c) => c.kind === 'fridge' && g.containers.some((q) => q.kind === 'cabinet' && q.f === c.f && q.y === c.y && q.x === c.x + 1));
+  const cabinet = g.containers.find((q) => q.kind === 'cabinet' && q.f === fridge.f && q.y === fridge.y && q.x === fridge.x + 1);
+  fridge.items = items(g, ['mi']); cabinet.items = items(g, ['hop']);
+  const inY = fridge.y < 7 ? 1.5 : -0.5;
+  place(g, 'h', fridge.f, fridge.x + 0.6, fridge.y + inY); // sát tủ lạnh hơn
+  assert.strictEqual(g.open('h').cid, fridge.id);
+  assert.strictEqual(g.open('h', cabinet.id).cid, cabinet.id);
+  const far = g.containers.find((c) => c.f !== fridge.f);
+  assert.strictEqual(g.open('h', far.id).cid, fridge.id, 'ngoài tầm thì mở thứ gần nhất');
+  assert.strictEqual(g.open('h', 'khong-co').cid, fridge.id);
+  const p = g.addPile(fridge.f, fridge.x + 0.6, fridge.y + inY, ['mi']);
+  assert.strictEqual(g.open('h').cid, p.id);
+  assert.strictEqual(g.open('h', fridge.id).cid, fridge.id);
+});
+
 test('lấy vũ khí kém hơn thì vào túi, bấm số để cầm', () => {
   const g = started();
   const h = g.survivors.get('h');

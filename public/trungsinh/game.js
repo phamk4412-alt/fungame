@@ -1204,12 +1204,21 @@ function doorAction() {
   return { key: 'G', text: `Đóng cửa ${roomName(d.room)}: chỉ bạn và liên minh vào được` };
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/** Mã tủ hoặc đống đồ đang sáng viền, không có thì null. */
+const aimedLoot = () => (S.hover && S.hover.type === 'loot' ? S.hover.id : null);
 function nearestAction() {
   if (!me.alive || !S.map || S.phase === 'lobby' || S.phase === 'end') return null;
   if (S.phase === 'rescue' && tileAt(me.f, Math.floor(me.x), Math.floor(me.y)) === T.PAD) return { k: 'board', text: `Leo lên trực thăng (còn ${S.seats} chỗ)` };
   let best = null, bd = INTERACT;
-  for (const c of S.map.containers) { if (c.f !== me.f) continue; const d = Math.hypot(c.x + 0.5 - me.x, c.y + 0.5 - me.y); if (d < bd) { bd = d; best = { k: 'loot', text: c.n ? `Lục ${KIND[c.kind]}` : `${KIND[c.kind]} (trống)` + '' }; if (c.kind === 'safe' && c.n) best.text = S.mem.includes('ket') ? 'Mở két sắt (bạn nhớ mật mã)' : 'Cạy két sắt (ồn, mất 8 giây)'; } }
-  for (const p of S.map.piles) { if (p.f !== me.f) continue; const d = Math.hypot(p.x - me.x, p.y - me.y); if (d < bd) { bd = d; best = { k: 'loot', text: 'Nhặt đống đồ' }; } }
+  // thứ đang sáng viền mà trong tầm tay thì được chọn trước, không thì lấy thứ gần nhất
+  const aimed = aimedLoot();
+  const near = (id, d) => { if (d >= INTERACT || (id !== aimed && d >= bd)) return false; bd = id === aimed ? -1 : d; return true; };
+  for (const c of S.map.containers) {
+    if (c.f !== me.f || !near(c.id, Math.hypot(c.x + 0.5 - me.x, c.y + 0.5 - me.y))) continue;
+    best = { k: 'loot', cid: c.id, text: c.n ? `Lục ${KIND[c.kind]}` : `${KIND[c.kind]} (trống)` };
+    if (c.kind === 'safe' && c.n) best.text = S.mem.includes('ket') ? 'Mở két sắt (bạn nhớ mật mã)' : 'Cạy két sắt (ồn, mất 8 giây)';
+  }
+  for (const p of S.map.piles) if (p.f === me.f && near(p.id, Math.hypot(p.x - me.x, p.y - me.y))) best = { k: 'loot', cid: p.id, text: 'Nhặt đống đồ' };
   if (!best && S.phase !== 'prologue') {
     let o = null, od = ALLY;
     for (const e of S.surv.values()) { if (e.id === S.id || !e.al || e.bd || e.f !== me.f) continue; const d = Math.hypot(e.x - me.x, e.y - me.y); if (d < od) { od = d; o = e; } }
@@ -1301,7 +1310,7 @@ function doAction() {
   const a = nearestAction();
   if (!a) return;
   if (a.k === 'board') send({ type: 'ts:board' });
-  else if (a.k === 'loot') send({ type: 'ts:open' });
+  else if (a.k === 'loot') send(a.cid === aimedLoot() ? { type: 'ts:open', cid: a.cid } : { type: 'ts:open' });
   else if (a.k === 'ally') send({ type: 'ts:ally', target: a.id });
   else if (a.k === 'van') useSlot((S.priv.inv || []).indexOf('van'));
 }
