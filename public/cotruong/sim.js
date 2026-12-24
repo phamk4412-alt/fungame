@@ -49,7 +49,7 @@ export class Airliner {
     this.gearDown = gear;
     this.flap = flaps; this.flapCmd = flaps;
     this.fuel = fuel; this.fuel0 = fuel;
-    this.engines = Array.from({ length: this.spec.engines }, () => ({ n: throttle, failed: false, rev: 0 }));
+    this.engines = Array.from({ length: this.spec.engines }, () => ({ n: throttle, failed: false, cut: false, rev: 0 }));
     this.hydraulic = true;
     this.flapLimit = 4; // nấc cánh tà lớn nhất còn dùng được
     this.authority = 1; // độ mạnh của cần lái (thủy lực yếu thì nhỏ hơn 1)
@@ -123,7 +123,7 @@ export class Airliner {
     const phiT = clamp(err * 1.6, -25 * DEG, 25 * DEG);
     // rollRate: phần giữ cánh đã ngắt mà không báo, máy bay tự nghiêng với tốc độ này (rad/s)
     c.roll = ap.rollRate ? clamp(ap.rollRate / this.spec.pMax, -1, 1) : clamp((phiT - this.phi) * 2.2 - this.p * 0.8, -1, 1);
-    let vsT = clamp((ap.alt - this.pos[1]) * 0.06 + (ap.vsff || 0), -9, 9);
+    let vsT = clamp((ap.alt - this.pos[1]) * 0.06 + (ap.vsff || 0), -9, ap.vsMax || 9);
     // Ưu tiên tốc độ khi leo: máy bay yếu thì leo chậm lại thay vì mất tốc
     if (vsT > 0) vsT *= clamp(1 - (ap.ias - this.ias - 3) / 22, 0.1, 1);
     const gT = Math.asin(clamp(vsT / Math.max(this.V, 30), -0.3, 0.3));
@@ -160,7 +160,7 @@ export class Airliner {
     if (this.aFloor && !this.onGround) thr = 1;
     let T = 0, burn = 0, asym = 0, dead = 0;
     this.engines.forEach((e, i) => {
-      const alive = !e.failed && !e.off && this.fuel > 0;
+      const alive = !e.failed && !e.off && !e.cut && this.fuel > 0;
       const target = alive ? thr : 0;
       e.n += (target - e.n) * Math.min(1, dt / s.spool);
       const revT = alive && this.onGround && c.reverse ? 1 : 0;

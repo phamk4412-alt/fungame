@@ -78,14 +78,12 @@ export class Flight {
     this.quietAgl = Math.min(COMFORT.quietAgl, def.cruiseFt * 0.6);
     this.pax = def.real ? def.pax : paxFor(def, this.spec);
     const air = def.start && def.start.air;
+    this.leg = 0; // số chặng đã nhảy tới (chuyến có thật)
+    this.legT = null; // lúc vào chặng gần nhất
     if (air) {
       const p = this.ils.point(air.dist);
       p[1] = this.dest.elev + air.alt / UNITS.FT;
-      const real = !!def.real;
-      this.sim.reset({ pos: p, hdg: this.landHdg + (air.out ? 180 : 0), ias: real ? air.ias : Math.min(air.ias, this.spec.vfe[1] - 10), onGround: false, gear: false, flaps: real ? 0 : 1, fuel, throttle: real ? 0.8 : 0.45 });
-      if (real) this.sim.V /= Math.sqrt(rho(p[1]) / 1.225); // ias là tốc độ đồng hồ, trên cao tốc độ thật lớn hơn nhiều
-      if (def.deadEngine != null) this.sim.engines[def.deadEngine].failed = true;
-      if (air.ap || air.climbTo) { this.sim.setAutopilot(true); if (air.climbTo) this.sim.ap.alt = air.climbTo / UNITS.FT; }
+      this.sim.reset({ pos: p, hdg: this.landHdg + (air.out ? 180 : 0), ias: Math.min(air.ias, this.spec.vfe[1] - 10), onGround: false, gear: false, flaps: 1, fuel, throttle: 0.45 });
       this.airborne = true;
     } else {
       this.depHdg = activeRunway(this.from, this.air.from);
@@ -97,6 +95,7 @@ export class Flight {
     this.damage0 = plan.damage || 0;
     this.sim.damage = this.damage0;
     this.t = 0;
+    this.clockRef = def.real && def.real.clock != null ? { h: def.real.clock, t: 0 } : null;
     this.holdT = 0;
     this.sat = COMFORT.start + UPGRADES.items.seat.start * (up.seat || 0);
     this.belt = true;
@@ -116,7 +115,7 @@ export class Flight {
     this.events = (def.events || []).map((e) => ({ ...e, done: false }));
     this.incident = def.real ? new Incident(this) : null;
     if (!def.real && !this.events.length && this.rand() < d.randomEvent) this.events.push(this._randomEvent());
-    if (def.real) this.say(`${def.code}, ngày ${def.real.date}. ${def.real.role}.`, 'info', 8);
+    if (def.real) this.say(`${def.code}, ngày ${def.real.date}. ${def.real.role}. Khách đã lên đủ, sẵn sàng cất cánh.`, 'info', 8);
     else this.say(`${def.code} ${this.from.name} → ${this.dest.name}. ${air ? 'Đang tiếp cận, chúc may mắn!' : 'Hành khách đã lên đủ, sẵn sàng cất cánh.'}`, 'info');
   }
 
@@ -160,7 +159,44 @@ export class Flight {
   /** Bay bằng yên tĩnh: có thể tắt đèn thắt dây để phục vụ. */
   get quiet() { return !this.incident && this.phase === 'cruise' && this.sim.turb < 0.25; }
   /** Đang khởi động máy ở sân đi: lịch bay lùi lại theo, không tính trễ. */
-  holdClock(dt) { this.sched += dt; this.holdT += dt; }
+  holdClock(dt) { this.sched += dt; this.holdT += dt; if (this.clockRef) this.clockRef.t += dt; }
+  /** Giờ thật (giờ lẻ) của chuyến có thật, null nếu nguồn không ghi. */
+  get realClock() { return this.clockRef ? this.clockRef.h + (this.t - this.clockRef.t) / 3600 : null; }
+  /** Số chặng còn phải nhảy tới trước chặng có sự cố. */
+  get legsLeft() { return (this.def.legs || []).length - this.leg; }
+
+  /** Bật lái tự động lúc leo của chuyến có thật: tự leo theo đường bay của chuyến. */
+  climbAp() {
+    const { climb } = this.def, s = this.sim;
+    if (!s.setAutopilot(true)) return false;
+    s.ap.alt = climb.alt / UNITS.FT; s.ap.hdg = (climb.hdg ?? this.depHdg) * Math.PI / 180;
+    if (climb.vs) s.ap.vsMax = climb.vs;
+    return true;
+  }
+  /** Yêu cầu nhảy sang chặng sau (làm ở cuối bước mô phỏng). */
+  nextLeg() { this.legWanted = true; }
+  /** Nhảy sang chặng sau của chuyến có thật: đặt máy bay ở chỗ mới, giữ hư hại, bay bằng lái tự động. */
+  _enterLeg(ctl) {
+    const L = this.def.legs[this.leg++], s = this.sim, dmg = s.damage, fuel0 = s.fuel0;
+    this.legWanted = false;
+    const y = this.dest.elev + L.alt / UNITS.FT, k = Math.sqrt(rho(y) / 1.225);
+    // Lùi thêm quãng bay bình thường, để sự cố vẫn xảy ra ở đúng khoảng cách dist
+    const p = this.ils.point(L.dist + REAL_RULES.lead * L.ias / UNITS.KT / k);
+    p[1] = y;
+    s.reset({ pos: p, hdg: this.landHdg, ias: L.ias, onGround: false, gear: false, flaps: 0, fuel: L.fuel || s.fuel, throttle: 0.8 });
+    s.V /= k; // ias là tốc độ đồng hồ, trên cao tốc độ thật lớn hơn nhiều
+    s.damage = dmg; s.fuel0 = fuel0;
+    s.setAutopilot(true);
+    s.ap.ias = L.ias;
+    if (L.apAlt) s.ap.alt = L.apAlt / UNITS.FT;
+    // Cần lái của người chơi phải khớp với máy bay ở chặng mới
+    Object.assign(ctl, { pitch: 0, roll: 0, yaw: 0, throttle: 0.8, gear: false, flaps: 0, spoiler: false });
+    this.legFuel = L.fuel || 0;
+    this.legT = this.t; this.airborneLong = true;
+    this.clockRef = L.clock != null ? { h: L.clock - REAL_RULES.lead / 3600, t: this.t } : null;
+    this.stats.maxG = this.stats.minG = 1; this.stats.maxBank = 0;
+    this.incident.onLeg();
+  }
   get late() { return this.t - this.sched; }
 
   setBelt(on) {
@@ -169,12 +205,8 @@ export class Flight {
     this.say(on ? 'Đèn thắt dây an toàn: BẬT' : 'Đèn thắt dây an toàn: TẮT, tiếp viên bắt đầu phục vụ', 'belt', 3);
   }
 
-  /** Bước xử lý tiếp theo của tổ lái trong chuyến có thật (phím O). */
-  act() {
-    if (this.incident) return this.incident.action();
-    this.say('Phím này chỉ dùng trong các chuyến có thật.', 'info', 3);
-    return false;
-  }
+  /** Một thao tác trên bảng của chuyến có thật (id trong ACTIONS). */
+  act(id) { return this.incident ? this.incident.action(id) : false; }
 
   /** Phát thanh trấn an hành khách. */
   announce() {
@@ -246,7 +278,15 @@ export class Flight {
     for (const e of s.events) this._simEvent(e);
     s.events.length = 0;
     if (this.result) return;
-    if (this.incident) { this.incident.update(dt); if (this.result) return; }
+    if (this.incident) {
+      this.incident.update(dt);
+      if (this.result) return;
+      if (this.incident.departing) {
+        if (s.ap.on) s.ap.ias = Math.min(this.spec.cruiseKt, s.flap > 0.1 ? this.spec.vfe[Math.ceil(s.flap)] - 10 : 999, s.gear > 0 ? this.spec.vle - 10 : 999);
+        if (this.legsLeft && !s.onGround && s.pos[1] * UNITS.FT > REAL_RULES.legFt) this.legWanted = true;
+      }
+      if (this.legWanted) { this._enterLeg(ctl); return; }
+    }
     if (!s.onGround && !this.airborne) this.airborne = true;
     if (this.airborne && this.aglFt > this.quietAgl) this.airborneLong = true;
 
@@ -337,7 +377,7 @@ export class Flight {
     if (this.incident) this.incident.simEvent(e);
     if (e.type === 'ditch') { this.touch = { ...e, ditch: true, grade: 'Đáp nước' }; return; }
     if (e.type === 'crash') return this._finish(false, e.why);
-    if (e.type === 'stall') this._scare(C.fear * 0.7, 'THẤT TỐC! Đẩy cần xuống (W) và tăng ga tối đa.');
+    if (e.type === 'stall') this._scare(C.fear * 0.7, this.def.real ? 'THẤT TỐC!' : 'THẤT TỐC! Đẩy cần xuống (W) và tăng ga tối đa.');
     if (e.type === 'flameout') this._scare(C.fear, this.def.real ? 'HẾT NHIÊN LIỆU! Động cơ cuối cùng đã tắt.' : 'HẾT NHIÊN LIỆU! Cả hai động cơ tắt, hãy lượn về đường băng gần nhất.');
     if (e.type === 'tailstrike') this._scare(4, 'Đuôi máy bay quệt xuống đường băng!');
     if (e.type === 'bounce') this._scare(3, 'Máy bay chạm lại đường băng sau khi cất cánh!');
@@ -355,6 +395,7 @@ export class Flight {
 
   _arrive(apId) {
     if (this.def.real) {
+      if (!this.incident.stage) return this._finish(false, 'Đã hạ cánh trước khi tới chặng có sự cố');
       const ok = apId || this.sim.ditched;
       return this._finish(!!ok, this.sim.ditched ? 'Đáp xuống nước an toàn, mọi người đã thoát ra' : ok ? `Hạ cánh an toàn tại ${placeOf(apId).name}` : 'Dừng ngoài đường băng');
     }
@@ -394,7 +435,7 @@ export class Flight {
     const happy = ok && this.sat >= 80;
     const smooth = ok && this.touch && this.touch.fpm <= 300 && damage < 5;
     const stars = ok ? [onTime, happy, smooth] : [false, false, false];
-    const revenue = ok ? this.pax * spec.fare * (0.4 + 0.6 * this.sat / 100) * d.pay : 0;
+    const revenue = ok ? this.pax * spec.fare * ECONOMY.payMul * (0.4 + 0.6 * this.sat / 100) * d.pay : 0;
     const bonus = onTime ? revenue * 0.12 : 0;
     const lateFine = ok && this.late > 0 && !emergency ? Math.ceil(this.late / 6) * this.pax * 15000 : 0;
     const fuelCost = s.fuel0 * FUEL.price;

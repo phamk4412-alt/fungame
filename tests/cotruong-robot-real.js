@@ -1,5 +1,5 @@
 // Phi công tự động cho 10 chuyến có thật của Cơ Trưởng: lái tay hoàn toàn (không dùng lái tự động của game),
-// làm các bước của tổ lái bằng phím O, lượn không động cơ, đáp nước. Dùng chung cho kiểm thử và chụp hình.
+// tự bấm các nút trên bảng thao tác, lượn không động cơ, đáp nước. Dùng chung cho kiểm thử và chụp hình.
 const DEG = Math.PI / 180, FT = 3.28084;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -29,11 +29,23 @@ function makeRealPilot(f, c) {
   };
   const toward = (d) => { const t = f.ils.point(d); return Math.atan2(t[0] - s.pos[0], -(t[2] - s.pos[2])) - wrap(s.track - s.psi); };
 
+  // Việc tổ lái tự làm, theo những gì đồng hồ cho thấy
+  const crew = () => {
+    const I = f.incident;
+    if (I.open && !I.mask) return f.act('mask');
+    if (kind === 'pressure' && I.man) return f.act('press');
+    if ((kind === 'birds' || kind === 'hail') && !I.apu) return f.act('apu');
+    if (kind === 'ash' && I.stage === 2) return f.act('relight');
+    if (kind === 'hail' && I.stage === 2 && !I.trying) return f.act('relight');
+    if (kind === 'hail' && I.stage === 3) { f.act('offL'); return f.act('offR'); }
+    return false;
+  };
+
   return function fly(dt) {
     const alive = s.engines.some((e) => !e.failed) && s.fuel > 0;
     c.spoiler = false; c.brake = false; c.yaw = 0;
     if (f.fear > 0) f.announce();
-    if (f.t > actT) { actT = f.t + 5; if (f.incident.stage > 0 && f.incident.k.action) f.act(); }
+    if (f.t > actT) { actT = f.t + 5; if (f.incident.stage > 0) crew(); }
     if (s.landed) {
       c.throttle = 0; c.pitch = 0; c.roll = 0; c.brake = true;
       const g = f.env.ground(s.pos[0], s.pos[2]);
@@ -42,11 +54,13 @@ function makeRealPilot(f, c) {
     }
     if (s.onGround) { c.throttle = 1; c.flaps = 1; c.pitch = s.ias > sp.vr ? 0.45 : 0; return; }
     if (f.incident.stage === 0) {
-      if (!s.ap.on) { if (f.aglFt > 200) c.gear = false; if (s.ias > 200) c.flaps = 0; c.throttle = 1; steer(f.depHdg * DEG); path(clamp((s.ias - sp.vr - 15) * 0.6, 3, 13)); } else c.throttle = s.ap.thr;
+      if (!s.ap.on && kind !== 'birds' && f.incident.departing && f.aglFt > 1500) f.climbAp();
+      if (s.ias > 200) c.flaps = 0;
+      if (!s.ap.on) { if (f.aglFt > 200) c.gear = false; c.throttle = 1; steer(f.depHdg * DEG); path(clamp((s.ias - sp.vr - 15) * 0.6, 3, 13)); } else c.throttle = s.ap.thr;
       return;
     }
     if (s.ap.on && kind !== 'upset' && !['pressure', 'ash', 'glide'].includes(kind)) s.setAutopilot(false);
-    if (s.ap.on && kind === 'pressure' && f.incident.stage >= 3) s.setAutopilot(false);
+    if (s.ap.on && kind === 'pressure' && f.incident.stage >= 2) s.setAutopilot(false);
     if (s.ap.on) { c.throttle = s.ap.thr; return; }
     if (alive) rudder();
     const d = f.ils.dev(s.pos), hAbove = s.pos[1] - f.dest.elev;
@@ -111,7 +125,7 @@ function makeRealPilot(f, c) {
 }
 
 /** Bay hết chuyến f, trả về kết quả. log: nhận f mỗi 10 giây. */
-function flyReal(f, makeControls, maxT = 2400, log = null) {
+function flyReal(f, makeControls, maxT = 6000, log = null) {
   const c = makeControls(), fly = makeRealPilot(f, c);
   c.gear = f.sim.gearDown;
   for (let i = 0; i < maxT * 30 && !f.result; i++) { fly(1 / 30); f.update(1 / 30, c); if (log && i % 300 === 0) log(f, c); }

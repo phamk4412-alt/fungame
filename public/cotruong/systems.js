@@ -17,7 +17,7 @@ export const CHECKLIST = [
   { id: 'mode', text: 'Xoay núm ENG MODE sang IGN/START (bệ cần ga)', done: (y) => y.sw.mode === 'ign' || y.allRunning },
   { id: 'eng1', text: 'Gạt ENG MASTER 1 lên ON', done: (y) => y.eng[0].state !== 'off' },
   { id: 'eng2', text: 'Gạt ENG MASTER 2 lên ON', done: (y) => y.eng[1].state !== 'off' },
-  { id: 'run', text: 'Chờ 2 động cơ chạy ổn định', done: (y) => y.allRunning },
+  { id: 'run', text: 'Chờ các động cơ chạy ổn định', done: (y) => y.allRunning },
   { id: 'lights', text: 'Bật đèn STROBE và LAND trước khi cất cánh', done: (y) => y.sw.strobe && y.sw.land },
   { id: 'park', text: 'Nhả phanh đỗ PARK BRK rồi đẩy ga', done: (y) => !y.sw.park },
 ];
@@ -43,6 +43,7 @@ export class Systems {
     this.eng = sim.engines.map(() => ({ state: on ? 'run' : 'off', n2: on ? 0.75 : 0 }));
     if (cold) for (const e of sim.engines) { e.off = true; e.n = 0; }
     this.msgs = [];
+    this.onToggle = null; // gọi sau khi gạt công tắc động cơ hoặc APU
     this.wiperPhase = 0;
   }
 
@@ -67,14 +68,16 @@ export class Systems {
     if (m) {
       const i = Number(m[2]);
       sw[m[1]][i] = !sw[m[1]][i];
-      if (m[1] === 'master') this._master(i, sw.master[i]);
+      // Máy bay 4 động cơ: mỗi công tắc lo hai động cơ (1 và 3, 2 và 4)
+      if (m[1] === 'master') for (let j = i; j < this.eng.length; j += 2) this._master(j, sw.master[i]);
+      if (this.onToggle) this.onToggle(id);
       return true;
     }
     if (id === 'mode') { sw.mode = sw.mode === 'norm' ? 'ign' : 'norm'; return true; }
     if (id === 'apuStart') {
       if (!sw.apuMaster) { this._say('Bật APU MASTER trước rồi mới bấm START.', 'warn'); return false; }
       if (!this.power) { this._say('Chưa có điện: bật ắc quy BAT trước.', 'warn'); return false; }
-      sw.apuStart = true; return true;
+      sw.apuStart = true; if (this.onToggle) this.onToggle(id); return true;
     }
     if (id === 'integ') { sw.integ = sw.integ >= 0.95 ? 0.15 : Math.min(1, sw.integ + 0.28); return true; }
     if (!(id in sw)) return false;
@@ -101,9 +104,8 @@ export class Systems {
     if (this.sim.fuel <= 0) return 'hết nhiên liệu';
     if (this.sim.engines[i].failed) return 'động cơ hỏng';
     if (!this.power) return 'chưa có điện (BAT)';
-    if (!this.sw.pump[i]) return `bơm dầu ${i + 1} đang tắt`;
-    const other = this.eng[1 - i];
-    const air = this.apuAvail || other.state === 'run' || this.sim.ias > 200;
+    if (!this.sw.pump[i % 2]) return `bơm dầu ${(i % 2) + 1} đang tắt`;
+    const air = this.apuAvail || this.eng.some((e, k) => k !== i && e.state === 'run') || this.sim.ias > 200;
     if (!air) return 'chưa có khí nén để quay máy (chạy APU trước)';
     if (this.sw.mode !== 'ign' && this.sim.ias < 200) return 'núm ENG MODE chưa ở IGN/START';
     return '';
@@ -121,7 +123,7 @@ export class Systems {
     const tStart = SYS.engStart[this.jet ? 'jet' : 'prop'];
     this.eng.forEach((e, i) => {
       const se = sim.engines[i];
-      if (e.state === 'wait' && sw.master[i] && !this.startBlock(i)) { e.state = 'starting'; this._say(`Đang khởi động động cơ ${i + 1}…`, 'info'); }
+      if (e.state === 'wait' && sw.master[i % 2] && !this.startBlock(i)) { e.state = 'starting'; this._say(`Đang khởi động động cơ ${i + 1}…`, 'info'); }
       if (e.state === 'starting') {
         if (this.startBlock(i)) { e.state = 'wait'; }
         else {
@@ -130,7 +132,7 @@ export class Systems {
           if (e.n2 >= SYS.n2Run) {
             e.state = 'run'; se.off = false;
             this._say(`Động cơ ${i + 1} đã chạy.`, 'good');
-            if (this.allRunning) this._say('Hai động cơ đã chạy. Có thể tắt APU, nhả phanh đỗ và lăn bánh.', 'good');
+            if (this.allRunning) this._say('Các động cơ đã chạy. Có thể tắt APU, nhả phanh đỗ và lăn bánh.', 'good');
           }
         }
       } else if (e.state === 'run') {
@@ -178,7 +180,7 @@ export class Systems {
     if (ctl.spoiler) out.push(['SPEED BRK', sim.onGround ? 'green' : 'amber']);
     if (sw.land) out.push(['LDG LT', 'green']);
     if (sw.wiper) out.push(['WIPER', 'green']);
-    this.eng.forEach((e, i) => { if (e.state !== 'run' && sw.master[i]) out.push([`ENG ${i + 1} ${e.state === 'starting' ? 'START' : 'START FAULT'}`, e.state === 'starting' ? 'green' : 'amber']); });
+    this.eng.forEach((e, i) => { if (e.state !== 'run' && sw.master[i % 2]) out.push([`ENG ${i + 1} ${e.state === 'starting' ? 'START' : 'START FAULT'}`, e.state === 'starting' ? 'green' : 'amber']); });
     if (sim.engines.some((e) => e.failed)) out.push(['ENG FAIL', 'red']);
     if (!sim.hydraulic) out.push(['HYD LO PR', 'red']);
     return out;
