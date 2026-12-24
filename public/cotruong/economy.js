@@ -92,6 +92,14 @@ export function claimDaily(save, today = dayNumber()) {
   return s.reward;
 }
 
+/** Ghi kết quả chuyến có thật: chỉ cộng phụ cấp phần sao hơn lần tốt nhất trước (best), nên không bay lại để lấy tiền mãi được. */
+export function settleReal(save, result, best = 0) {
+  const gain = result.nStars > best ? Math.round(result.money.profit * (result.nStars - best) / result.nStars) : 0;
+  save.money += gain;
+  save.flights++;
+  return gain;
+}
+
 /** Ghi kết quả một chuyến vào hãng: cộng trừ tiền, máy bay mang hư hại về xưởng. */
 export function settle(save, id, result) {
   save.money += result.money.profit;

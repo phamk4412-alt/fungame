@@ -1,6 +1,6 @@
 // Cơ Trưởng — địa hình quần đảo tất định, đường băng phẳng, gió và nhiễu động.
 // Dùng chung cho kết xuất và va chạm: heightAt nội suy đúng tam giác lưới.
-import { AIRPORTS, ISLANDS } from './data.js';
+import { AIRPORTS, STRIPS, ISLANDS } from './data.js';
 
 export const WORLD = { size: 76000, n: 400 };
 WORLD.half = WORLD.size / 2;
@@ -72,8 +72,17 @@ function shaped(x, z) {
       if (w > 0 && h > lim && out < 20000) h = h * (1 - w) + lim * w;
     }
   }
+  for (const id in STRIPS) {
+    const st = STRIPS[id], { along, cross } = runwayLocal(st, x, z);
+    const d = Math.hypot(Math.max(0, Math.abs(along) - st.len / 2 - 300), Math.max(0, Math.abs(cross) - 260));
+    const k = 1 - smooth(0, 900, d);
+    if (k > 0) h = h * (1 - k) + st.base * k;
+  }
   return h;
 }
+
+/** Sân bay hoặc dải đáp theo mã. */
+export const placeOf = (id) => AIRPORTS[id] || STRIPS[id];
 
 let grid = null;
 /** Lưới độ cao (n+1)² dùng cho cả mesh và va chạm. */
@@ -99,10 +108,11 @@ export function heightAt(x, z) {
   return c + (d - c) * (1 - u) + (b - c) * (1 - v);
 }
 
-/** Đường băng chứa điểm (x,z) nếu có. */
+const LANDABLE = { ...AIRPORTS, ...STRIPS };
+/** Đường băng (hoặc dải đáp) chứa điểm (x,z) nếu có. */
 export function runwayAt(x, z, margin = 0) {
-  for (const id in AIRPORTS) {
-    const ap = AIRPORTS[id];
+  for (const id in LANDABLE) {
+    const ap = LANDABLE[id];
     const l = runwayLocal(ap, x, z);
     if (Math.abs(l.along) <= ap.len / 2 + margin && Math.abs(l.cross) <= ap.wid / 2 + 4 + margin) {
       return { id, ap, along: l.along, cross: l.cross };

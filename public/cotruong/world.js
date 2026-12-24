@@ -1,6 +1,6 @@
 // Cơ Trưởng — cảnh 3D: trời, biển, đảo, cây, mây, giông, sân bay, vòng dẫn đường.
 import * as THREE from 'three';
-import { AIRPORTS } from './data.js';
+import { AIRPORTS, STRIPS } from './data.js';
 import { WORLD, getGrid, heightAt, fbm, runwayAxes, runwayAt } from './terrain.js';
 import { glowTexture } from './models.js';
 
@@ -271,6 +271,27 @@ function buildAirport(ap, night) {
   return { grp, sockPivot, papi, ap };
 }
 
+/** Đê cỏ thẳng cạnh con kênh, vài nhà xưởng gần đó. */
+function buildLevee(st) {
+  const grp = new THREE.Group();
+  grp.position.set(st.x, 0, st.z);
+  grp.rotation.y = -st.hdg * Math.PI / 180;
+  const h = st.elev - st.base, W = st.wid + 8, L = st.len + 60;
+  // Thân đê: hình thang kéo dài theo trục đê
+  const sh = new THREE.Shape([[-W / 2 - h * 4, st.base - 1], [W / 2 + h * 4, st.base - 1], [W / 2, st.elev], [-W / 2, st.elev]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const body = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: L, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0x5f9440 }));
+  body.position.z = -L / 2; body.receiveShadow = true; grp.add(body);
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(5, L), new THREE.MeshLambertMaterial({ color: 0x9aa56a }));
+  path.rotation.x = -Math.PI / 2; path.position.y = st.elev + 0.06; grp.add(path);
+  const canal = new THREE.Mesh(new THREE.PlaneGeometry(90, L), new THREE.MeshStandardMaterial({ color: 0x2f5d6e, roughness: 0.25, metalness: 0.3 }));
+  canal.rotation.x = -Math.PI / 2; canal.position.set(-W / 2 - h * 4 - 55, st.base + 0.35, 0); grp.add(canal);
+  const wall = new THREE.MeshLambertMaterial({ color: 0xc9ced2 });
+  for (const [x, z, w, d, t] of [[260, -300, 120, 260, 22], [250, 60, 90, 160, 14], [270, 330, 130, 200, 18]]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, t, d), wall); b.position.set(x, st.base + t / 2, z); b.castShadow = true; grp.add(b);
+  }
+  return grp;
+}
+
 /** Cây rải rác trên đảo (instanced). */
 function buildTrees(count) {
   const geo = new THREE.ConeGeometry(5, 16, 6);
@@ -381,6 +402,7 @@ export class World {
     scene.add(this.water);
     scene.add(buildTrees(quality === 'low' ? 6000 : quality === 'high' ? 26000 : 14000));
     scene.add(buildTowns(night));
+    for (const st of Object.values(STRIPS)) scene.add(buildLevee(st));
     this.airports = Object.values(AIRPORTS).map((ap) => { const a = buildAirport(ap, night); scene.add(a.grp); return a; });
 
     // Mây

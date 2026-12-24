@@ -216,6 +216,7 @@ export class Cockpit {
     this._screen(P, 0.32, 0.3, 0, 0.03, z, 360, 336, (g, W, H) => this._drawEWD(g, W, H));
     this._screen(P, 0.3, 0.27, 0, -0.41, z, 340, 306, (g, W, H) => this._drawSD(g, W, H));
     this._screen(P, 0.12, 0.12, -0.31, 0.06, z, 160, 160, (g, W, H) => this._drawISIS(g, W, H));
+    this.isis = this.screens[this.screens.length - 1]; // đồng hồ dự phòng, còn sáng khi máy bay mất điện
     // Nhãn
     const lab = canvasTex(2048, 350);
     { const g = lab.g; g.fillStyle = '#5e6872'; g.fillRect(0, 0, 2048, 350); g.fillStyle = '#eef3f7'; g.font = '600 14px sans-serif'; g.textAlign = 'center';
@@ -629,8 +630,10 @@ export class Cockpit {
       [[0, -0.17, -1.07], [0.8, -0.17, -1.02], [0.74, 0.42, -0.84], [0, 0.42, -0.87]],
     ];
     this.wipers = [];
+    this.ashMat = new THREE.MeshBasicMaterial({ color: 0xa39a88, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }); // kính bị tro núi lửa mài mờ
     for (const p of panes) {
       const m = quad(p, this.rainMat); m.renderOrder = 2; R.add(m);
+      const a0 = quad(p, this.ashMat); a0.renderOrder = 1; R.add(a0);
       const a = new THREE.Vector3(...p[0]), b = new THREE.Vector3(...p[1]), d = new THREE.Vector3(...p[3]);
       const u = b.clone().sub(a).normalize(), v = d.clone().sub(a).normalize(), n = u.clone().cross(v).normalize();
       const base = new THREE.Group();
@@ -706,12 +709,13 @@ export class Cockpit {
     const target = env.rain ? (sw.wiper ? 0.18 + 0.12 * (1 - Math.abs(wip)) : 0.85) : 0;
     this.rainMat.opacity += (target - this.rainMat.opacity) * Math.min(1, dt * (sw.wiper ? 6 : 0.5));
     this.rainMat.visible = this.rainMat.opacity > 0.01;
+    this.ashMat.opacity = env.haze || 0; this.ashMat.color.setHex(env.night ? 0x2b2a28 : 0xa39a88); this.ashMat.visible = this.ashMat.opacity > 0.01;
     // Màn hình (~15 lần/giây)
     this.tScreen += dt;
     if (this.tScreen > 0.066) {
       this.tScreen = 0;
       for (const sc of this.screens) {
-        if (!pw) { if (!sc.off) { sc.g.fillStyle = '#050607'; sc.g.fillRect(0, 0, sc.w, sc.h); sc.t.needsUpdate = true; sc.off = true; } continue; }
+        if (!pw || (env.dark && sc !== this.isis)) { if (!sc.off) { sc.g.fillStyle = '#050607'; sc.g.fillRect(0, 0, sc.w, sc.h); sc.t.needsUpdate = true; sc.off = true; } continue; }
         sc.off = false;
         sc.draw(sc.g, sc.w, sc.h);
         sc.t.needsUpdate = true;
@@ -773,7 +777,7 @@ export class Cockpit {
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     // Đồng hồ N1 (hoặc TQ với máy cánh quạt)
     s.engines.forEach((e, i) => {
-      const cx = W * (0.27 + i * 0.36), cy = 78, r = 50;
+      const four = s.engines.length > 2, cx = W * (four ? 0.14 + i * 0.24 : 0.27 + i * 0.36), cy = 78, r = four ? 32 : 50;
       const st = sys.eng[i];
       const v = st.state === 'run' ? 19 + 81 * e.n : st.n2 * 28;
       g.lineWidth = 4; g.strokeStyle = '#2a2f35';
@@ -820,7 +824,7 @@ export class Cockpit {
     g.strokeStyle = '#f4f8fb'; g.lineWidth = 1; g.beginPath(); g.moveTo(W / 2 - 50, 25); g.lineTo(W / 2 + 50, 25); g.stroke();
     // N2 cột
     sys.eng.forEach((e, i) => {
-      const x = W * (0.2 + i * 0.6), y0 = 40, h = 120;
+      const x = W * (sys.eng.length > 2 ? [0.1, 0.27, 0.73, 0.9][i] : 0.2 + i * 0.6), y0 = 40, h = 120;
       g.strokeStyle = '#2a2f35'; g.lineWidth = 2; g.strokeRect(x - 16, y0, 32, h);
       const v = Math.min(1, e.n2 / 1.0);
       g.fillStyle = e.state === 'run' ? '#4dff7c' : e.state === 'starting' ? '#5fd0ff' : '#555';

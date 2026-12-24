@@ -138,3 +138,16 @@ body.touch #touch{display:block}
 #tbtns{position:fixed;left:50%;transform:translateX(-50%);bottom:94px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;z-index:9;max-width:70vw}
 #tbtns button{background:rgba(10,16,24,.8);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 12px;font-size:14px}
 @media (max-width:900px){#pfd{width:260px;height:185px}#nd{width:170px;height:170px}#cabin{display:none}#topbar .tb{min-width:0;padding:0 6px}#topbar b{font-size:16px}.bar{width:60px}#hint{bottom:150px;max-width:80vw}}
+
+/* Chuyến bay có thật */
+.fc.real{border-color:rgba(255,90,61,.45)}
+#haze,#elmo,#dim{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:0}
+#haze{background:radial-gradient(ellipse at 50% 45%,rgba(196,188,172,.9),rgba(150,142,128,.98) 70%)}
+#elmo{box-shadow:inset 0 0 120px 30px rgba(120,170,255,.55),inset 0 0 40px 8px rgba(210,230,255,.6)}
+#dim{background:radial-gradient(ellipse at center,rgba(0,0,0,.75),#000 65%)}
+.onlyreal,body.real #topbar .tb.eta,#topbar .tb[hidden]{display:none}
+body.real .onlyreal{display:block}
+.truth{text-align:left;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:14px 0}
+.truth h4{margin:0 0 6px;font:600 15px 'Barlow Condensed';letter-spacing:1px;color:var(--acc)}
+.truth p{margin:0;font-size:15px;line-height:1.5}.truth .src{margin-top:8px;font-size:13px;color:var(--dim)}
+.truth a{color:var(--acc2)}

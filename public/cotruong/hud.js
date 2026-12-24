@@ -99,14 +99,15 @@ export function drawPFD(g, W, H, f) {
   g.restore();
   // ILS
   const dev = f.ils.dev(s.pos);
-  if (dev.ok && dev.dist < 26000) {
+  const inc = f.incident;
+  if (dev.ok && dev.dist < 26000 && !f.dest.grass) {
     g.fillStyle = '#ff5cf0';
     const lx = cx + Math.max(-2.2, Math.min(2.2, dev.loc / 1.2)) * R * 0.38;
     const gy = cy - Math.max(-2.2, Math.min(2.2, dev.gs / 0.35)) * R * 0.38;
     g.strokeStyle = '#fff'; g.lineWidth = 1;
     for (let k = -2; k <= 2; k++) { if (!k) continue; g.beginPath(); g.arc(cx + k * R * 0.38, cy + R + 9, 3, 0, 7); g.stroke(); g.beginPath(); g.arc(cx + R + 10, cy + k * R * 0.38, 3, 0, 7); g.stroke(); }
     g.beginPath(); g.moveTo(lx, cy + R + 3); g.lineTo(lx + 6, cy + R + 9); g.lineTo(lx, cy + R + 15); g.lineTo(lx - 6, cy + R + 9); g.fill();
-    g.beginPath(); g.moveTo(cx + R + 4, gy); g.lineTo(cx + R + 10, gy - 6); g.lineTo(cx + R + 16, gy); g.lineTo(cx + R + 10, gy + 6); g.fill();
+    if (!(inc && inc.gsInop)) { g.beginPath(); g.moveTo(cx + R + 4, gy); g.lineTo(cx + R + 10, gy - 6); g.lineTo(cx + R + 16, gy); g.lineTo(cx + R + 10, gy + 6); g.fill(); }
   }
   // Băng tốc độ
   const ias = s.ias, stall = s.stallKt();
@@ -144,9 +145,11 @@ export function drawPFD(g, W, H, f) {
   const fma = [];
   fma.push([s.ap.on ? 'AP1' : 'AP TẮT', s.ap.on ? '#4dff7c' : '#888']);
   fma.push([s.aFloor ? 'A.FLOOR' : s.ap.on && s.ap.at ? 'A/THR ' + s.ap.ias : 'GA TAY', s.aFloor ? '#ffb020' : s.ap.on ? '#4dff7c' : '#aaa']);
-  fma.push(['CÁNH TÀ ' + FLAPS.label[Math.round(s.flapCmd)] + (s.hydraulic ? '' : ' (KẸT)'), Math.abs(s.flap - s.flapCmd) > 0.05 ? '#ffd54a' : '#cfe']);
+  fma.push(['CÁNH TÀ ' + FLAPS.label[Math.round(s.flapCmd)] + (s.maxFlap === 4 ? '' : ' (KẸT)'), Math.abs(s.flap - s.flapCmd) > 0.05 ? '#ffd54a' : '#cfe']);
   fma.push([s.gear > 0.98 ? 'CÀNG ▼▼▼' : s.gear < 0.02 ? 'CÀNG THU' : 'CÀNG …', s.gear > 0.98 ? '#4dff7c' : s.gear < 0.02 ? '#aaa' : '#ffb020']);
-  fma.push([f.diff.law === 'normal' ? 'LUẬT THƯỜNG' : 'KHÔNG BẢO VỆ', f.diff.law === 'normal' ? '#89a' : '#ff8a5c']);
+  const law = s.opts.law === 'normal';
+  fma.push([law ? 'LUẬT THƯỜNG' : 'KHÔNG BẢO VỆ', law ? '#89a' : '#ff8a5c']);
+  if (s.ap.on && s.ap.rollRate) fma.push(['NGHIÊNG: TAY', '#ffb020']);
   let fx = 8;
   for (const [t, c] of fma) { g.fillStyle = c; g.fillText(t, fx, 15); fx += g.measureText(t).width + 12; }
   // Ga
@@ -197,8 +200,8 @@ export function drawND(g, W, H, f, range) {
   g.fillStyle = '#4dff7c'; g.beginPath(); g.arc(ex, ez, 4, 0, 7); g.fill();
   // Sân bay
   g.font = 'bold 12px "Barlow Condensed",sans-serif';
-  for (const id in AIRPORTS) {
-    const ap = AIRPORTS[id];
+  for (const ap of f.dest.grass ? [...Object.values(AIRPORTS), f.dest] : Object.values(AIRPORTS)) {
+    const id = ap.id;
     const [x, z] = P(ap.x, ap.z);
     const h = ap.hdg * DEG, l = ap.len * sc / 2;
     g.strokeStyle = id === f.dest.id ? '#ff5cf0' : '#cfe'; g.lineWidth = Math.max(2, ap.wid * sc * 2);

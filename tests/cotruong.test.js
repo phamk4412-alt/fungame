@@ -1,4 +1,4 @@
-// Kiểm thử Cơ Trưởng: dữ liệu, địa hình sân bay, mô hình bay, luật chơi và bay trọn 8 chuyến bằng phi công tự động.
+// Kiểm thử Cơ Trưởng: dữ liệu, địa hình sân bay, mô hình bay, luật chơi và bay trọn 8 chuyến cùng 10 chuyến có thật bằng phi công tự động.
 const assert = require('assert');
 
 function test(name, fn) {
@@ -359,5 +359,67 @@ function test(name, fn) {
       assert.ok(r.ok, `${r.reason} (hài lòng ${r.sat}, chạm ${r.fpm})`);
     });
   }
+  // ---------- 10 chuyến bay có thật ----------
+  const R = await import('../public/cotruong/real.js');
+  const I = await import('../public/cotruong/incidents.js');
+  const { flyReal } = require('./cotruong-robot-real.js');
+  const real = (id) => R.REAL_FLIGHTS.find((f) => f.id === id);
+  await test('chuyến có thật: đủ 10, mã không trùng, có nguồn, máy bay và nơi đáp hợp lệ', () => {
+    assert.strictEqual(R.REAL_FLIGHTS.length, 10);
+    assert.strictEqual(new Set([...D.FLIGHTS, ...R.REAL_FLIGHTS].map((f) => f.id)).size, D.FLIGHTS.length + 10);
+    for (const f of R.REAL_FLIGHTS) {
+      assert.ok(R.REAL_PLANES[f.plane] && T.placeOf(f.from) && T.placeOf(f.to) && D.TIMES[f.time], f.code);
+      assert.ok(f.real.src.length >= 2 && f.real.src.every(([, u]) => u.startsWith('https://')) && f.real.died <= f.real.onboard, f.code);
+    }
+    const g = T.groundAt(D.STRIPS.DE.x + 1000, D.STRIPS.DE.z);
+    assert.ok(g.rwy && g.rwy.ap.grass && g.h === D.STRIPS.DE.elev);
+    assert.ok(!T.groundAt(D.STRIPS.DE.x + 1000, D.STRIPS.DE.z + 60).water, 'quanh đê là đất');
+  });
+  for (const def of R.REAL_FLIGHTS) {
+    await test(`${def.code} ${def.name}: bay được tới cuối ở mức Cơ Trưởng`, () => {
+      const f = new F.Flight(def, 'ac'), r = flyReal(f, S.makeControls);
+      assert.ok(r && r.ok, r ? r.reason : 'chưa xong');
+      assert.ok(r.nStars >= 1 && r.money.profit > 0 && f.incident.stage > 0);
+    });
+  }
+  await test('Helios 522: không đeo mặt nạ thì tổ lái bất tỉnh, thiếu oxy càng cao càng nhanh', () => {
+    assert.ok(I.consciousTime(9000) === Infinity && I.consciousTime(20000) > I.consciousTime(30000) && I.consciousTime(45000) > 0);
+    const f = new F.Flight(real(108), 'ac'), c = S.makeControls(); c.gear = false;
+    for (let i = 0; i < 1500 * 30 && !f.result; i++) f.update(1 / 30, c);
+    assert.ok(!f.result.ok && /thiếu oxy/.test(f.result.reason), f.result.reason);
+  });
+  await test('đáp nước: êm và thu càng thì nổi, thả càng hoặc quá mạnh thì hỏng', () => {
+    const drop = (gear, fpm) => {
+      const a = new S.Airliner(R.REAL_PLANES.a320, env, { ditch: real(106).inc.ditch }), c = S.makeControls();
+      a.reset({ pos: [0, 3, -9000], hdg: 0, ias: 135, onGround: false, gear, flaps: 2, fuel: 500 });
+      a.gamma = -Math.asin(fpm / 196.85 / a.V); c.gear = gear; c.flaps = 2;
+      for (let i = 0; i < 3000 && !a.stopped && !a.crashed; i++) a.step(1 / 60, c);
+      return a;
+    };
+    const ok = drop(false, 250);
+    assert.ok(ok.ditched && ok.stopped && !ok.crashed, ok.crashed);
+    assert.match(drop(true, 250).crashed, /càng/); assert.match(drop(false, 1400).crashed, /quá mạnh/);
+  });
+  await test('Air Canada 143: bay trượt cạnh mất độ cao nhanh hơn mà không tăng tốc', () => {
+    const sp = R.REAL_PLANES.b762, run = (yaw) => {
+      const a = new S.Airliner(sp, env, { slip: 2, autoRudder: false }), c = S.makeControls();
+      a.reset({ pos: [0, 2500, -20000], hdg: 0, ias: 230, onGround: false, gear: false, flaps: 0, fuel: 0 });
+      c.gear = false; c.flaps = 0; c.yaw = yaw;
+      for (let i = 0; i < 40 * 60; i++) { c.pitch = clamp((a.ias - 200) * 0.02 - a.gamma * 0.5 - 0.06, -0.3, 0.3); a.step(1 / 60, c); }
+      return a;
+    };
+    const plain = run(0), slip = run(1);
+    assert.ok(slip.pos[1] + slip.V ** 2 / 19.62 < plain.pos[1] + plain.V ** 2 / 19.62 - 100);
+  });
+  await test('chuyến có thật không làm hư máy bay của hãng, phụ cấp chỉ trả cho sao mới', () => {
+    const s = airline(), f = new F.Flight(real(101), 'ac');
+    f.sim._crash('Rơi xuống biển'); f.update(1 / 60, S.makeControls());
+    assert.strictEqual(E.settleReal(s, f.result), 0);
+    assert.ok(s.money === 0 && s.planes.prop.damage === 0);
+    const pay = (n) => ({ nStars: n, money: { profit: n * R.REAL_RULES.starPay } });
+    assert.strictEqual(E.settleReal(s, pay(2), 0), 2 * R.REAL_RULES.starPay);
+    assert.strictEqual(E.settleReal(s, pay(3), 2), R.REAL_RULES.starPay);
+    assert.strictEqual(E.settleReal(s, pay(3), 3), 0);
+  });
   console.log('Cơ Trưởng: tất cả đều qua.');
 })().catch((e) => { console.error(e); process.exit(1); });

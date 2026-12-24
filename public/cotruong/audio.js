@@ -32,7 +32,7 @@ export class Sound {
   setOn(v) { this.on = v; if (this.master) this.master.gain.value = v ? 0.55 : 0; if (!v && window.speechSynthesis) speechSynthesis.cancel(); }
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
   /** Cập nhật âm động cơ/gió mỗi khung. */
-  update(sim, jet, rain, inside) {
+  update(sim, jet, rain, inside, openAir = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const n = sim.engines.reduce((a, e) => a + (e.failed ? 0 : Math.max(e.n, sim.fuel > 0 ? 0.12 : 0)), 0) / sim.engines.length;
@@ -44,7 +44,7 @@ export class Sound {
     this.humG.gain.setTargetAtTime(jet ? 0 : n * 0.06 * k, t, 0.1);
     this.hum.frequency.setTargetAtTime(60 + n * 50, t, 0.2);
     const v = sim.V;
-    this.wind.g.gain.setTargetAtTime(Math.min(0.35, v / 400) * (inside ? 0.6 : 1), t, 0.2);
+    this.wind.g.gain.setTargetAtTime((openAir ? 0.6 : Math.min(0.35, v / 400)) * (inside && !openAir ? 0.6 : 1), t, 0.2);
     this.wind.f.frequency.setTargetAtTime(400 + v * 6, t, 0.2);
     this.rain.g.gain.setTargetAtTime(rain ? 0.12 : 0, t, 0.4);
   }
