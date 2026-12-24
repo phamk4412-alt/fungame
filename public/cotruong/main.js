@@ -1,7 +1,8 @@
 // Cơ Trưởng — vòng lặp game, điều khiển, giao diện, lưu tiến trình.
 import * as THREE from 'three';
-import { PLANES, FLIGHTS, DIFFICULTY, DIFF_ORDER, AIRPORTS, LICENSE, TIMES, UNITS, FLAPS } from './data.js';
-import { Flight, money, scheduleFor, fuelFor } from './flight.js';
+import { PLANES, FLIGHTS, DIFFICULTY, DIFF_ORDER, AIRPORTS, TIMES, UNITS, FLAPS, ECONOMY, FUEL, UPGRADES } from './data.js';
+import { Flight, money, scheduleFor, fuelFor, paxFor } from './flight.js';
+import { ensureAirline, upgradedSpec, repairCost, isGrounded, repair, upgradeCost, buyUpgrade, buyBlock, buyPlane, settle } from './economy.js';
 import { World } from './world.js';
 import { buildAirliner } from './models.js';
 import { Cockpit } from './cockpit.js';
@@ -21,7 +22,7 @@ const SAVE_KEY = 'cotruong.save';
 function loadSave() {
   try { return { best: {}, done: {}, money: 0, flights: 0, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { return { best: {}, done: {}, money: 0, flights: 0 }; }
 }
-let save = loadSave();
+let save = ensureAirline(loadSave());
 const writeSave = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* bỏ qua */ } };
 const pref = (k, d) => { try { return localStorage.getItem('cotruong.' + k) ?? d; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem('cotruong.' + k, v); } catch { /* bỏ qua */ } };
@@ -29,8 +30,6 @@ const bestStars = (id) => Math.max(0, ...Object.values(save.best[id] || {}));
 const totalStars = () => FLIGHTS.reduce((a, f) => a + bestStars(f.id), 0);
 function lockReason(def) {
   if (def.id > 1 && !save.done[def.id - 1]) return 'Hoàn thành chuyến trước để mở';
-  const need = LICENSE[def.plane];
-  if (totalStars() < need) return `Cần bằng lái ${PLANES[def.plane].name}: ${need}★ (bạn có ${totalStars()}★)`;
   return null;
 }
 
@@ -68,9 +67,11 @@ function renderMenu() {
   const ts = totalStars();
   $('career').innerHTML = `
     <div class="st"><small>Tổng sao</small><b>${ts}★ / ${FLIGHTS.length * 3}</b></div>
-    <div class="st"><small>Lợi nhuận tích luỹ</small><b>${money(save.money)}</b></div>
+    <div class="st"><small>Tiền của hãng</small><b class="${save.money < 0 ? 'neg' : ''}">${money(save.money)}</b></div>
     <div class="st"><small>Chuyến đã bay</small><b>${save.flights}</b></div>
-    ${Object.values(PLANES).map((p) => `<div class="st"><small>Bằng ${p.name}</small><b class="lic ${ts >= LICENSE[p.id] ? '' : 'no'}">${ts >= LICENSE[p.id] ? '✔ Có' : '🔒 ' + LICENSE[p.id] + '★'}</b></div>`).join('')}`;
+    <div class="st"><small>Máy bay</small><b>${Object.keys(save.planes).length} / ${Object.keys(PLANES).length}</b></div>
+    <button class="big primary" id="hangarBtn">🔧 Xưởng bay</button>`;
+  $('hangarBtn').onclick = () => showHangar(() => { renderMenu(); show('menu'); });
   const dc = $('diffChips'); dc.innerHTML = '';
   for (const id of DIFF_ORDER) chip(dc, DIFFICULTY[id].name, id === curDiff, () => { curDiff = id; setPref('diff', id); renderMenu(); }, 'd-' + id);
   $('diffNote').textContent = DIFFICULTY[curDiff].note;
@@ -81,7 +82,7 @@ function renderMenu() {
     const b = document.createElement('button');
     b.className = 'fc' + (lock ? ' locked' : '');
     b.innerHTML = `<span class="stars">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span><div class="code">${def.code} · ${TIMES[def.time].label}</div><h3>${def.id}. ${def.name}</h3>
-      <div class="rt">${AIRPORTS[def.from].name} → ${AIRPORTS[def.to].name}</div><div class="pl">${PLANES[def.plane].name} · ${def.pax} khách</div>${lock ? `<div class="lock">🔒 ${lock}</div>` : ''}`;
+      <div class="rt">${AIRPORTS[def.from].name} → ${AIRPORTS[def.to].name}</div><div class="pl">Hợp với ${PLANES[def.plane].name}</div>${lock ? `<div class="lock">🔒 ${lock}</div>` : ''}`;
     if (!lock || params.get('all')) b.onclick = () => showBrief(def);
     grid.appendChild(b);
   }
@@ -98,11 +99,63 @@ const CLOCK_SPEED = 10; // 1 giây chơi = 10 giây trên đồng hồ
 const gameClock = (def, t) => TIMES[def.time].clock + (t * CLOCK_SPEED) / 3600;
 const rwNum = (h) => String(Math.round((((h % 360) + 360) % 360) / 10) || 36).padStart(2, '0');
 
+// ---------- Xưởng bay ----------
+const condColor = (dmg) => (dmg >= ECONOMY.grounded ? '#ff4d3d' : dmg > 15 ? '#ffd54a' : '#4dff7c');
+const condText = (dmg) => (dmg <= 0 ? 'Như mới' : `Hư hại ${Math.ceil(dmg)}%`);
+/** Nút sửa máy bay (dùng ở xưởng và ở tóm tắt chuyến); rỗng nếu không hư hại. */
+function repairHtml(id) {
+  const c = repairCost(save, id);
+  if (c <= 0) return '';
+  return `<button class="buy fix" data-fix="${id}">🔧 Sửa ${money(c)}${save.money < c ? ' (ghi nợ)' : ''}</button>`;
+}
+function bindRepair(root, redraw) {
+  for (const b of root.querySelectorAll('[data-fix]')) b.onclick = () => { if (repair(save, b.dataset.fix)) { writeSave(); redraw(); } };
+}
+
+/** Màn hình Xưởng bay: sửa, nâng cấp, mua máy bay. back: hàm quay lại màn trước. */
+function showHangar(back) {
+  const redraw = () => showHangar(back), ts = totalStars();
+  const card = (p) => {
+    const own = save.planes[p.id];
+    const head = `<h3>${p.name}</h3><div class="pl">${p.kind} · ${p.seats} ghế · hạ cánh ~${p.vref} kt</div><p>${p.pros}</p>`;
+    if (!own) {
+      const why = buyBlock(save, p.id, ts);
+      return `<div class="hp">${head}<button class="buy" data-plane="${p.id}" ${why ? 'disabled' : ''}>Mua ${money(p.price)}</button>${why ? `<div class="lock">🔒 ${why}</div>` : ''}</div>`;
+    }
+    const ups = Object.entries(UPGRADES.items).map(([k, u]) => {
+      const lv = own.up[k] || 0, cost = upgradeCost(save, p.id, k), max = UPGRADES.costMul.length;
+      return `<div class="up"><div><b>${u.icon} ${u.name}</b> <span class="dots">${'●'.repeat(lv)}${'○'.repeat(max - lv)}</span>
+        <small>${lv || k === 'radar' ? u.text(lv) : 'Chưa nâng cấp'}${cost != null ? `<br>Bậc sau: ${u.text(lv + 1)}` : ''}</small></div>
+        ${cost == null ? '<span class="max">Tối đa</span>' : `<button class="buy" data-up="${p.id}:${k}" ${save.money < cost ? 'disabled' : ''}>${money(cost)}</button>`}</div>`;
+    }).join('');
+    return `<div class="hp own">${head}
+      <div class="cond1"><div class="bar"><i style="width:${100 - own.damage}%;background:${condColor(own.damage)}"></i></div><span>${condText(own.damage)}</span>${repairHtml(p.id)}</div>
+      ${isGrounded(save, p.id) ? '<div class="lock">Hư quá nặng: phải sửa mới được bay.</div>' : ''}${ups}</div>`;
+  };
+  $('hangarBody').innerHTML = `<div class="bh"><h2>Xưởng bay</h2><span class="cash ${save.money < 0 ? 'neg' : ''}">${money(save.money)}</span></div>
+    <p class="sub">${save.money < 0 ? 'Hãng đang nợ. Bạn vẫn bay được, bay có lời thì nợ tự trừ.' : 'Bay có lời để sửa, nâng cấp và mua máy bay lớn hơn.'}</p>
+    <div class="hangar">${Object.values(PLANES).map(card).join('')}</div>`;
+  const root = $('hangarBody');
+  bindRepair(root, redraw);
+  for (const b of root.querySelectorAll('[data-up]')) b.onclick = () => { const [id, k] = b.dataset.up.split(':'); if (buyUpgrade(save, id, k)) { writeSave(); redraw(); } };
+  for (const b of root.querySelectorAll('[data-plane]')) b.onclick = () => { if (buyPlane(save, b.dataset.plane, ts)) { writeSave(); redraw(); } };
+  $('hangarBack').onclick = back;
+  show('hangar');
+}
+
+// Lựa chọn trước chuyến: mức dầu (null = theo gợi ý của độ khó). Máy bay chọn nằm ở save.sel.
+let fuelX = null;
+const flightPlan = () => ({ plane: save.sel, up: { ...save.planes[save.sel].up }, damage: save.planes[save.sel].damage, fuelX: fuelX || undefined });
+
 function showBrief(def) {
+  if (!$('brief').classList.contains('show')) $('brief').querySelector('.panel').scrollTop = 0;
+  if (curDef !== def) fuelX = null;
   curDef = def;
-  const d = DIFFICULTY[curDiff], p = PLANES[def.plane], a = AIRPORTS[def.from], b = AIRPORTS[def.to];
+  const d = DIFFICULTY[curDiff], p = upgradedSpec(save.sel, save.planes[save.sel].up), a = AIRPORTS[def.from], b = AIRPORTS[def.to];
   const w = def.weather;
-  const sched = scheduleFor(def, d), fuel = fuelFor(def, d);
+  const sched = scheduleFor(def, d, p), fx = fuelX || d.fuel, fuel = fuelFor(def, d, p, fx);
+  const fo = FUEL.options.find((o) => o.x === fx), extraT = (fuel - fuelFor(def, DIFFICULTY.thuong, p)) * FUEL.weight / 1000;
+  const dmg = save.planes[p.id].damage, grounded = isGrounded(save, p.id);
   const dist = Math.hypot(a.x - b.x, a.z - b.z) / 1000;
   const air = def.start && def.start.air;
   const landHdg = activeRunway(b, w.wind[0]);
@@ -111,13 +164,17 @@ function showBrief(def) {
     <div class="bh"><span class="code">${def.code}</span><h2>${def.name}</h2><span class="chip sel d-${curDiff}" style="cursor:default">${d.name}</span></div>
     <p class="sub">${def.blurb}</p>
     <div class="route"><div>${a.id}<small>${a.name}</small></div><div class="arr"></div><div>${b.id}<small>${b.name}</small></div></div>
+    <div class="row"><label>Máy bay</label><div class="chips" id="planeChips"></div>
+      <p class="note">${p.pros} <span style="color:${condColor(dmg)}">${condText(dmg)}.</span> ${repairHtml(p.id)}${grounded ? '<br><b class="neg">Hư quá nặng: phải sửa mới được bay.</b>' : ''}</p></div>
+    <div class="row"><label>Mua dầu</label><div class="chips" id="fuelChips"></div>
+      <p class="note">${fo.note} <b>${money(fuel * FUEL.price)}</b>${Math.abs(extraT) >= 0.05 ? `, máy bay ${extraT > 0 ? 'nặng thêm' : 'nhẹ bớt'} ${Math.abs(extraT).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tấn` : ''}. Dầu thừa được hoàn ${FUEL.refund * 100}% tiền.</p></div>
     <div class="facts">
       <div><small>Máy bay</small><b>${p.name}</b></div>
-      <div><small>Hành khách</small><b>${def.pax} người</b></div>
+      <div><small>Hành khách</small><b>${paxFor(def, p)} người</b></div>
       <div><small>Quãng đường</small><b>${air ? Math.round(air.dist / 1000) + ' km (tiếp cận)' : dist.toFixed(0) + ' km'}</b></div>
       <div><small>Khởi hành</small><b>${fmtClock(TIMES[def.time].clock)} · ${TIMES[def.time].label}</b></div>
       <div><small>Đến dự kiến</small><b>${fmtClock(gameClock(def, sched))}</b></div>
-      <div><small>Nhiên liệu nạp</small><b>${fuel.toLocaleString('vi-VN')} kg</b></div>
+      <div><small>Dầu mua</small><b>${fuel.toLocaleString('vi-VN')} kg</b></div>
       <div><small>Gió</small><b>${String(w.wind[0]).padStart(3, '0')}° / ${Math.round(w.wind[1] * d.wind)} kt${w.gust ? ' giật ' + Math.round((w.wind[1] + w.gust) * d.wind) : ''}</b></div>
       <div><small>Tầm nhìn</small><b>${w.fog ? w.fog + ' m (sương mù)' : (w.storms ? 'Có giông' : 'Tốt')}</b></div>
       <div><small>Đường băng đến</small><b>${rwNum(landHdg)} · ${b.len} m · cao ${Math.round(b.elev * UNITS.FT)} ft</b></div>
@@ -131,6 +188,13 @@ function showBrief(def) {
       <div class="s"><h4>3 SAO</h4><ul><li>★ Đến trước ${fmtClock(gameClock(def, sched))}</li><li>★ Khách hài lòng ≥ 80%</li><li>★ Chạm đất ≤ 300 ft/phút, không hư hại</li></ul></div>
     </div>
     ${air ? '' : `<div class="row startopt"><label>Khởi động máy bay</label><div class="chips" id="coldChips"></div><p class="note">Buồng lái lạnh: máy bay tắt hết, bạn tự bật ắc quy, APU, bơm dầu, đèn và khởi động từng động cơ bằng các nút trong buồng lái (có vòng vàng chỉ nút tiếp theo, phím <b>U</b> để tự làm). Đồng hồ lịch bay chờ bạn khởi động xong.</p></div>`}`;
+  const pc = $('planeChips');
+  for (const id of Object.keys(PLANES)) if (save.planes[id]) chip(pc, PLANES[id].name, id === save.sel, () => { save.sel = id; writeSave(); showBrief(def); });
+  chip(pc, '🔧 Xưởng bay', false, () => showHangar(() => showBrief(def)));
+  const fc = $('fuelChips');
+  for (const o of FUEL.options) chip(fc, o.name + (o.x === d.fuel ? ' (gợi ý)' : ''), o.x === fx, () => { fuelX = o.x; showBrief(def); });
+  bindRepair($('briefBody'), () => showBrief(def));
+  $('goBtn').disabled = grounded;
   if (!air) {
     const cc = $('coldChips');
     chip(cc, '🔌 Buồng lái lạnh (tự bấm nút)', state.cold, () => { state.cold = true; setPref('cold', '1'); showBrief(def); });
@@ -149,11 +213,13 @@ function disposeScene(sc) {
   });
 }
 
+let flightPlane = 'prop';
 function startFlight(def, diffId) {
   curDef = def; curDiff = diffId;
   if (scene) { disposeScene(scene); renderer.renderLists.dispose(); }
   scene = new THREE.Scene();
-  flight = new Flight(def, diffId, Number(params.get('seed')) || undefined);
+  flight = new Flight(def, diffId, Number(params.get('seed')) || undefined, flightPlan());
+  flightPlane = save.sel;
   const T = TIMES[def.time];
   renderer.toneMappingExposure = T.night ? 1.0 : 0.95;
   world = new World(scene, flight, T, quality);
@@ -569,8 +635,7 @@ function showResult() {
     save.best[def.id] = save.best[def.id] || {};
     save.best[def.id][curDiff] = Math.max(save.best[def.id][curDiff] || 0, r.nStars);
   }
-  save.money += r.money.profit;
-  save.flights++;
+  settle(save, flightPlane, r);
   writeSave();
   const m = r.money;
   const row = (l, v) => `<span>${l}</span><span class="${v < 0 ? 'neg' : 'pos'}">${money(v)}</span>`;
@@ -578,7 +643,7 @@ function showResult() {
   const starL = [
     [r.stars[0], r.emergency ? 'Xử lý sự cố gọn gàng' + (r.emergency === 'medical' ? ', kịp giờ cấp cứu' : '') : `Đúng giờ (bay ${mm(r.time)} / ${mm(r.sched)} phút)`],
     [r.stars[1], `Khách hài lòng ${r.sat}% (cần 80%)`],
-    [r.stars[2], r.fpm != null ? `Chạm đất ${r.fpm} ft/phút — ${r.grade}${r.damage ? ', hư hại ' + r.damage + '%' : ''}` : 'Chạm đất êm'],
+    [r.stars[2], r.fpm != null ? `Chạm đất ${r.fpm} ft/phút — ${r.grade}${r.damage ? ', hư hại ' + Math.ceil(r.damage) + '%' : ''}` : 'Chạm đất êm'],
   ];
   const next = FLIGHTS.find((x) => x.id === def.id + 1);
   $('resultBody').innerHTML = `<div class="res">
@@ -587,9 +652,12 @@ function showResult() {
     <div class="bigstars">${r.stars.map((x) => (x ? '★' : '<i>★</i>')).join('')}</div>
     <div class="starl">${starL.map(([ok, t]) => `<span>${ok ? '✅' : '▫️'}</span><span>${t}</span>`).join('')}</div>
     ${r.injuries ? `<p class="neg">${r.injuries} hành khách bị thương vì không thắt dây khi xóc.</p>` : ''}
-    <div class="money">${row('Doanh thu vé', m.revenue)}${m.bonus ? row('Thưởng đúng giờ', m.bonus) : ''}${m.lateFine ? row('Bồi thường trễ giờ', -m.lateFine) : ''}${row('Nhiên liệu', -m.fuelCost)}${m.repair ? row('Sửa chữa, bồi thường', -m.repair) : ''}
-      <span class="tot">Lợi nhuận</span><span class="tot ${m.profit < 0 ? 'neg' : 'pos'}">${money(m.profit)}</span></div>
+    <div class="money">${row('Doanh thu vé', m.revenue)}${m.bonus ? row('Thưởng đúng giờ', m.bonus) : ''}${m.lateFine ? row('Bồi thường trễ giờ', -m.lateFine) : ''}${row('Mua dầu', -m.fuelCost)}${m.fuelBack >= 1 ? row('Hoàn tiền dầu thừa', m.fuelBack) : ''}${m.injury ? row('Bồi thường khách bị thương', -m.injury) : ''}
+      <span class="tot">Lợi nhuận</span><span class="tot ${m.profit < 0 ? 'neg' : 'pos'}">${money(m.profit)}</span>
+      <span>Tiền của hãng</span><span class="${save.money < 0 ? 'neg' : ''}">${money(save.money)}</span></div>
+    <p class="note" id="resFix"></p>
   </div>`;
+  drawResultRepair();
   const nb = $('nextBtn');
   const nextLock = next ? lockReason(next) : 'Hết chuyến';
   nb.style.display = next && !nextLock ? '' : 'none';
@@ -597,6 +665,27 @@ function showResult() {
   if (next && nextLock && r.ok) $('resultBody').insertAdjacentHTML('beforeend', `<p class="note">Chuyến tiếp theo: 🔒 ${nextLock}</p>`);
   setTimeout(() => show('result'), r.ok ? 1800 : 1400);
 }
+
+/** Dòng tiền sửa ở bảng kết quả: hư hại đang chờ sửa của máy bay vừa bay. */
+function drawResultRepair() {
+  const id = flightPlane, dmg = save.planes[id].damage;
+  $('resFix').innerHTML = dmg > 0
+    ? `${PLANES[id].name} đang hư hại <b style="color:${condColor(dmg)}">${Math.ceil(dmg)}%</b>${isGrounded(save, id) ? ', phải sửa mới được bay' : ''}. ${repairHtml(id)}`
+    : `${PLANES[id].name} không hư hại gì. Còn ${money(save.money)}.`;
+  bindRepair($('resFix'), drawResultRepair);
+}
+
+/** Bỏ chuyến đang bay: đã rời đất thì vẫn tính tiền dầu và hư hại. */
+function abandonFlight() {
+  const r = flight && flight.abandon();
+  if (r) { settle(save, flightPlane, r); writeSave(); }
+}
+/** Bay lại ngay, hoặc về tóm tắt chuyến nếu máy bay phải sửa trước. */
+function flyAgain() {
+  if (!isGrounded(save, save.sel)) { startFlight(curDef, curDiff); return; }
+  leaveFlight(); showBrief(curDef);
+}
+function leaveFlight() { state.running = false; $('hud').classList.add('hidden'); }
 
 // ---------- Vòng lặp ----------
 let last = performance.now();
@@ -655,13 +744,14 @@ function render(dt) {
 }
 
 // ---------- Nút ----------
-$('goBtn').onclick = () => { $('status').textContent = 'Đang chuẩn bị máy bay…'; $('goBtn').disabled = true; setTimeout(() => { startFlight(curDef, curDiff); $('goBtn').disabled = false; }, 30); };
+$('goBtn').onclick = () => { $('status').textContent = 'Đang chuẩn bị máy bay…'; $('goBtn').disabled = true; setTimeout(() => { $('goBtn').disabled = false; startFlight(curDef, curDiff); }, 30); };
 $('briefBack').onclick = () => { renderMenu(); show('menu'); };
 $('resumeBtn').onclick = () => togglePause();
-$('restartBtn').onclick = () => startFlight(curDef, curDiff);
-$('quitBtn').onclick = () => { state.running = false; $('hud').classList.add('hidden'); renderMenu(); show('menu'); };
-$('retryBtn').onclick = () => startFlight(curDef, curDiff);
-$('listBtn').onclick = () => { state.running = false; $('hud').classList.add('hidden'); renderMenu(); show('menu'); };
+$('restartBtn').onclick = () => { abandonFlight(); flyAgain(); };
+$('quitBtn').onclick = () => { abandonFlight(); leaveFlight(); renderMenu(); show('menu'); };
+$('retryBtn').onclick = () => flyAgain();
+$('resHangarBtn').onclick = () => { leaveFlight(); showHangar(() => { renderMenu(); show('menu'); }); };
+$('listBtn').onclick = () => { leaveFlight(); renderMenu(); show('menu'); };
 
 // Móc kiểm thử: __ctManual = true dừng vòng lặp; gọi __ct.step(dt) và __ct.render().
 window.__ct = { state, ctl, keys, KEY_ONCE, get sys() { return sys; }, get cockpit() { return cockpit; }, start: (id, d) => startFlight(FLIGHTS.find((x) => x.id === id), d || curDiff), step: (dt) => step(dt), render: () => render(0.016), get flight() { return flight; }, set flight(v) { /* chỉ đọc */ } };

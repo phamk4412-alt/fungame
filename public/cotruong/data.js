@@ -27,7 +27,8 @@ export const PLANES = {
     burn: 0.13, idle: 0.18,
     vr: 116, vref: 114, vmo: 250, vfe: [999, 185, 170, 160, 150], vle: 185,
     pMax: 0.42, pLag: 0.35, nGain: 0.75, nLag: 0.35, tailDeg: 11,
-    cruiseKt: 210, fare: 950000, model: { len: 27, span: 27, radius: 1.35, highWing: true, jet: false, color: 0x1d6fd8 },
+    cruiseKt: 210, fare: 950000, fuelLoad: 0.72, price: 0, repairPct: 800000, upgradeBase: 25000000,
+    pros: 'Nhỏ, chậm, dễ lái và rẻ tiền sửa. Chở ít khách.', model: { len: 27, span: 27, radius: 1.35, highWing: true, jet: false, color: 0x1d6fd8 },
   },
   narrow: {
     id: 'narrow', name: 'Thân Hẹp 320', kind: 'Phản lực thân hẹp', seats: 180,
@@ -36,7 +37,8 @@ export const PLANES = {
     burn: 0.95, idle: 0.12,
     vr: 145, vref: 134, vmo: 320, vfe: [999, 230, 215, 195, 177], vle: 250,
     pMax: 0.3, pLag: 0.5, nGain: 0.7, nLag: 0.55, tailDeg: 11.5,
-    cruiseKt: 280, fare: 1400000, model: { len: 38, span: 35, radius: 2.0, highWing: false, jet: true, color: 0xd6342c },
+    cruiseKt: 280, fare: 1400000, fuelLoad: 0.38, price: 350000000, repairPct: 3000000, upgradeBase: 90000000,
+    pros: 'Nhanh, chở nhiều khách. Đáp nhanh hơn, cần canh tốc độ sớm.', model: { len: 38, span: 35, radius: 2.0, highWing: false, jet: true, color: 0xd6342c },
   },
   wide: {
     id: 'wide', name: 'Thân Rộng 350', kind: 'Phản lực thân rộng', seats: 320,
@@ -45,36 +47,79 @@ export const PLANES = {
     burn: 2.4, idle: 0.1,
     vr: 150, vref: 140, vmo: 330, vfe: [999, 235, 220, 200, 185], vle: 260,
     pMax: 0.22, pLag: 0.8, nGain: 0.6, nLag: 0.85, tailDeg: 11.5,
-    cruiseKt: 290, fare: 2200000, model: { len: 64, span: 62, radius: 3.0, highWing: false, jet: true, color: 0x0e8a6a },
+    cruiseKt: 290, fare: 2200000, fuelLoad: 0.38, price: 1500000000, repairPct: 9000000, upgradeBase: 300000000,
+    pros: 'Chở đông nhất, vé đắt nhất. Nặng tay, khó đáp, tiền sửa rất cao.', model: { len: 64, span: 62, radius: 3.0, highWing: false, jet: true, color: 0x0e8a6a },
   },
 };
 
-/** Bằng lái: số sao tổng cần có để lái loại máy bay. */
+/** Bằng lái: số sao tổng cần có để mua và lái loại máy bay. */
 export const LICENSE = { prop: 0, narrow: 5, wide: 14 };
 
 /**
+ * Tiền của hãng. Tiền sửa mỗi 1% hư hại (repairPct), giá máy bay (price) và giá nâng cấp
+ * gốc (upgradeBase) nằm trong PLANES.
+ * grounded: hư hại từ mức này trở lên thì phải sửa mới được bay.
+ * hardLanding: chạm đất mạnh hơn from (ft/phút) thì mỗi perPct ft/phút hao thêm 1%, tính tới mức to.
+ * injury: bồi thường mỗi khách bị thương. bigPlaneDemand: máy bay lớn hơn loại của chuyến bán được
+ * tối đa bấy nhiêu lần số khách gốc.
+ */
+export const ECONOMY = {
+  grounded: 60,
+  hardLanding: { from: 400, to: 600, perPct: 40 },
+  injury: 25000000,
+  bigPlaneDemand: 1.5,
+};
+
+/**
+ * Dầu mua trước chuyến. price: đồng/kg; refund: phần tiền trả lại cho dầu còn thừa khi hạ cánh.
+ * weight: đồng hồ trong game chạy nhanh gấp 10 nên mỗi kg dầu nặng bằng 10 kg dầu thật.
+ * x: số lần lượng dầu dự kiến cần. reserve: giây ga tối đa cộng thêm cho cất cánh và leo.
+ */
+export const FUEL = {
+  price: 45000, refund: 0.5, weight: 10, reserve: 60, reserveAir: 20,
+  options: [
+    { x: 1.05, name: 'Sát nút', note: 'Rẻ và nhẹ nhất. Bay vòng một chút là cạn dầu.' },
+    { x: 1.25, name: 'Tiết kiệm', note: 'Đủ nếu bay thẳng và đáp ngay lần đầu.' },
+    { x: 1.5, name: 'Vừa đủ', note: 'Đủ để tránh giông hoặc bay vòng ngắn.' },
+    { x: 2, name: 'Dư dả', note: 'Đủ để bay lại một lần tiếp cận. Máy bay nặng hơn.' },
+    { x: 2.6, name: 'Đầy bình', note: 'An toàn nhất, nhưng nặng: chạy đà dài, leo chậm, tốn tiền.' },
+  ],
+};
+
+/** Nâng cấp cho từng máy bay, mỗi món 3 bậc. Giá = upgradeBase × cost × costMul[bậc]. */
+export const UPGRADES = {
+  costMul: [1, 2, 3.5],
+  items: {
+    engine: { name: 'Động cơ', icon: '🔥', cost: 1.2, step: 0.06, text: (n) => `Lực đẩy +${n * 6}%` },
+    brake: { name: 'Phanh', icon: '🛑', cost: 0.8, step: 0.15, text: (n) => `Phanh bánh khỏe hơn ${n * 15}%` },
+    radar: { name: 'Radar thời tiết', icon: '📡', cost: 0.8, range: [8000, 12000, 18000, 30000], text: (n) => `Thấy giông từ ${[8, 12, 18, 30][n]} km` },
+    seat: { name: 'Ghế êm', icon: '💺', cost: 1, step: 0.1, start: 2, text: (n) => `Khách mất hài lòng chậm hơn ${n * 10}%, lên máy bay đã vui hơn ${n * 2}%` },
+  },
+};
+
+/**
  * Bốn mức độ khó. Mỗi mức đổi gió, nhiễu động, độ khó tính của khách, lịch bay,
- * nhiên liệu, trợ lực lái, vòng dẫn đường và sự cố ngẫu nhiên.
+ * mức dầu gợi ý (fuel, một giá trị x trong FUEL.options), trợ lực lái, vòng dẫn đường và sự cố ngẫu nhiên.
  */
 export const DIFFICULTY = {
   de: {
     id: 'de', name: 'Dễ', note: 'Gió nhẹ, có vòng dẫn đường và tự cân cánh, lịch bay rộng',
-    wind: 0.45, turb: 0.5, sat: 0.6, sched: 1.45, fuel: 1.6, law: 'normal', autoLevel: true, autoRudder: true,
+    wind: 0.45, turb: 0.5, sat: 0.6, sched: 1.45, fuel: 2, law: 'normal', autoLevel: true, autoRudder: true,
     rings: true, crashFpm: 1300, minSat: -10, randomEvent: 0, pay: 0.8, lightning: 0.4,
   },
   thuong: {
     id: 'thuong', name: 'Thường', note: 'Gió như dự báo, có vòng dẫn đường, máy bay giữ góc nghiêng',
-    wind: 1, turb: 1, sat: 1, sched: 1.2, fuel: 1.35, law: 'normal', autoLevel: false, autoRudder: true,
+    wind: 1, turb: 1, sat: 1, sched: 1.2, fuel: 1.5, law: 'normal', autoLevel: false, autoRudder: true,
     rings: true, crashFpm: 1000, minSat: 0, randomEvent: 0, pay: 1, lightning: 1,
   },
   kho: {
     id: 'kho', name: 'Khó', note: 'Gió giật mạnh hơn, không có vòng (chỉ có kim ILS), tự đạp lái khi hỏng động cơ, có thể gặp sự cố bất ngờ',
-    wind: 1.3, turb: 1.4, sat: 1.25, sched: 1.05, fuel: 1.18, law: 'normal', autoLevel: false, autoRudder: false,
+    wind: 1.3, turb: 1.4, sat: 1.25, sched: 1.05, fuel: 1.25, law: 'normal', autoLevel: false, autoRudder: false,
     rings: false, crashFpm: 900, minSat: 5, randomEvent: 0.45, pay: 1.35, lightning: 1.4,
   },
   ac: {
     id: 'ac', name: 'Cơ Trưởng', note: 'Tắt mọi bảo vệ: máy bay có thể thất tốc, khách cực khó tính, lịch bay sát, chắc chắn có sự cố',
-    wind: 1.6, turb: 1.8, sat: 1.5, sched: 0.97, fuel: 1.08, law: 'direct', autoLevel: false, autoRudder: false,
+    wind: 1.6, turb: 1.8, sat: 1.5, sched: 0.97, fuel: 1.25, law: 'direct', autoLevel: false, autoRudder: false,
     rings: false, crashFpm: 800, minSat: 12, randomEvent: 1, pay: 1.8, lightning: 1.8,
   },
 };
@@ -126,7 +171,8 @@ export const COMFORT = {
 };
 
 /**
- * Chuyến bay (màn chơi). start: 'runway' hoặc {air:{dist, alt(ft), ias(kt)}} tính từ sân đến.
+ * Chuyến bay (màn chơi). plane/pax: loại máy bay hợp nhất và số khách của loại đó; người chơi có thể
+ * bay bằng máy bay khác mình sở hữu. start: 'runway' hoặc {air:{dist, alt(ft), ias(kt)}} tính từ sân đến.
  * weather.wind = [hướng gió thổi tới (độ), kt], gust kt, turb 0..1, fog = tầm nhìn m.
  * events: kịch bản sự cố.
  */
@@ -154,9 +200,9 @@ export const FLIGHTS = [
   },
   {
     id: 4, code: 'SV402', name: 'Lên đời phản lực', from: 'VDM', to: 'VDX', plane: 'narrow', pax: 172,
-    time: 'hoanghon', cruiseFt: 9000, minSat: 50, fuelTight: 0.92,
+    time: 'hoanghon', cruiseFt: 9000, minSat: 50,
     weather: { wind: [150, 22], gust: 5, turb: 0.12 },
-    blurb: 'Chuyến phản lực đầu tiên, gió ngược mạnh và dầu chỉ vừa đủ. Đừng bay quá nhanh.',
+    blurb: 'Tuyến dài, gió ngược mạnh nên tốn dầu. Có máy bay phản lực thì chở được nhiều khách hơn hẳn.',
     events: [],
   },
   {
@@ -184,7 +230,7 @@ export const FLIGHTS = [
     id: 8, code: 'SV888', name: 'Chuyến đêm cuối cùng', from: 'VDX', to: 'VDM', plane: 'wide', pax: 305,
     time: 'dem', cruiseFt: 9000, minSat: 50,
     weather: { wind: [60, 20], gust: 12, turb: 0.2, rain: true, storms: [[14000, -11000, 3000], [5500, -4000, 2400], [12000, 2000, 2000]] },
-    blurb: 'Thân rộng 305 khách, đêm mưa giông, gió giật ở Đảo Mẹ. Giữa đường hệ thống thủy lực sẽ trục trặc.',
+    blurb: 'Tuyến đông khách nhất, hợp với thân rộng. Đêm mưa giông, gió giật ở Đảo Mẹ. Giữa đường hệ thống thủy lực sẽ trục trặc.',
     events: [{ type: 'hydraulic', atT: 150 }],
   },
 ];

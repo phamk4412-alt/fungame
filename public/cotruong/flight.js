@@ -1,7 +1,8 @@
 // Cơ Trưởng — luật chơi một chuyến bay: lịch bay, hài lòng hành khách, sự cố, kết quả.
-import { PLANES, DIFFICULTY, AIRPORTS, COMFORT, UNITS } from './data.js';
+import { PLANES, DIFFICULTY, AIRPORTS, COMFORT, UNITS, ECONOMY, FUEL, UPGRADES } from './data.js';
 import { groundAt, makeAir, activeRunway, ilsFor, nearestAirport } from './terrain.js';
 import { Airliner } from './sim.js';
+import { upgradedSpec } from './economy.js';
 
 /** Bộ sinh số ngẫu nhiên có hạt giống (tất định). */
 export function rng(seed) {
@@ -17,9 +18,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Định dạng tiền Việt. */
 export const money = (v) => (v < 0 ? '−' : '') + Math.round(Math.abs(v)).toLocaleString('vi-VN') + ' ₫';
 
-/** Thời gian bay dự kiến (giây) cho một chuyến ở mức độ khó. */
-export function scheduleFor(def, diff) {
-  const a = AIRPORTS[def.from], b = AIRPORTS[def.to], spec = PLANES[def.plane];
+/** Thời gian bay dự kiến (giây) cho một chuyến ở mức độ khó, với máy bay spec. */
+export function scheduleFor(def, diff, spec = PLANES[def.plane]) {
+  const a = AIRPORTS[def.from], b = AIRPORTS[def.to];
   const air = def.start && def.start.air;
   // Quãng đường thật: sân đi → điểm vào tiếp cận (15 km trước đường băng hướng ngược gió) → sân đến
   const ils = ilsFor(b, activeRunway(b, (def.weather.wind || [0])[0]));
@@ -29,39 +30,52 @@ export function scheduleFor(def, diff) {
   return Math.round((dist / v + (air ? 70 : 170)) * diff.sched * (def.schedBonus || 1));
 }
 
-/** Lượng nhiên liệu nạp (kg). */
-export function fuelFor(def, diff) {
-  const spec = PLANES[def.plane];
-  const base = scheduleFor(def, DIFFICULTY.thuong) / DIFFICULTY.thuong.sched;
-  return Math.round(spec.burn * spec.engines * (0.75 * base * diff.fuel * (def.fuelTight || 1) + 90));
+/** Lượng dầu dự kiến cần để bay hết chuyến, chưa có dự phòng (kg). */
+export function fuelNeed(def, spec = PLANES[def.plane]) {
+  const base = scheduleFor(def, { sched: 1 }, spec) / (def.schedBonus || 1);
+  return spec.burn * spec.engines * (spec.fuelLoad * base + (def.start && def.start.air ? FUEL.reserveAir : FUEL.reserve));
+}
+
+/** Lượng dầu nạp (kg): x lần mức cần, mặc định theo gợi ý của mức độ khó. */
+export const fuelFor = (def, diff, spec = PLANES[def.plane], x = diff.fuel) => Math.round(fuelNeed(def, spec) * x);
+
+/** Số khách của chuyến khi bay bằng máy bay spec: máy bay nhỏ kín chỗ tương ứng, máy bay lớn chỉ thêm được tới giới hạn nhu cầu. */
+export function paxFor(def, spec = PLANES[def.plane]) {
+  const base = PLANES[def.plane];
+  return Math.round(Math.min(spec.seats * def.pax / base.seats, def.pax * (spec.seats > base.seats ? ECONOMY.bigPlaneDemand : 1)));
 }
 
 export class Flight {
   /**
    * @param def  một phần tử của FLIGHTS
    * @param diffId 'de' | 'thuong' | 'kho' | 'ac'
+   * @param plan  { plane, up, fuelX, damage }: máy bay chọn bay, bậc nâng cấp, mức dầu mua, hư hại chưa sửa (%)
    */
-  constructor(def, diffId, seed = def.id * 7919 + 13) {
+  constructor(def, diffId, seed = def.id * 7919 + 13, plan = {}) {
     this.def = def;
     this.diff = DIFFICULTY[diffId] || DIFFICULTY.thuong;
-    this.spec = PLANES[def.plane];
+    const up = plan.up || {};
+    this.spec = upgradedSpec(plan.plane || def.plane, up);
+    this.satK = this.diff.sat * (1 - UPGRADES.items.seat.step * (up.seat || 0)); // khách khó tính tới mức nào
+    this.radarRange = UPGRADES.items.radar.range[up.radar || 0];
+    this.stormSeen = new Set();
     this.rand = rng(seed);
     this.air = makeAir(def.weather, this.diff, seed % 97);
     this.env = { ground: groundAt, air: (p, t) => this.air.at(p, t) };
     const d = this.diff;
-    this.sim = new Airliner(this.spec, this.env, { law: d.law, autoLevel: d.autoLevel, autoRudder: d.autoRudder, crashFpm: d.crashFpm, rollout: d.law === 'normal' && d.rings });
+    const fuel = fuelFor(def, d, this.spec, plan.fuelX || d.fuel);
+    this.sim = new Airliner(this.spec, this.env, { law: d.law, autoLevel: d.autoLevel, autoRudder: d.autoRudder, crashFpm: d.crashFpm, rollout: d.law === 'normal' && d.rings, fuelWeight: FUEL.weight, fuelRef: fuelFor(def, DIFFICULTY.thuong, this.spec) });
     this.from = AIRPORTS[def.from];
     this.setDest(AIRPORTS[def.to]);
-    this.sched = scheduleFor(def, d);
+    this.sched = scheduleFor(def, d, this.spec);
     this.minSat = def.minSat + d.minSat;
     this.quietAgl = Math.min(COMFORT.quietAgl, def.cruiseFt * 0.6);
-    this.pax = def.pax;
-    const fuel = fuelFor(def, d);
+    this.pax = paxFor(def, this.spec);
     const air = def.start && def.start.air;
     if (air) {
       const p = this.ils.point(air.dist);
       p[1] = this.dest.elev + air.alt / UNITS.FT;
-      this.sim.reset({ pos: p, hdg: this.landHdg, ias: air.ias, onGround: false, gear: false, flaps: 1, fuel, throttle: 0.45 });
+      this.sim.reset({ pos: p, hdg: this.landHdg, ias: Math.min(air.ias, this.spec.vfe[1] - 10), onGround: false, gear: false, flaps: 1, fuel, throttle: 0.45 });
       this.airborne = true;
     } else {
       this.depHdg = activeRunway(this.from, this.air.from);
@@ -70,9 +84,11 @@ export class Flight {
       this.sim.reset({ pos, hdg: this.depHdg, onGround: true, flaps: 1, fuel });
       this.airborne = false;
     }
+    this.damage0 = plan.damage || 0;
+    this.sim.damage = this.damage0;
     this.t = 0;
     this.holdT = 0;
-    this.sat = COMFORT.start;
+    this.sat = COMFORT.start + UPGRADES.items.seat.start * (up.seat || 0);
     this.belt = true;
     this.beltQuiet = 0;
     this.turbBeltOff = 0;
@@ -99,6 +115,14 @@ export class Flight {
     if (r < 0.75) return { type: 'cat', atT: 40 + Math.round(this.rand() * this.sched * 0.4), random: true };
     return { type: 'hydraulic', atT: Math.round(this.sched * (0.3 + this.rand() * 0.25)), random: true };
   }
+
+  /** Các ổ giông radar đang thấy (tính tới mép ổ giông). */
+  radarStorms() {
+    const p = this.sim.pos;
+    return this.air.storms.filter((s) => Math.hypot(s.x - p[0], s.z - p[2]) - s.r <= this.radarRange);
+  }
+  /** Hư hại do chính chuyến này gây ra (%). */
+  get newDamage() { return this.sim.damage - this.damage0; }
 
   /** Đổi sân bay đích (chuyển hướng khẩn cấp). */
   setDest(ap) {
@@ -147,7 +171,7 @@ export class Flight {
   }
 
   _scare(amount, text) {
-    const v = amount * this.diff.sat;
+    const v = amount * this.satK;
     this.sat = Math.max(0, this.sat - v);
     this.fear += v;
     if (text) this.say(text, 'bad', 8);
@@ -167,7 +191,7 @@ export class Flight {
     } else if (e.type === 'medical') {
       const ap = nearestAirport(s.pos[0], s.pos[2], this.from.id);
       this.emergency = 'medical';
-      this.medicalDeadline = this.t + e.limit * this.diff.sched;
+      this.medicalDeadline = this.t + e.limit * this.diff.sched * Math.max(1, PLANES[this.def.plane].cruiseKt / this.spec.cruiseKt);
       this.setDest(ap);
       this._scare(COMFORT.fear * 0.5, `Hành khách ghế 14C lên cơn đau tim! Chuyển hướng hạ cánh gấp xuống ${ap.name} (${ap.id}).`);
     } else if (e.type === 'hydraulic') {
@@ -234,7 +258,7 @@ export class Flight {
         if (this.turbBeltOff > 2.5) {
           this.turbBeltOff = 0; this.injuries++;
           this.say(`Một hành khách bị ngã vì không thắt dây khi máy bay xóc! (${this.injuries} người bị thương)`, 'bad', 6);
-          this.sat = Math.max(0, this.sat - 4 * d.sat);
+          this.sat = Math.max(0, this.sat - 4 * this.satK);
         }
       }
     }
@@ -247,7 +271,14 @@ export class Flight {
     }
     if (this.late > 0 && !s.landed) loss += C.late;
     if (s.overspeed > 0) loss += C.overspeed;
-    this.sat = clamp(this.sat - loss * d.sat * dt + gain * dt, 0, 100);
+    this.sat = clamp(this.sat - loss * this.satK * dt + gain * dt, 0, 100);
+
+    for (const st of this.radarStorms()) {
+      if (this.stormSeen.has(st)) continue;
+      this.stormSeen.add(st);
+      const km = Math.max(0, Math.hypot(st.x - s.pos[0], st.z - s.pos[2]) - st.r) / 1000;
+      this.say(`Radar thấy ổ giông cách ${km.toFixed(0)} km, xem trên bản đồ.`, 'warn', 5);
+    }
 
     // Sét đánh trong ổ giông
     const a = this.air.at(s.pos, s.t);
@@ -289,7 +320,9 @@ export class Flight {
     if (e.type === 'touchdown') {
       const grade = C.landing.find((x) => e.fpm <= x[0]);
       this.touch = { ...e, grade: grade[2] };
-      this.sat = clamp(this.sat + grade[1] * (grade[1] < 0 ? this.diff.sat : 1), 0, 100);
+      this.sat = clamp(this.sat + grade[1] * (grade[1] < 0 ? this.satK : 1), 0, 100);
+      const hl = ECONOMY.hardLanding;
+      if (e.fpm > hl.from) s._damage((Math.min(e.fpm, hl.to) - hl.from) / hl.perPct);
       this.say(`Chạm đất ${Math.round(e.fpm)} ft/phút — ${grade[2]}`, grade[1] >= 0 ? 'good' : 'warn', 5);
     }
     if (e.type === 'stopped') this._arrive(e.rwy ? e.rwy.id : null);
@@ -303,26 +336,36 @@ export class Flight {
     this._finish(true, apId === this.def.to ? 'Hạ cánh an toàn' : `Hạ cánh khẩn cấp an toàn tại ${AIRPORTS[apId].name}`);
   }
 
+  /** Bỏ chuyến giữa đường: vẫn mất tiền dầu và giữ hư hại. Chưa rời đất thì không tính gì. */
+  abandon() {
+    if (this.result || !this.airborne || (this.def.start && this.t < 10)) return null;
+    this._finish(false, 'Bỏ chuyến giữa đường');
+    return this.result;
+  }
+
   _finish(ok, reason) {
     const s = this.sim, d = this.diff, spec = this.spec;
+    if (s.crashed) s.damage = 100;
+    const damage = this.newDamage;
     const emergency = !!this.emergency;
-    const onTime = ok && (emergency ? (this.emergency !== 'medical' || this.t <= this.medicalDeadline) && s.damage < 10 : this.t <= this.sched);
+    const onTime = ok && (emergency ? (this.emergency !== 'medical' || this.t <= this.medicalDeadline) && damage < 10 : this.t <= this.sched);
     const happy = ok && this.sat >= 80;
-    const smooth = ok && this.touch && this.touch.fpm <= 300 && s.damage < 5;
+    const smooth = ok && this.touch && this.touch.fpm <= 300 && damage < 5;
     const stars = ok ? [onTime, happy, smooth] : [false, false, false];
-    const fuelUsed = s.fuel0 - s.fuel;
     const revenue = ok ? this.pax * spec.fare * (0.4 + 0.6 * this.sat / 100) * d.pay : 0;
     const bonus = onTime ? revenue * 0.12 : 0;
     const lateFine = ok && this.late > 0 && !emergency ? Math.ceil(this.late / 6) * this.pax * 15000 : 0;
-    const fuelCost = fuelUsed * 28000;
-    const repair = s.damage * spec.mass * 600 + this.injuries * 25000000;
-    const profit = revenue + bonus - lateFine - fuelCost - repair;
+    const fuelCost = s.fuel0 * FUEL.price;
+    const fuelBack = s.crashed ? 0 : s.fuel * FUEL.price * FUEL.refund;
+    const injury = this.injuries * ECONOMY.injury;
+    // Tiền sửa máy bay không trừ ở đây: hư hại theo máy bay về xưởng, người chơi trả khi sửa.
+    const profit = revenue + bonus + fuelBack - lateFine - fuelCost - injury;
     this.result = {
       ok, reason, stars, nStars: stars.filter(Boolean).length,
       onTime, happy, smooth, emergency: this.emergency,
       sat: Math.round(this.sat), fpm: this.touch ? Math.round(this.touch.fpm) : null, grade: this.touch?.grade || null,
-      time: this.t, sched: this.sched, injuries: this.injuries, damage: Math.round(s.damage),
-      money: { revenue, bonus, lateFine, fuelCost, repair, profit },
+      time: this.t, sched: this.sched, injuries: this.injuries, damage, crashed: !!s.crashed,
+      money: { revenue, bonus, lateFine, fuelCost, fuelBack, injury, profit },
     };
   }
 }

@@ -246,6 +246,97 @@ function test(name, fn) {
     assert.strictEqual(y.eng[0].state, 'run');
   });
 
+  const E = await import('../public/cotruong/economy.js');
+  const airline = (extra) => E.ensureAirline({ best: {}, done: {}, money: 0, flights: 0, ...extra });
+  await test('hãng bay: bản lưu cũ giữ tiền và được giữ loại máy bay đã từng bay', () => {
+    const s = airline({ done: { 1: true, 4: true }, money: 123 });
+    assert.deepStrictEqual(Object.keys(s.planes).sort(), ['narrow', 'prop']);
+    assert.strictEqual(s.money, 123); assert.strictEqual(s.sel, 'prop');
+    assert.deepStrictEqual(Object.keys(airline().planes), ['prop']);
+  });
+  await test('mua máy bay cần đủ sao và đủ tiền, mua xong bị trừ tiền', () => {
+    const price = D.PLANES.narrow.price, s = airline({ money: price - 1 });
+    assert.ok(!E.buyPlane(s, 'narrow', 24), 'thiếu tiền');
+    s.money = price;
+    assert.ok(!E.buyPlane(s, 'narrow', D.LICENSE.narrow - 1), 'thiếu sao');
+    assert.ok(E.buyPlane(s, 'narrow', D.LICENSE.narrow));
+    assert.ok(s.money === 0 && s.sel === 'narrow' && !E.buyPlane(s, 'narrow', 24));
+  });
+  await test('nâng cấp: giá tăng dần, tối đa 3 bậc, có tác dụng thật khi bay', () => {
+    const s = airline({ money: 1e12 });
+    let prev = 0;
+    for (let i = 0; i < 3; i++) { const c = E.upgradeCost(s, 'prop', 'engine'); assert.ok(c > prev); prev = c; assert.ok(E.buyUpgrade(s, 'prop', 'engine')); }
+    assert.ok(E.upgradeCost(s, 'prop', 'engine') === null && !E.buyUpgrade(s, 'prop', 'engine'));
+    assert.ok(!E.buyUpgrade(airline(), 'prop', 'seat'), 'không có tiền');
+    const def = { ...D.FLIGHTS[2], events: [] };
+    // Quãng chạy đà và quãng phanh
+    const roll = (up) => {
+      const f = new F.Flight(def, 'thuong', 5, { plane: 'prop', up }), c = S.makeControls();
+      c.throttle = 1; c.flaps = 1;
+      while (f.sim.ias < 100) f.update(1 / 60, c);
+      const go = f.t; c.throttle = 0; c.brake = true;
+      while (f.sim.gs > 1) f.update(1 / 60, c);
+      return { go, stop: f.t - go };
+    };
+    const a = roll({}), b = roll({ engine: 3, brake: 3 });
+    assert.ok(b.go < a.go && b.stop < a.stop);
+    // Ghế êm và radar
+    const plain = new F.Flight(def, 'thuong', 5), good = new F.Flight(def, 'thuong', 5, { up: { seat: 3, radar: 3 } });
+    const start = [plain.sat, good.sat];
+    plain._scare(10); good._scare(10);
+    assert.ok(good.sat > plain.sat && start[1] - good.sat < start[0] - plain.sat);
+    assert.ok(plain.radarStorms().length < good.radarStorms().length, 'radar tốt phải thấy nhiều ổ giông hơn');
+  });
+  await test('sửa máy bay: rơi thì hư 100% và phải sửa, thiếu tiền thì ghi nợ', () => {
+    const s = airline(), f = new F.Flight(D.FLIGHTS[0], 'thuong');
+    f.sim._crash('Đâm vào địa hình'); f.update(1 / 60, S.makeControls());
+    assert.ok(!f.result.ok && f.result.money.fuelBack === 0);
+    E.settle(s, 'prop', f.result);
+    assert.ok(s.planes.prop.damage === 100 && E.isGrounded(s, 'prop'));
+    const before = s.money;
+    assert.ok(E.repair(s, 'prop') && !E.isGrounded(s, 'prop'));
+    assert.strictEqual(s.money, before - 100 * D.PLANES.prop.repairPct);
+    assert.ok(s.money < 0 && !E.repair(s, 'prop'));
+  });
+  await test('đáp mạnh tốn tiền sửa hơn đáp êm, hư hại cũ không tính vào chuyến mới', () => {
+    const land = (fpm) => {
+      const f = new F.Flight(D.FLIGHTS[0], 'thuong', 5, { damage: 20 });
+      f._simEvent({ type: 'touchdown', fpm }); f._arrive('VLC');
+      return f.result;
+    };
+    assert.strictEqual(land(200).damage, 0); assert.ok(land(200).smooth);
+    assert.ok(land(550).damage > 0);
+  });
+  await test('dầu: mua nhiều thì tốn tiền và nặng hơn, mua ít mà bay lâu thì cạn', () => {
+    const def = D.FLIGHTS[3], xs = D.FUEL.options.map((o) => o.x);
+    const fs = xs.map((x) => new F.Flight(def, 'thuong', 5, { plane: 'narrow', fuelX: x }));
+    for (let i = 1; i < fs.length; i++) assert.ok(fs[i].sim.fuel0 > fs[i - 1].sim.fuel0 && fs[i].sim.mass > fs[i - 1].sim.mass && fs[i].sim.stallKt() > fs[i - 1].sim.stallKt());
+    for (const d of Object.values(D.DIFFICULTY)) assert.ok(xs.includes(d.fuel), 'mức gợi ý phải có trong danh sách: ' + d.id);
+    const profit = (f) => { f.touch = { fpm: 100 }; f.sat = 90; f._arrive('VDX'); return f.result.money.profit; };
+    assert.ok(profit(fs[0]) > profit(fs[4]));
+    const g = new F.Flight(D.FLIGHTS[6], 'thuong', 5, { plane: 'narrow', fuelX: xs[0] }), c = S.makeControls();
+    c.gear = false; g.sim.setAutopilot(true); g.sim.ap.ias = 300; g.sim.ap.hdg = 0; g.sim.ap.alt = 3000;
+    for (let i = 0; i < 400 * 30 && g.sim.fuel > 0 && !g.result; i++) g.update(1 / 30, c);
+    assert.strictEqual(g.sim.fuel, 0);
+  });
+  await test('bỏ chuyến giữa đường mất tiền dầu, chưa rời đất thì không mất gì', () => {
+    const f = new F.Flight(D.FLIGHTS[0], 'thuong');
+    assert.strictEqual(f.abandon(), null);
+    f.airborne = true;
+    const r = f.abandon();
+    assert.ok(!r.ok && r.money.profit < 0 && f.abandon() === null);
+  });
+  for (const plane of ['prop', 'narrow', 'wide']) {
+    await test(`mọi chuyến đều bay được bằng ${D.PLANES[plane].name}`, () => {
+      for (const def of D.FLIGHTS) {
+        const f = new F.Flight(def, 'thuong', undefined, { plane });
+        const r = robotFly(f);
+        assert.ok(r && r.ok, `${def.code}: ${r ? r.reason : 'chưa xong'}`);
+        assert.ok(r.money.profit > 0, def.code + ' phải có lời');
+      }
+    });
+  }
+
   for (const def of D.FLIGHTS) {
     await test(`phi công tự động bay trọn ${def.code} ${def.name} (Thường)`, () => {
       const f = new F.Flight(def, 'thuong');

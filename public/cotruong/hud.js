@@ -178,8 +178,8 @@ export function drawND(g, W, H, f, range) {
   g.drawImage(img, (-WORLD.half - s.pos[0]) * sc, (-WORLD.half - s.pos[2]) * sc, ms, ms);
   g.globalAlpha = 1;
   const P = (x, z) => [(x - s.pos[0]) * sc, (z - s.pos[2]) * sc];
-  // Giông (radar thời tiết)
-  for (const st of f.air.storms) {
+  // Giông (chỉ những ổ nằm trong tầm radar thời tiết)
+  for (const st of f.radarStorms()) {
     const [x, z] = P(st.x, st.z);
     const gr = g.createRadialGradient(x, z, 0, x, z, st.r * sc * 1.2);
     gr.addColorStop(0, 'rgba(255,40,60,0.85)'); gr.addColorStop(0.35, 'rgba(255,200,40,0.7)'); gr.addColorStop(0.7, 'rgba(40,220,90,0.45)'); gr.addColorStop(1, 'rgba(40,220,90,0)');
