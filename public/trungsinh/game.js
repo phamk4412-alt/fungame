@@ -42,13 +42,13 @@ const S = {
   surv: new Map(), zomb: new Map(), me: null, priv: { inv: [], hunger: 100, hint: '' },
   floor: 0, sendT: 0, zoom: 14, mouse: new THREE.Vector2(), keys: new Set(), aim: 0,
   shake: 0, lastHp: 100, flick: 1, phaseT: 0, introShown: false, joined: false,
-  aimX: 0, aimY: 0, search: null, craftOpen: false, stamina: 100, mode: 1, ev: null, fires: [], mem: JSON.parse(localStorage.getItem('ts.mem') || '[]'), gained: null,
+  aimX: 0, aimY: 0, hover: null, search: null, craftOpen: false, stamina: 100, mode: 1, ev: null, fires: [], mem: JSON.parse(localStorage.getItem('ts.mem') || '[]'), gained: null,
 };
 const me = { f: 0, x: 2.5, y: 7.5, a: 0, onStair: false, alive: false, moving: false };
 window.__ts = { S, me, toScreen: (x, y) => { const v = new THREE.Vector3(x, 0.9, y).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; } };
 
 // ---------- renderer / cảnh ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -529,6 +529,7 @@ function addPileMesh(p) {
   g.add(box(0.3, 0.12, 0.2, M('#a33'), 0.22, 0.06, 0.12));
   const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: '#9effa8' }));
   sp.position.y = 0.75; g.add(sp); g.userData.sparkle = sp;
+  const hit = box(0.8, 0.5, 0.8, HIT_MAT, 0.05, 0.25, 0.03, false); hit.visible = false; g.add(hit); // đống nhỏ: nới chỗ trỏ tâm cho dễ trúng
   floorGroup.add(g);
   pileMeshes.set(p.id, g);
 }
@@ -608,6 +609,7 @@ function makeHeli() {
 }
 
 // ---------- nhân vật low-poly ----------
+const HIT_MAT = new THREE.MeshBasicMaterial();
 const skinTones = ['#f1c7a1', '#d9a67a', '#b98157', '#e8b48c'];
 function makeHuman(shirt, opts = {}) {
   const z = !!opts.zombie;
@@ -633,7 +635,9 @@ function makeHuman(shirt, opts = {}) {
   const sh = new THREE.Mesh(new THREE.CircleGeometry(0.35, 12), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = 0.015; g.add(sh);
   const mats2 = [skin, shirtM, pants, hair];
-  return { g, body, torso, head, armL, armR, legL, legR, weapon, mats: mats2, zombie: z, phase: Math.random() * 6, wpn: null, hitT: 0 };
+  // hộp vô hình rộng hơn người một chút để trỏ tâm cho dễ trúng
+  const hit = box(0.7, 1.85, 0.7, HIT_MAT, 0, 0.93, 0, false); hit.visible = false; g.add(hit);
+  return { g, hit, body, torso, head, armL, armR, legL, legR, weapon, mats: mats2, zombie: z, phase: Math.random() * 6, wpn: null, hitT: 0 };
 }
 function setWeapon(h, w) {
   if (h.wpn === w) return;
@@ -1497,6 +1501,64 @@ function controlMe(dt) {
   if (S.sendT <= 0) { S.sendT = 1 / 15; send({ type: 'ts:s', f: me.f, x: +me.x.toFixed(3), y: +me.y.toFixed(3), a: +me.a.toFixed(3), m: S.mode }); }
 }
 
+// ---------- viền trắng quanh thứ đang trỏ tâm vào ----------
+const OUTLINE_PX = 2.5;
+// Vẽ hai lượt: lượt đầu đánh dấu (stencil) hình của vật, lượt sau vẽ bản phình to màu trắng ở ngoài phần đã đánh dấu.
+// Lượt sau có so độ sâu nên phần khuất sau tường không hiện viền.
+const olMask = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });
+const olHull = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false, toneMapped: false, depthWrite: false, side: THREE.DoubleSide,
+  stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc });
+const olPool = [];
+const olSize = new THREE.Vector3(), olMid = new THREE.Vector3(), olScale = new THREE.Vector3(), olM = new THREE.Matrix4();
+const hoverRay = new THREE.Raycaster();
+/** Thứ nằm ngay dưới tâm ngắm: người, zombie, tủ hoặc đống còn đồ. Tường, cửa đóng và tủ trống che mất thì trả về null. */
+function pickHover() {
+  camera.updateMatrixWorld();
+  hoverRay.setFromCamera(S.mouse, camera);
+  const objs = [], owner = new Map();
+  const add = (o, info) => { objs.push(o); owner.set(o, info); };
+  for (const e of S.surv.values()) if (e.id !== S.id && e.h.g.visible) add(e.h.hit, { type: 'surv', id: e.id, g: e.h.g });
+  for (const z of S.zomb.values()) if (z.h.g.visible) add(z.h.hit, { type: 'zomb', id: z.id, g: z.h.g });
+  for (const c of S.map.containers) { const g = cMeshes.get(c.id); if (g) add(g, c.n > 0 ? { type: 'loot', id: c.id, g } : null); }
+  for (const [id, g] of pileMeshes) add(g, { type: 'loot', id, g });
+  if (wallInst) add(wallInst, null);
+  for (const dm of doorMeshes.values()) if (dm.hinge.visible) add(dm.hinge, null);
+  const hit = hoverRay.intersectObjects(objs, true)[0];
+  if (!hit) return null;
+  let o = hit.object;
+  while (o && !owner.has(o)) o = o.parent;
+  return owner.get(o) || null;
+}
+/** Vẽ viền quanh nhóm g (null = tắt). Độ dày tính theo điểm ảnh nên zoom gần hay xa đều như nhau. */
+function drawOutline(g) {
+  let n = 0;
+  if (g) {
+    const px = (OUTLINE_PX * S.zoom) / innerHeight;
+    g.updateWorldMatrix(true, true);
+    g.traverseVisible((o) => {
+      if (!o.isMesh || o.material.isMeshBasicMaterial) return; // bỏ bóng dưới chân, ánh lấp lánh
+      let p = olPool[n];
+      if (!p) {
+        p = [new THREE.Mesh(o.geometry, olMask), new THREE.Mesh(o.geometry, olHull)];
+        p.forEach((m, i) => { m.matrixAutoUpdate = false; m.renderOrder = 20 + i; scene.add(m); });
+        olPool.push(p);
+      }
+      n++;
+      const geo = o.geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      geo.boundingBox.getSize(olSize); geo.boundingBox.getCenter(olMid);
+      olScale.setFromMatrixScale(o.matrixWorld);
+      const grow = (ax) => 1 + (2 * px) / Math.max(1e-3, olSize[ax] * olScale[ax]);
+      const gx = grow('x'), gy = grow('y'), gz = grow('z');
+      p[0].matrix.copy(o.matrixWorld);
+      p[1].matrix.copy(o.matrixWorld).multiply(olM.makeScale(gx, gy, gz).setPosition(olMid.x * (1 - gx), olMid.y * (1 - gy), olMid.z * (1 - gz)));
+      for (const m of p) { m.geometry = geo; m.visible = true; m.matrixWorldNeedsUpdate = true; }
+    });
+  }
+  for (let i = n; i < olPool.length; i++) for (const m of olPool[i]) m.visible = false;
+}
+
 // ---------- ánh sáng theo pha ----------
 const LOOK = {
   lobby: { sun: 1.6, sunC: '#ffe8c8', hemi: 0.7, bg: '#1a1d24', exp: 1.0, cor: 6, flash: 0, fire: 0 },
@@ -1623,6 +1685,8 @@ function frame() {
   const aiming = me.alive && S.phase !== 'lobby' && S.phase !== 'end' && !S.search;
   $('reticle').style.display = aiming ? 'block' : 'none';
   renderer.domElement.style.cursor = aiming ? 'none' : '';
+  S.hover = aiming && S.map ? pickHover() : null;
+  drawOutline(S.hover && S.hover.g);
   if (S.search) renderGrid(false);
   // vòng tiếng động: chỉ hiện khi đang phát ra tiếng
   const nr = me.alive && me.moving ? (S.mode === 2 ? 7 : S.mode === 0 ? 0 : 2.5) * (S.ev && S.ev.k === 'matdien' ? 1.4 : 1) : 0;
