@@ -22,14 +22,16 @@ export function makeControls() {
 /**
  * Máy bay chở khách.
  * env.ground(x,z) -> {h, water, rwy}; env.air(p,t) -> {wind, turb}.
- * opts: { law: 'normal'|'direct', autoLevel, autoRudder, crashFpm, fuelWeight, fuelRef }
+ * opts: { law: 'normal'|'direct', autoLevel, autoRudder, crashFpm, fuelWeight, fuelRef, slip, ditch }
+ * slip: bay trượt cạnh như thật: bàn đạp mạnh gấp slip lần, lực ngang đẩy về phía mũi (0 = cách cũ).
+ * ditch: { maxFpm, maxBank, maxKt, minPitch, maxPitch } cho phép đáp xuống nước trong giới hạn này.
  * fuelWeight/fuelRef: mỗi kg dầu nhiều hơn fuelRef làm máy bay nặng thêm fuelWeight kg (0 = bỏ qua).
  */
 export class Airliner {
   constructor(spec, env, opts = {}) {
     this.spec = spec;
     this.env = env;
-    this.opts = { law: 'normal', autoLevel: false, autoRudder: true, crashFpm: 1000, fuelWeight: 0, fuelRef: 0, ...opts };
+    this.opts = { law: 'normal', autoLevel: false, autoRudder: true, crashFpm: 1000, fuelWeight: 0, fuelRef: 0, slip: 0, ditch: null, ...opts };
     this.events = [];
     this.reset({ pos: [0, 0, 0], hdg: 0, ias: 0, onGround: true });
   }
@@ -49,6 +51,11 @@ export class Airliner {
     this.fuel = fuel; this.fuel0 = fuel;
     this.engines = Array.from({ length: this.spec.engines }, () => ({ n: throttle, failed: false, rev: 0 }));
     this.hydraulic = true;
+    this.flapLimit = 4; // nấc cánh tà lớn nhất còn dùng được
+    this.authority = 1; // độ mạnh của cần lái (thủy lực yếu thì nhỏ hơn 1)
+    this.extraCd = 0; // lực cản thêm do hư hỏng
+    this.noseDrag = 0; // ma sát thêm khi mũi cọ đất
+    this.ditched = false;
     this.damage = 0;
     this.crashed = null;
     this.landed = false; this.stopped = false;
@@ -64,6 +71,8 @@ export class Airliner {
     this.events.length = 0;
   }
 
+  /** Nấc cánh tà lớn nhất đang thả được. */
+  get maxFlap() { return Math.min(this.flapLimit, this.hydraulic ? 4 : 1); }
   get ias() { return this.V * Math.sqrt(rho(this.pos[1]) / 1.225) * UNITS.KT; }
   get hdgDeg() { return ((this.psi / DEG) % 360 + 360) % 360; }
   get fpm() { return this.vs * UNITS.FPM; }
@@ -112,7 +121,8 @@ export class Airliner {
     const ap = this.ap;
     const err = wrapPi(ap.hdg - this.psi);
     const phiT = clamp(err * 1.6, -25 * DEG, 25 * DEG);
-    c.roll = clamp((phiT - this.phi) * 2.2 - this.p * 0.8, -1, 1);
+    // rollRate: phần giữ cánh đã ngắt mà không báo, máy bay tự nghiêng với tốc độ này (rad/s)
+    c.roll = ap.rollRate ? clamp(ap.rollRate / this.spec.pMax, -1, 1) : clamp((phiT - this.phi) * 2.2 - this.p * 0.8, -1, 1);
     let vsT = clamp((ap.alt - this.pos[1]) * 0.06 + (ap.vsff || 0), -9, 9);
     // Ưu tiên tốc độ khi leo: máy bay yếu thì leo chậm lại thay vì mất tốc
     if (vsT > 0) vsT *= clamp(1 - (ap.ias - this.ias - 3) / 22, 0.1, 1);
@@ -142,14 +152,13 @@ export class Airliner {
     }
     const gearRate = this.hydraulic ? 1 / 7 : 1 / 22;
     this.gear = clamp(this.gear + (this.gearDown ? gearRate : -gearRate) * dt, 0, 1);
-    const maxFlap = this.hydraulic ? 4 : 1;
-    this.flapCmd = clamp(c.flaps, 0, maxFlap);
+    this.flapCmd = clamp(c.flaps, 0, this.maxFlap);
     const fr = this.hydraulic ? 0.45 : 0.15;
     this.flap += clamp(this.flapCmd - this.flap, -fr * dt, fr * dt);
 
     let thr = clamp(c.throttle, 0, 1);
     if (this.aFloor && !this.onGround) thr = 1;
-    let T = 0, burn = 0, asym = 0;
+    let T = 0, burn = 0, asym = 0, dead = 0;
     this.engines.forEach((e, i) => {
       const alive = !e.failed && !e.off && this.fuel > 0;
       const target = alive ? thr : 0;
@@ -158,7 +167,8 @@ export class Airliner {
       e.rev += (revT - e.rev) * Math.min(1, dt / 2);
       const t = this.thrustOf(e);
       T += t;
-      asym += (i === 0 ? 1 : -1) * t; // dương: lệch về động cơ trái mạnh hơn → mũi quay phải
+      if (!alive) dead++;
+      asym += (i < s.engines / 2 ? 1 : -1) * t; // dương: lệch về động cơ trái mạnh hơn → mũi quay phải
       if (alive) burn += s.burn * (s.idle + (1 - s.idle) * Math.max(e.n, e.rev));
     });
     const hadFuel = this.fuel > 0;
@@ -169,7 +179,7 @@ export class Airliner {
     const qS = 0.5 * r * this.V * this.V * s.wing;
     const cl0 = s.cl0 + lerpTable(FLAPS.dCL0, this.flap);
     const clmax = s.clmax + lerpTable(FLAPS.dCLmax, this.flap) - (c.spoiler ? 0.3 : 0);
-    const cdx = s.cd0 + lerpTable(FLAPS.dCD, this.flap) + this.gear * s.cdGear + (c.spoiler || (this.onGround && this.landed) ? 0.07 : 0);
+    const cdx = s.cd0 + lerpTable(FLAPS.dCD, this.flap) + this.gear * s.cdGear + (c.spoiler || (this.onGround && this.landed) ? 0.07 : 0) + dead * (s.windmill || 0) + this.extraCd;
 
     // Gió và nhiễu động
     const air = this.env.air(this.pos, this.t);
@@ -177,7 +187,8 @@ export class Airliner {
     const tt = this.t;
     const wg = air.turb * 4.2 * (0.55 * Math.sin(tt * 1.9) + 0.3 * Math.sin(tt * 4.3 + 1.2) + 0.25 * Math.sin(tt * 7.7 + 0.4));
 
-    if (this.onGround) this._ground(dt, c, T, qS, cl0, cdx, r);
+    if (this.ditched) this._float(dt);
+    else if (this.onGround) this._ground(dt, c, T, qS, cl0, cdx, r);
     else this._air(dt, c, T, qS, cl0, clmax, cdx, asym, air, wg);
     if (this.crashed) return;
 
@@ -195,7 +206,7 @@ export class Airliner {
 
     // ---- Lăn (nghiêng cánh) ----
     let pCmd;
-    if (Math.abs(c.roll) > 0.04) pCmd = c.roll * s.pMax;
+    if (Math.abs(c.roll) > 0.04) pCmd = c.roll * s.pMax * this.authority;
     else if (o.autoLevel) pCmd = -this.phi * 0.7;
     else if (normal && Math.abs(this.phi) > 33 * DEG) pCmd = -Math.sign(this.phi) * (Math.abs(this.phi) - 33 * DEG) * 0.8;
     else pCmd = normal ? 0 : this.phi * 0.04; // không bảo vệ: cánh từ từ chúi thêm
@@ -207,7 +218,7 @@ export class Airliner {
 
     // ---- Hệ số tải ----
     const base = Math.cos(this.gamma) / Math.max(0.2, Math.cos(this.phi));
-    let nCmd = (normal ? base : Math.cos(this.gamma) * 0.98) + c.pitch * s.nGain;
+    let nCmd = (normal ? base : Math.cos(this.gamma) * 0.98) + c.pitch * s.nGain * this.authority;
     const theta = this.gamma + this.alpha;
     if (normal) {
       if (theta > 25 * DEG && c.pitch > 0) nCmd = Math.min(nCmd, base);
@@ -232,7 +243,7 @@ export class Airliner {
     if (this.stall && !normal) this.alpha = Math.min(0.4, this.alpha + 0.08);
 
     // ---- Trượt ngang (bàn đạp, động cơ lệch) ----
-    let betaT = c.yaw * 0.14;
+    let betaT = c.yaw * 0.14 * (o.slip || 1);
     const asymN = asym / (s.thrust * s.engines);
     // Lái tự động cũng tự đạp bàn đạp bù động cơ lệch
     if (!o.autoRudder && !this.ap.on) betaT += asymN * 0.3;
@@ -242,7 +253,7 @@ export class Airliner {
     const D = qS * cd;
     const V = Math.max(this.V, 20);
     const gDot = (G / V) * (nAct * Math.cos(this.phi) - Math.cos(this.gamma));
-    const chiDot = (G / V) * (nAct * Math.sin(this.phi)) / Math.max(0.3, Math.cos(this.gamma)) - this.beta * 0.12;
+    const chiDot = (G / V) * (nAct * Math.sin(this.phi)) / Math.max(0.3, Math.cos(this.gamma)) + this.beta * (o.slip ? 0.12 : -0.12);
     const vDot = (T * Math.cos(this.alpha) - D) / m - G * Math.sin(this.gamma);
     this.gamma = clamp(this.gamma + gDot * dt, -1.4, 1.4);
     this.chi = wrapPi(this.chi + chiDot * dt);
@@ -274,7 +285,7 @@ export class Airliner {
     const fpm = Math.max(0, -this.vs * UNITS.FPM);
     const bank = Math.abs(this.phi / DEG);
     const pitch = this.theta / DEG;
-    if (gnd.water) return this._crash('Rơi xuống biển');
+    if (gnd.water) return this._ditch(fpm, bank, pitch);
     if (!gnd.rwy) {
       return this._crash(this.gear > 0.9 && fpm < 900 && this.gamma > -0.12 ? 'Hạ cánh ngoài đường băng' : 'Đâm vào địa hình');
     }
@@ -299,6 +310,33 @@ export class Airliner {
     this.events.push({ type: 'touchdown', fpm, bank, pitch, crab, rwy: gnd.rwy, airport: gnd.rwy.id });
   }
 
+  /** Chạm mặt nước: nổi được nếu chuyến này cho đáp nước và đáp đủ êm, không thì rơi. */
+  _ditch(fpm, bank, pitch) {
+    const d = this.opts.ditch;
+    if (!d) return this._crash('Rơi xuống biển');
+    if (this.gear > 0.1) return this._crash('Đáp nước khi càng còn thả, máy bay lật');
+    if (bank > d.maxBank) return this._crash('Đầu cánh chạm nước trước, máy bay lật');
+    if (this.ias > d.maxKt) return this._crash('Chạm nước quá nhanh');
+    if (fpm > d.maxFpm) return this._crash('Chạm nước quá mạnh');
+    if (pitch < d.minPitch) return this._crash('Mũi cắm xuống nước');
+    if (pitch > d.maxPitch) return this._crash('Mũi ngóc quá cao, đuôi gãy khi chạm nước');
+    this.onGround = true; this.landed = true; this.ditched = true;
+    this.pos[1] = 0; this.vs = 0; this.gamma = 0; this.p = 0; this.beta = 0; this.ap.on = false;
+    this.events.push({ type: 'ditch', fpm, bank, pitch, kt: this.ias });
+  }
+
+  /** Trôi trên mặt nước tới khi dừng. */
+  _float(dt) {
+    this.gs = Math.max(0, this.gs - (2.5 + this.gs * 0.09) * dt);
+    this.V = this.gs;
+    this.theta += (0.03 - this.theta) * Math.min(1, dt / 1.5); this.phi *= Math.max(0, 1 - dt * 2);
+    this.alpha = this.theta;
+    this.nFelt += (1 - this.nFelt) * Math.min(1, dt / 0.3);
+    this.pos[0] += Math.sin(this.chi) * this.gs * dt; this.pos[2] -= Math.cos(this.chi) * this.gs * dt;
+    this.agl = 0;
+    if (this.gs <= 0 && !this.stopped) { this.stopped = true; this.events.push({ type: 'stopped', rwy: null }); }
+  }
+
   _ground(dt, c, T, qS, cl0, cdx, r) {
     const s = this.spec, m = this.mass;
     // Xoay mũi khi cất cánh
@@ -311,7 +349,8 @@ export class Airliner {
     const L = qS * cl;
     const N = Math.max(0, m * G - L);
     const brake = c.brake || (this.landed && c.throttle < 0.15);
-    const mu = brake ? 0.32 * (s.brakeK || 1) : 0.018;
+    const rw = this.env.ground(this.pos[0], this.pos[2]).rwy, grass = !!(rw && rw.ap.grass);
+    const mu = (brake ? (grass ? 0.24 : 0.32) * (s.brakeK || 1) : grass ? 0.05 : 0.018) + (this.landed ? this.noseDrag : 0);
     const a = (T - qS * (cdx + s.k * cl * cl) - mu * N * Math.sign(this.gs || 1)) / m;
     this.gs = Math.max(0, this.gs + a * dt);
     if (this.gs === 0 && T > 0 && a > 0) this.gs = a * dt;

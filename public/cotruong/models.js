@@ -127,7 +127,7 @@ export function buildAirliner(m) {
     nav.position.set(side * span, wy + dh, wz + sweep);
     body.add(nav);
     // Cánh nhỏ đầu cánh (phản lực)
-    if (m.jet) {
+    if (m.jet && !m.plainTips) {
       const wl = new THREE.Mesh(wingGeom(R * 1.2, tc * 0.9, tc * 0.4, tc * 0.5, tc * 0.08, 0), livery);
       wl.rotation.z = side * Math.PI / 2 * 0.92;
       if (side < 0) wl.scale.x = -1;
@@ -158,21 +158,24 @@ export function buildAirliner(m) {
     const geo = wingGeom(span * 0.36, L * 0.1, L * 0.045, L * 0.06, L * 0.008, m.highWing ? 0 : span * 0.03);
     if (side < 0) { geo.scale(-1, 1, 1); geo.computeVertexNormals(); }
     const st = new THREE.Mesh(geo, white);
-    st.position.set(0, m.highWing ? R * 0.7 + R * 2.9 : R * 0.55, m.highWing ? L * 0.43 : L * 0.36);
+    const tTail = m.highWing || m.rear; // động cơ gắn đuôi thì đuôi ngang đặt trên cao
+    st.position.set(0, tTail ? R * 0.7 + R * 2.9 : R * 0.55, tTail ? L * 0.43 : L * 0.36);
     body.add(st);
   }
 
   // Động cơ
   const props = [];
-  const engX = m.jet ? span * 0.34 : R + span * 0.18;
-  for (const side of [1, -1]) {
-    const x = side * engX;
+  // Vị trí ngang, xếp từ trái sang phải cho khớp thứ tự động cơ của sim
+  const engX0 = m.rear ? R * 1.62 : m.jet ? span * 0.34 : R + span * 0.18;
+  for (const x of m.engines === 4 ? [-span * 0.68, -span * 0.38, span * 0.38, span * 0.68] : [-engX0, engX0]) {
+    const engX = Math.abs(x);
     const zOff = wz + sweep * (engX / span) * 0.9;
     if (m.jet) {
       const er = R * 0.55, el = L * 0.12;
       const nac = new THREE.Mesh(new THREE.CylinderGeometry(er, er * 0.82, el, 22, 1, true), grey);
       nac.rotation.x = Math.PI / 2;
-      nac.position.set(x, wy - er * 1.15 + dh * (engX / span), zOff - el * 0.6);
+      const ey = m.rear ? R * 0.35 : wy - er * 1.15 + dh * (engX / span), ez = m.rear ? L * 0.27 : zOff - el * 0.6;
+      nac.position.set(x, ey, ez);
       nac.castShadow = true;
       body.add(nac);
       const lip = new THREE.Mesh(new THREE.TorusGeometry(er * 0.96, er * 0.08, 8, 22), white);
@@ -188,8 +191,9 @@ export function buildAirliner(m) {
       blades.position.set(0, el / 2 - 0.35, 0);
       nac.add(blades);
       props.push(blades);
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.4, er * 0.9, el * 0.8), white);
-      pylon.position.set(x, wy - er * 0.35 + dh * (engX / span), zOff - el * 0.3);
+      const pylon = new THREE.Mesh(m.rear ? new THREE.BoxGeometry(R, 0.35, el * 0.7) : new THREE.BoxGeometry(0.4, er * 0.9, el * 0.8), white);
+      if (m.rear) pylon.position.set(Math.sign(x) * R * 1.1, ey, ez);
+      else pylon.position.set(x, wy - er * 0.35 + dh * (engX / span), zOff - el * 0.3);
       body.add(pylon);
     } else {
       const nac = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.35, R * 0.28, L * 0.2, 14), white);
@@ -250,8 +254,23 @@ export function buildAirliner(m) {
   spot.target.position.set(0, -60, -L * 0.4 - 400);
   body.add(spot); body.add(spot.target);
 
+  // Khoảng nóc bị mất (chuyến AQ243): mặt trong tối của khoang, chỉ dựng khi cần
+  let roof = null;
+  const setRoofOpen = (on) => {
+    if (on && !roof) {
+      roof = new THREE.Group(); body.add(roof);
+      const len = 5.5, z0 = -L * 0.5 + L * 0.16 + len / 2;
+      const hole = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.015, R * 1.015, len, 24, 1, true, -Math.PI * 0.45, Math.PI * 0.9), new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 1, side: THREE.DoubleSide }));
+      hole.rotation.x = -Math.PI / 2; hole.rotation.order = 'XYZ'; hole.position.z = z0; roof.add(hole);
+      const rim = new THREE.MeshStandardMaterial({ color: 0xaeb4ba, metalness: 0.6, roughness: 0.5 });
+      for (const e of [-1, 1]) { const t = new THREE.Mesh(new THREE.TorusGeometry(R * 1.02, 0.07, 6, 24, Math.PI * 0.9), rim); t.rotation.z = Math.PI * 0.05; t.position.z = z0 + e * len / 2; roof.add(t); }
+    }
+    if (roof) roof.visible = on;
+  };
+
   let tAcc = 0;
   return {
+    setRoofOpen,
     group, gearH, cockpit: new THREE.Vector3(0, gearH + R * 0.35, -L * 0.43),
     tail: L,
     update(sim, dt, night, sys) {

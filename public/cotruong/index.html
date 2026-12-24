@@ -32,6 +32,12 @@
     <div class="row">
       <label>Chuyến bay</label>
       <div class="flights" id="flightGrid"></div>
+      <p class="note" id="realNote"></p>
+    </div>
+    <div class="row" id="realRow" hidden>
+      <label>10 chuyến bay có thật</label>
+      <p class="note">Bài huấn luyện mô phỏng dựa trên tài liệu điều tra. Độ cao, khoảng cách và thứ tự sự việc giữ theo chuyến thật, sân bay là sân trong game đóng vai. Vài chuyến có người thiệt mạng.</p>
+      <div class="flights" id="realGrid"></div>
     </div>
     <details class="settings">
       <summary>Cài đặt và phím điều khiển</summary>
@@ -47,6 +53,7 @@
         <span><b>Space</b> · <b>L</b></span><span>Phanh bánh · bật/thu phanh khí (spoiler) để giảm tốc khi hạ độ cao</span>
         <span><b>B</b></span><span>Bật / tắt đèn thắt dây an toàn</span>
         <span><b>K</b></span><span>Phát thanh trấn an hành khách khi có sự cố</span>
+        <span><b>O</b></span><span>Chuyến có thật: bước xử lý tiếp theo của tổ lái (mặt nạ oxy, APU, nổ máy lại…)</span>
         <span><b>Z</b> · <b>J</b></span><span>Lái tự động · bay thẳng tới điểm tiếp cận</span>
         <span><b>,</b><b>.</b> <b>[</b><b>]</b> <b>-</b><b>=</b></span><span>Khi bật lái tự động: chỉnh hướng · độ cao · tốc độ</span>
         <span><b>N</b></span><span>Tua nhanh ×2 / ×4 (khi lái tự động)</span>
@@ -110,13 +117,14 @@
 <div id="hud" class="hidden">
   <div id="topbar">
     <div class="tb flight"><b id="tbCode">SV101</b><span id="tbRoute">VDM → VLC</span></div>
-    <div class="tb"><small>GIỜ</small><b id="tbClock">07:30</b></div>
-    <div class="tb"><small>DỰ KIẾN ĐẾN</small><b id="tbEta">07:45</b><span id="tbLate" class="ok">Đúng giờ</span></div>
+    <div class="tb" id="tbClockBox"><small>GIỜ</small><b id="tbClock">07:30</b></div>
+    <div class="tb eta"><small>DỰ KIẾN ĐẾN</small><b id="tbEta">07:45</b><span id="tbLate" class="ok">Đúng giờ</span></div>
     <div class="tb sat"><small>HÀNH KHÁCH</small><div class="satrow"><span id="tbFace">🙂</span><div class="bar"><i id="tbSat"></i><em id="tbMin"></em></div><b id="tbSatN">88%</b></div></div>
     <div class="tb"><small>DẦU</small><div class="bar thin"><i id="tbFuel"></i></div><span id="tbFuelN">0 kg</span></div>
     <div class="tb"><small>THÂN MÁY BAY</small><div class="bar thin"><i id="tbHull"></i></div></div>
     <div id="belt" class="tb belt on" title="Đèn thắt dây (B)">🪑<span>THẮT DÂY</span></div>
   </div>
+  <div id="haze"></div><div id="elmo"></div><div id="dim"></div>
   <div id="ckTip"></div>
   <div id="msgs"></div>
   <div id="warn"></div>
@@ -130,6 +138,7 @@
     <div id="thrSlider"><i></i><span>GA</span></div>
     <div id="tbtns">
       <button data-k="g">Càng</button><button data-k="c">Tà +</button><button data-k="x">Tà −</button>
+      <button data-k="o" class="onlyreal">Xử lý</button><button data-k="n" class="onlyreal">Tua</button>
       <button data-k="b">Thắt dây</button><button data-k="k">Thông báo</button><button data-k="z">Lái TĐ</button>
       <button data-k=" " data-hold="1">Phanh</button><button data-k="rev" data-hold="1">Đảo lực</button><button data-k="v">Góc nhìn</button><button data-k="p">❚❚</button>
     </div>

@@ -143,6 +143,14 @@ export const AIRPORTS = {
   VVS: { id: 'VVS', name: 'Vịnh Sương', x: -21000, z: 16000, hdg: 160, len: 2600, wid: 45, elev: 7 },
 };
 
+/**
+ * Dải đáp ngoài sân bay, chỉ dùng cho chuyến có thật TA110: đê cỏ thẳng bên kênh. elev: mặt đê,
+ * base: đất quanh đê. grass: bánh bám kém và lăn nặng hơn. Không có ILS, đèn hay nhà ga.
+ */
+export const STRIPS = {
+  DE: { id: 'DE', name: 'Đê Cỏ', x: 12000, z: 27000, hdg: 90, len: 2800, wid: 36, elev: 6, base: 2, grass: true },
+};
+
 /** Đảo: tâm, bán kính, độ cao đỉnh (m). */
 export const ISLANDS = [
   { x: 0, z: 5000, r: 7200, h: 260 },
@@ -157,6 +165,7 @@ export const ISLANDS = [
   { x: 8000, z: -12000, r: 2600, h: 260 },
   { x: 29000, z: -8000, r: 2400, h: 200 },
   { x: -28000, z: 0, r: 3000, h: 300 },
+  { x: 12000, z: 27000, r: 3400, h: 4 },
 ];
 
 /** Bão: cx, cz, r (mét). */
