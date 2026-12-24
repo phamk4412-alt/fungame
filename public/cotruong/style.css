@@ -66,6 +66,12 @@ button{font-family:inherit}
 .res .money{margin-top:12px;display:grid;grid-template-columns:1fr auto;gap:3px 20px;font-size:15px;max-width:440px}
 .res .money .tot{font-weight:700;border-top:1px solid var(--line);padding-top:4px;font-size:18px}
 .res .neg{color:#ff9a8a}.res .pos{color:var(--good)}
+/* Điểm danh */
+.daily{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.day{min-width:66px;text-align:center;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:5px 8px}
+.day small{display:block;font-size:11px;color:var(--dim)}.day b{font:600 16px 'Barlow Condensed'}
+.day.got b{color:var(--good)}.day.now{border-color:var(--acc)}.day.now b{color:var(--acc)}
 /* Xưởng bay */
 .cash{margin-left:auto;font:700 28px 'Barlow Condensed';color:var(--good)}
 .hangar{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;align-items:start}

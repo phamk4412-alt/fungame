@@ -75,8 +75,10 @@ Khác Sải Cánh (bay tự do), Cơ Trưởng là chuỗi **8 chuyến bay có 
 - **Tiền của hãng** (màn hình Xưởng bay, luật ở `economy.js`, giá ở `data.js`):
   - *Sửa máy bay:* chạm đất trên 400 ft/phút, sét đánh, bay quá tốc làm hư máy bay; rơi là hư 100%. Hư từ 60% phải sửa mới được bay. Thiếu tiền thì ghi nợ nên không bao giờ bị kẹt.
   - *Nâng cấp* từng máy bay, mỗi món 3 bậc: động cơ, phanh, radar (tầm thấy giông 8 → 30 km), ghế êm.
-  - *Mua máy bay:* bắt đầu với Cánh Bạc 72. Chuyến nào cũng bay được bằng máy bay mình có, máy bay lớn chở nhiều khách hơn. Bản lưu cũ được giữ loại đã từng bay.
+  - *Mua máy bay:* bắt đầu với Cánh Bạc 72. Chuyến nào cũng bay được bằng máy bay mình có, máy bay lớn chở nhiều khách hơn. Thiếu tiền được mua ghi nợ, nhưng đang nợ quá 10 tỷ thì không mua được.
   - *Mua dầu trước chuyến:* 5 mức từ Sát nút tới Đầy bình. Nhiều dầu thì nặng và tốn tiền, dầu thừa hoàn 50%. Bỏ chuyến giữa đường vẫn mất tiền dầu.
+  - *Điểm danh hàng ngày:* 7 ngày liên tiếp nhận từ 20 tới 120 triệu, bỏ một ngày thì về ngày 1. Tính theo ngày trên máy người chơi.
+  - *Bản lưu* nằm trong trình duyệt từng người. Tăng `SAVE_VERSION` trong `data.js` là reset tiến trình của mọi người ở lần mở game kế tiếp; bản cũ được cất ở khoá `cotruong.save.old`.
 - **Hành khách:** nghiêng quá 30°, giật g, leo/xuống quá gắt, trễ giờ đều làm khách bực. Đèn thắt dây (phím `B`) phải bật khi cất/hạ cánh và khi xóc; tắt lúc bay bằng yên tĩnh để tiếp viên phục vụ. Không thắt dây lúc xóc là có người bị thương. Có sự cố thì phát thanh trấn an (`K`).
 - **Buồng lái 3D bấm được:** góc nhìn buồng lái (phím V) có bảng đồng hồ với màn hình PFD, ND, ECAM thật, FCU lái tự động (núm SPD/HDG/ALT, nút AP1, A/THR, LOC/APPR), bảng trần (ắc quy, APU, bơm dầu, đèn ngoài, biển thắt dây, gạt mưa, đèn trần), bệ cần ga (cần ga kéo được, phanh khí, cánh tà, ENG MASTER, ENG MODE, phanh đỗ, PA), cần càng và cần lái kéo bằng chuột. Rê chuột lên nút để xem tên và trạng thái.
 - **Buồng lái lạnh:** chọn ở màn tóm tắt chuyến bay. Máy bay tắt hết, phải tự bật ắc quy, đèn beacon, bơm dầu, chạy APU, xoay ENG MODE, gạt ENG MASTER từng động cơ, bật đèn strobe/landing rồi nhả phanh đỗ. Nút cần bấm tiếp có vòng vàng, phím U để cơ phó làm giúp, lịch bay chờ tới khi nổ máy xong.

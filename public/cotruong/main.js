@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PLANES, FLIGHTS, DIFFICULTY, DIFF_ORDER, AIRPORTS, TIMES, UNITS, FLAPS, ECONOMY, FUEL, UPGRADES } from './data.js';
 import { Flight, money, scheduleFor, fuelFor, paxFor } from './flight.js';
-import { ensureAirline, upgradedSpec, repairCost, isGrounded, repair, upgradeCost, buyUpgrade, buyBlock, buyPlane, settle } from './economy.js';
+import { ensureAirline, newSave, isOldSave, upgradedSpec, repairCost, isGrounded, repair, upgradeCost, buyUpgrade, buyBlock, buyPlane, dailyStatus, claimDaily, settle } from './economy.js';
 import { World } from './world.js';
 import { buildAirliner } from './models.js';
 import { Cockpit } from './cockpit.js';
@@ -19,10 +19,20 @@ if (touch) document.body.classList.add('touch');
 
 // ---------- Lưu tiến trình ----------
 const SAVE_KEY = 'cotruong.save';
+/** Đọc bản lưu. Bản thuộc phiên bản cũ thì cất sang khoá .old rồi chơi lại từ đầu. */
 function loadSave() {
-  try { return { best: {}, done: {}, money: 0, flights: 0, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch { return { best: {}, done: {}, money: 0, flights: 0 }; }
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return newSave();
+    const old = JSON.parse(raw);
+    if (!isOldSave(old)) return ensureAirline({ ...newSave(), ...old });
+    localStorage.setItem(SAVE_KEY + '.old', raw);
+    const fresh = newSave();
+    localStorage.setItem(SAVE_KEY, JSON.stringify(fresh));
+    return fresh;
+  } catch { return newSave(); }
 }
-let save = ensureAirline(loadSave());
+let save = loadSave();
 const writeSave = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* bỏ qua */ } };
 const pref = (k, d) => { try { return localStorage.getItem('cotruong.' + k) ?? d; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem('cotruong.' + k, v); } catch { /* bỏ qua */ } };
@@ -72,6 +82,7 @@ function renderMenu() {
     <div class="st"><small>Máy bay</small><b>${Object.keys(save.planes).length} / ${Object.keys(PLANES).length}</b></div>
     <button class="big primary" id="hangarBtn">🔧 Xưởng bay</button>`;
   $('hangarBtn').onclick = () => showHangar(() => { renderMenu(); show('menu'); });
+  renderDaily();
   const dc = $('diffChips'); dc.innerHTML = '';
   for (const id of DIFF_ORDER) chip(dc, DIFFICULTY[id].name, id === curDiff, () => { curDiff = id; setPref('diff', id); renderMenu(); }, 'd-' + id);
   $('diffNote').textContent = DIFFICULTY[curDiff].note;
@@ -91,6 +102,16 @@ function renderMenu() {
   const sc = $('sChips'); sc.innerHTML = '';
   chip(sc, sound.on ? '🔊 Tiếng: bật' : '🔇 Tiếng: tắt', sound.on, () => { sound.setOn(!sound.on); setPref('sound', sound.on ? '1' : '0'); renderMenu(); });
   chip(sc, sound.voice ? '🗣 Giọng báo độ cao: bật' : '🗣 Giọng báo độ cao: tắt', sound.voice, () => { sound.voice = !sound.voice; setPref('voice', sound.voice ? '1' : '0'); renderMenu(); });
+}
+/** Bảng điểm danh 7 ngày ở menu. */
+function renderDaily() {
+  const s = dailyStatus(save), el = $('daily');
+  el.innerHTML = `<div class="days">${ECONOMY.daily.map((v, i) => {
+    const got = i + 1 < s.streak || (i + 1 === s.streak && !s.can);
+    return `<div class="day ${got ? 'got' : ''} ${i + 1 === s.streak && s.can ? 'now' : ''}"><small>Ngày ${i + 1}</small><b>${got ? '✔' : v / 1e6 + ' triệu'}</b></div>`;
+  }).join('')}</div>
+    <button class="buy" id="dailyBtn" ${s.can ? '' : 'disabled'}>${s.can ? `🎁 Điểm danh nhận ${money(s.reward)}` : 'Hôm nay đã nhận, mai quay lại'}</button>`;
+  $('dailyBtn').onclick = () => { if (claimDaily(save)) { writeSave(); renderMenu(); } };
 }
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
 
@@ -120,7 +141,7 @@ function showHangar(back) {
     const head = `<h3>${p.name}</h3><div class="pl">${p.kind} · ${p.seats} ghế · hạ cánh ~${p.vref} kt</div><p>${p.pros}</p>`;
     if (!own) {
       const why = buyBlock(save, p.id, ts);
-      return `<div class="hp">${head}<button class="buy" data-plane="${p.id}" ${why ? 'disabled' : ''}>Mua ${money(p.price)}</button>${why ? `<div class="lock">🔒 ${why}</div>` : ''}</div>`;
+      return `<div class="hp">${head}<button class="buy" data-plane="${p.id}" ${why ? 'disabled' : ''}>Mua ${money(p.price)}${save.money < p.price ? ' (ghi nợ)' : ''}</button>${why ? `<div class="lock">🔒 ${why}</div>` : ''}</div>`;
     }
     const ups = Object.entries(UPGRADES.items).map(([k, u]) => {
       const lv = own.up[k] || 0, cost = upgradeCost(save, p.id, k), max = UPGRADES.costMul.length;

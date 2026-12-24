@@ -55,6 +55,9 @@ export const PLANES = {
 /** Bằng lái: số sao tổng cần có để mua và lái loại máy bay. */
 export const LICENSE = { prop: 0, narrow: 5, wide: 14 };
 
+/** Phiên bản bản lưu. Tăng số này là reset tiến trình Cơ Trưởng của mọi người chơi ở lần mở game kế tiếp. */
+export const SAVE_VERSION = 2;
+
 /**
  * Tiền của hãng. Tiền sửa mỗi 1% hư hại (repairPct), giá máy bay (price) và giá nâng cấp
  * gốc (upgradeBase) nằm trong PLANES.
@@ -62,12 +65,16 @@ export const LICENSE = { prop: 0, narrow: 5, wide: 14 };
  * hardLanding: chạm đất mạnh hơn from (ft/phút) thì mỗi perPct ft/phút hao thêm 1%, tính tới mức to.
  * injury: bồi thường mỗi khách bị thương. bigPlaneDemand: máy bay lớn hơn loại của chuyến bán được
  * tối đa bấy nhiêu lần số khách gốc.
+ * maxDebt: được mua máy bay ghi nợ, trừ khi hãng đang nợ quá mức này.
+ * daily: tiền điểm danh ngày 1..7 liên tiếp; sau ngày 7 quay lại ngày 1, bỏ một ngày cũng về ngày 1.
  */
 export const ECONOMY = {
   grounded: 60,
   hardLanding: { from: 400, to: 600, perPct: 40 },
   injury: 25000000,
   bigPlaneDemand: 1.5,
+  maxDebt: 10000000000,
+  daily: [20000000, 25000000, 30000000, 40000000, 50000000, 60000000, 120000000],
 };
 
 /**
