@@ -236,6 +236,92 @@ test('ăn uống và băng bó hồi lại chỉ số', () => {
   assert.deepStrictEqual(h.inv, []);
 });
 
+test('mỗi người 100 máu, thức ăn tối đa 100, băng gạc hồi 30', () => {
+  const g = started();
+  for (const s of g.survivors.values()) assert.deepStrictEqual([s.hp, s.hunger], [100, 100]);
+  const h = g.survivors.get('h');
+  h.inv = ['bang', 'bang', 'hop'];
+  h.hp = 40; h.hunger = 95;
+  g.use('h', 0);
+  assert.strictEqual(h.hp, 70);
+  h.hp = 90;
+  g.use('h', 0);
+  g.use('h', 0);
+  assert.deepStrictEqual([h.hp, h.hunger], [100, 100], 'không vượt quá 100');
+});
+
+test('thức ăn trên 90 thì hồi 1 máu mỗi 2 giây, từ 90 trở xuống thì không', () => {
+  const g = started();
+  const h = g.survivors.get('h');
+  const wait = (hunger, sec) => { for (let i = 0; i < Math.round(sec / 0.05); i++) { h.hunger = hunger; g.regen(h, 0.05); } };
+  h.hp = 50;
+  wait(91, 1.9);
+  assert.strictEqual(h.hp, 50);
+  wait(91, 0.1);
+  assert.strictEqual(h.hp, 51);
+  wait(91, 8);
+  assert.strictEqual(h.hp, 55);
+  wait(90, 10);
+  assert.strictEqual(h.hp, 55);
+  h.hp = 99.5;
+  wait(100, 6);
+  assert.strictEqual(h.hp, 100, 'không vượt quá 100');
+  // chạy qua step thật
+  h.hp = 50; h.hunger = 100; g.zombies.length = 0;
+  for (let i = 0; i < 81; i++) g.step(0.05);
+  assert.strictEqual(h.hp, 52);
+});
+
+test('vứt đồ: rơi thành đống, người khác nhặt được, vứt gần nhau thì gộp đống', () => {
+  const g = started();
+  const h = g.survivors.get('h');
+  g.addHuman('k', 'Lan', '#00ff00');
+  const k = Object.assign(g.survivors.get('k'), { alive: true, spectator: false });
+  place(g, 'h', 0, 12.5, 7.5); place(g, 'k', 0, 12.5, 7.5);
+  h.inv = ['hop', 'bang', 'van']; h.wpn = 'dao';
+  assert.ok(g.drop('h', 1, 'bang'));
+  assert.deepStrictEqual(h.inv, ['hop', 'van']);
+  assert.ok(!g.drop('h', 1, 'bang'), 'ô đã đổi món thì bỏ qua');
+  assert.ok(g.drop('h', -1, 'dao'));
+  assert.strictEqual(h.wpn, 'tay');
+  assert.ok(!g.drop('h', -1), 'tay không thì không vứt được');
+  for (const bad of [5, -2, NaN, 0.5]) assert.ok(!g.drop('h', bad));
+  assert.strictEqual(g.piles.length, 1);
+  assert.deepStrictEqual(g.piles[0].items.map((i) => i.k), ['bang', 'dao']);
+  k.inv = []; k.wpn = 'tay';
+  g.loot('k', g.piles[0]);
+  assert.deepStrictEqual([k.inv, k.wpn, g.piles.length], [['bang'], 'dao', 0]);
+  h.alive = false;
+  assert.ok(!g.drop('h', 0), 'chết rồi thì không vứt được');
+});
+
+test('vứt súng rồi nhặt lại không sinh thêm đạn; đang lục đống thì thấy ngay món mới vứt', () => {
+  const g = started();
+  const h = g.survivors.get('h');
+  place(g, 'h', 0, 12.5, 7.5);
+  h.inv = ['mi']; h.wpn = 'sungluc'; h.ammo.dan = 2;
+  g.drop('h', -1);
+  const pile = g.piles[0];
+  h.search = { cid: pile.id, start: g.t, crack: 0 };
+  g.sendOpen(h, pile);
+  g.events.length = 0;
+  g.drop('h', 0);
+  const ev = g.events.find((e) => e.k === 'open' && e.to === 'h');
+  assert.strictEqual(ev.items.length, 2);
+  assert.ok(ev.items.every((i) => i.at <= 0), 'đồ mình vứt không phải lục lại');
+  for (const it of [...pile.items]) assert.ok(g.take('h', pile.id, it.u));
+  assert.deepStrictEqual([h.wpn, h.ammo.dan, h.inv, g.piles.length], ['sungluc', 2, ['mi'], 0]);
+});
+
+test('đống đồ đầy lưới thì vứt ra đống mới, không chồng ô', () => {
+  const g = started();
+  const h = g.survivors.get('h');
+  place(g, 'h', 0, 12.5, 7.5);
+  for (let i = 0; i < 6; i++) { h.inv = ['cua']; assert.ok(g.drop('h', 0)); }
+  assert.ok(g.piles.length > 1);
+  assert.strictEqual(g.piles.reduce((n, p) => n + p.items.length, 0), 6);
+});
+
 test('ván gỗ chặn cửa: zombie không đi qua được, phải đập cho tới khi vỡ', () => {
   const g = started();
   run(g, CONFIG.prologueSec + 0.1);

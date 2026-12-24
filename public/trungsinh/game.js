@@ -1022,6 +1022,7 @@ function onEvent(e) {
       break;
     }
     case 'use': if (e.id === S.id) Snd.eat(); break;
+    case 'drop': if (e.id === S.id) { Snd.loot(); feed(`Đã vứt: ${iconOf(e.item)} ${nameOf(e.item)}`); } break;
     case 'links': flash('#ffcf7a', 0.35); Snd.door(false); break;
     case 'board': if (e.id === S.id) flash('#ffffff', 0.6); break;
     default:
@@ -1089,7 +1090,7 @@ function hud() {
     const order = [[4, 8], [3, 7], [2, 6], [1, 5], [0, -1]];
     const row = (f) => {
       if (f < 0 || f >= S.map.FLOORS) return '<div class="fl empty"></div>';
-      const ppl = list.filter((e) => e.al && !e.bd && e.f === f).map((e) => `<i style="background:${e.color};${e.id === S.id ? 'outline:2px solid #fff' : ''}"></i>`).join('');
+      const ppl = S.me && S.me.al && !S.me.bd && S.me.f === f ? `<i style="background:${S.me.color};outline:2px solid #fff"></i>` : ''; // chỉ hiện mình, không lộ người khác
       const zc = [...S.zomb.values()].filter((z) => z.f === f && !z.npc).length;
       return `<div class="fl ${f === S.floor ? 'cur' : ''}"><span>${LV(f).short}</span><div class="ppl">${ppl}</div><span class="zc">${zc ? '🧟' + zc : ''}</span></div>`;
     };
@@ -1166,11 +1167,12 @@ function drawMini() {
   for (const p of map.piles) if (p.f === f) { g.fillStyle = '#9effa8'; g.beginPath(); g.arc(p.x * P, p.y * P, 3, 0, 7); g.fill(); }
   for (const [, ff, x, y, r] of S.fires) if (ff === f) { g.fillStyle = 'rgba(255,120,30,.45)'; g.beginPath(); g.arc(x * P, y * P, r * P, 0, 7); g.fill(); }
   for (const z of S.zomb.values()) if (z.f === f) { g.fillStyle = z.npc ? '#c9a0a0' : z.big ? '#ff2a1a' : '#e3412f'; g.beginPath(); g.arc(z.x * P, z.y * P, z.big ? 6 : 4, 0, 7); g.fill(); }
-  for (const e of S.surv.values()) {
-    if (!e.al || e.bd || e.f !== f) continue;
-    g.fillStyle = e.color; g.strokeStyle = e.id === S.id ? '#fff' : 'rgba(0,0,0,.6)'; g.lineWidth = e.id === S.id ? 3 : 1.5;
-    g.beginPath(); g.arc(e.x * P, e.y * P, e.id === S.id ? 6 : 5, 0, 7); g.fill(); g.stroke();
-    if (e.id === S.id) { g.beginPath(); g.moveTo(e.x * P, e.y * P); g.lineTo(e.x * P + Math.cos(e.a) * 16, e.y * P + Math.sin(e.a) * 16); g.stroke(); }
+  // chỉ vẽ chính mình: người chơi khác (kể cả đồng minh) không hiện trên bản đồ
+  const e = S.me;
+  if (e && e.al && !e.bd && e.f === f) {
+    g.fillStyle = e.color; g.strokeStyle = '#fff'; g.lineWidth = 3;
+    g.beginPath(); g.arc(e.x * P, e.y * P, 6, 0, 7); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(e.x * P, e.y * P); g.lineTo(e.x * P + Math.cos(e.a) * 16, e.y * P + Math.sin(e.a) * 16); g.stroke();
   }
 }
 /** Cửa gần nhất trong tầm tay và việc có thể làm với nó (phím G). */
@@ -1256,9 +1258,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') { Snd.init(); if (doorAction()) send({ type: 'ts:door' }); }
   if (e.code === 'KeyH') $('keys').classList.toggle('min');
   if (e.code === 'KeyB') { if (S.me && S.me.tm) send({ type: 'ts:betray' }); }
-  if (/^Digit[1-6]$/.test(e.code)) useSlot(Number(e.code.slice(5)) - 1);
+  if (/^Digit[1-6]$/.test(e.code)) { const i = Number(e.code.slice(5)) - 1; if (S.keys.has('KeyX')) { if (!e.repeat) dropSlot(i); } else useSlot(i); }
+  if (e.code === 'Digit0' && S.keys.has('KeyX') && !e.repeat) dropSlot(-1);
+  $('hotbar').classList.toggle('dropping', S.keys.has('KeyX'));
 });
-addEventListener('keyup', (e) => S.keys.delete(e.code));
+addEventListener('keyup', (e) => { S.keys.delete(e.code); $('hotbar').classList.toggle('dropping', S.keys.has('KeyX')); });
+// rời cửa sổ thì nhả hết phím, kẻo X bị kẹt làm phím số thành vứt đồ
+addEventListener('blur', () => { S.keys.clear(); $('hotbar').classList.remove('dropping'); });
 addEventListener('mousemove', (e) => {
   S.mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   const r = $('reticle'); r.style.left = e.clientX + 'px'; r.style.top = e.clientY + 'px';
@@ -1269,6 +1275,12 @@ renderer.domElement.addEventListener('mousedown', (e) => { if (e.button === 0) {
 addEventListener('mouseup', (e) => { if (e.button === 0) S.mouseDown = false; });
 addEventListener('wheel', (e) => { S.zoom = clamp(S.zoom + Math.sign(e.deltaY) * 1.2, 9, 26); }, { passive: true });
 $('inv').addEventListener('click', (e) => { const s = e.target.closest('.slot'); if (s) useSlot(Number(s.dataset.i)); });
+$('hotbar').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const s = e.target.closest('.slot');
+  if (s) dropSlot(Number(s.dataset.i));
+  else if (e.target.closest('#weapon')) dropSlot(-1);
+});
 function doAttack() {
   Snd.init();
   if (!me.alive || S.phase === 'lobby' || S.phase === 'end') return;
@@ -1294,6 +1306,13 @@ function useSlot(i) {
   if (i < 0 || !k) return;
   if (k === 'bom' || k === 'phao') { send({ type: 'ts:use', slot: i, tx: +S.aimX.toFixed(2), ty: +S.aimY.toFixed(2) }); return; }
   send({ type: 'ts:use', slot: i });
+}
+/** Vứt món ở ô túi i (0-5), hoặc vũ khí đang cầm (i = -1), xuống chân. */
+function dropSlot(i) {
+  if (!me.alive || !S.me) return;
+  const k = i === -1 ? S.me.w : (S.priv.inv || [])[i];
+  if (!k || k === 'tay') return;
+  send({ type: 'ts:drop', slot: i, k });
 }
 function doAlly() {
   Snd.init();
