@@ -1,18 +1,17 @@
 // Cơ Trưởng — hãng bay của người chơi: máy bay sở hữu, sửa chữa, nâng cấp, mua máy bay.
 // Chỉ có luật, không đụng tới giao diện hay nơi lưu, nên kiểm thử được bằng Node.
-import { PLANES, FLIGHTS, LICENSE, ECONOMY, UPGRADES } from './data.js';
+import { PLANES, LICENSE, SAVE_VERSION, ECONOMY, UPGRADES } from './data.js';
 
 const newPlane = () => ({ damage: 0, up: {} });
 
-/**
- * Bổ sung phần hãng bay cho dữ liệu lưu (kể cả bản lưu cũ chưa có).
- * Bản cũ cho lái phản lực miễn phí: loại nào đã bay xong chuyến thì được giữ luôn.
- */
+/** Bản lưu thuộc phiên bản cũ, phải bắt đầu lại từ đầu. */
+export const isOldSave = (save) => save.ver !== SAVE_VERSION;
+/** Bản lưu mới tinh. */
+export const newSave = () => ensureAirline({ ver: SAVE_VERSION, best: {}, done: {}, money: 0, flights: 0 });
+
+/** Bổ sung phần hãng bay còn thiếu cho dữ liệu lưu. */
 export function ensureAirline(save) {
-  if (!save.planes) {
-    save.planes = {};
-    for (const f of FLIGHTS) if (save.done && save.done[f.id]) save.planes[f.plane] = newPlane();
-  }
+  if (!save.planes) save.planes = {};
   if (!save.planes.prop) save.planes.prop = newPlane();
   if (!save.planes[save.sel]) save.sel = 'prop';
   return save;
@@ -60,17 +59,37 @@ export function buyUpgrade(save, id, item) {
 export function buyBlock(save, id, stars) {
   if (save.planes[id]) return 'Đã có';
   if (stars < LICENSE[id]) return `Cần bằng lái: ${LICENSE[id]}★ (bạn có ${stars}★)`;
-  if (save.money < PLANES[id].price) return 'Chưa đủ tiền';
+  if (save.money < -ECONOMY.maxDebt) return 'Hãng đang nợ quá 10 tỷ, trả bớt nợ mới mua được';
   return '';
 }
 
-/** Mua máy bay id. Trả về true nếu mua được. */
+/** Mua máy bay id, thiếu tiền thì ghi nợ. Trả về true nếu mua được. */
 export function buyPlane(save, id, stars) {
   if (!PLANES[id] || buyBlock(save, id, stars)) return false;
   save.money -= PLANES[id].price;
   save.planes[id] = newPlane();
   save.sel = id;
   return true;
+}
+
+/** Số thứ tự ngày theo lịch trên máy người chơi (đổi ngày lúc 0 giờ). */
+export const dayNumber = (d = new Date()) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+
+/** Trạng thái điểm danh hôm nay: can (nhận được chưa), streak (hôm nay là ngày thứ mấy, 1..7), reward. */
+export function dailyStatus(save, today = dayNumber()) {
+  const d = save.daily || { day: -1, streak: 0 }, n = ECONOMY.daily.length;
+  const can = today > d.day; // chỉnh đồng hồ lùi lại thì không nhận thêm được
+  const streak = !can ? d.streak : today === d.day + 1 ? (d.streak % n) + 1 : 1;
+  return { can, streak, reward: ECONOMY.daily[streak - 1] };
+}
+
+/** Điểm danh nhận tiền. Trả về số tiền nhận được, 0 nếu hôm nay đã nhận. */
+export function claimDaily(save, today = dayNumber()) {
+  const s = dailyStatus(save, today);
+  if (!s.can) return 0;
+  save.daily = { day: today, streak: s.streak };
+  save.money += s.reward;
+  return s.reward;
 }
 
 /** Ghi kết quả một chuyến vào hãng: cộng trừ tiền, máy bay mang hư hại về xưởng. */

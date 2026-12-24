@@ -248,19 +248,33 @@ function test(name, fn) {
 
   const E = await import('../public/cotruong/economy.js');
   const airline = (extra) => E.ensureAirline({ best: {}, done: {}, money: 0, flights: 0, ...extra });
-  await test('hãng bay: bản lưu cũ giữ tiền và được giữ loại máy bay đã từng bay', () => {
-    const s = airline({ done: { 1: true, 4: true }, money: 123 });
-    assert.deepStrictEqual(Object.keys(s.planes).sort(), ['narrow', 'prop']);
-    assert.strictEqual(s.money, 123); assert.strictEqual(s.sel, 'prop');
-    assert.deepStrictEqual(Object.keys(airline().planes), ['prop']);
+  await test('bản lưu: phiên bản cũ bị coi là phải reset, bản mới chỉ có Cánh Bạc 72 và 0 đồng', () => {
+    assert.ok(E.isOldSave({ money: 5, done: { 1: true } }));
+    const n = E.newSave();
+    assert.ok(!E.isOldSave(n) && !E.isOldSave(JSON.parse(JSON.stringify(n))));
+    assert.deepStrictEqual(Object.keys(n.planes), ['prop']); assert.strictEqual(n.money, 0);
   });
-  await test('mua máy bay cần đủ sao và đủ tiền, mua xong bị trừ tiền', () => {
-    const price = D.PLANES.narrow.price, s = airline({ money: price - 1 });
-    assert.ok(!E.buyPlane(s, 'narrow', 24), 'thiếu tiền');
+  await test('mua máy bay cần đủ sao, thiếu tiền thì ghi nợ, nợ quá 10 tỷ thì không mua được', () => {
+    const price = D.PLANES.narrow.price, s = airline({ money: -D.ECONOMY.maxDebt - 1 });
+    assert.ok(!E.buyPlane(s, 'narrow', 24), 'nợ quá 10 tỷ');
+    const edge = airline({ money: -10e9 });
+    assert.ok(E.buyPlane(edge, 'narrow', 24) && edge.money === -10e9 - price, 'nợ đúng 10 tỷ vẫn mua được');
     s.money = price;
     assert.ok(!E.buyPlane(s, 'narrow', D.LICENSE.narrow - 1), 'thiếu sao');
     assert.ok(E.buyPlane(s, 'narrow', D.LICENSE.narrow));
     assert.ok(s.money === 0 && s.sel === 'narrow' && !E.buyPlane(s, 'narrow', 24));
+  });
+  await test('điểm danh: mỗi ngày một lần, liên tiếp thì tăng, bỏ ngày thì về ngày 1', () => {
+    const s = airline(), R = D.ECONOMY.daily;
+    assert.strictEqual(E.claimDaily(s, 100), R[0]);
+    assert.strictEqual(E.claimDaily(s, 100), 0, 'cùng ngày');
+    assert.strictEqual(E.claimDaily(s, 99), 0, 'chỉnh lùi đồng hồ');
+    for (let i = 1; i < 7; i++) assert.strictEqual(E.claimDaily(s, 100 + i), R[i]);
+    assert.strictEqual(E.claimDaily(s, 107), R[0], 'hết 7 ngày quay lại');
+    assert.strictEqual(E.claimDaily(s, 108), R[1]);
+    assert.strictEqual(E.claimDaily(s, 110), R[0], 'bỏ một ngày');
+    assert.strictEqual(s.money, R.reduce((a, b) => a + b) + 2 * R[0] + R[1]);
+    assert.strictEqual(E.dayNumber(new Date(2026, 11, 25, 0, 1)) - E.dayNumber(new Date(2026, 11, 24, 23, 59)), 1);
   });
   await test('nâng cấp: giá tăng dần, tối đa 3 bậc, có tác dụng thật khi bay', () => {
     const s = airline({ money: 1e12 });
