@@ -6,8 +6,16 @@ const newPlane = () => ({ damage: 0, up: {} });
 
 /** Bản lưu thuộc phiên bản cũ, phải bắt đầu lại từ đầu. */
 export const isOldSave = (save) => save.ver !== SAVE_VERSION;
-/** Bản lưu mới tinh. */
-export const newSave = () => ensureAirline({ ver: SAVE_VERSION, best: {}, done: {}, money: 0, flights: 0 });
+/** Bản lưu mới tinh, có sẵn tiền ban đầu. */
+export const newSave = () => ensureAirline({ ver: SAVE_VERSION, best: {}, done: {}, money: ECONOMY.startMoney, startGiven: true, flights: 0 });
+
+/** Cộng tiền ban đầu cho bản lưu có từ trước khi có khoản này. Trả về true nếu vừa cộng, mỗi bản lưu chỉ một lần. */
+export function giveStartMoney(save) {
+  if (save.startGiven) return false;
+  save.money = (save.money || 0) + ECONOMY.startMoney;
+  save.startGiven = true;
+  return true;
+}
 
 /** Bổ sung phần hãng bay còn thiếu cho dữ liệu lưu. */
 export function ensureAirline(save) {

@@ -4,7 +4,7 @@ import { PLANES, FLIGHTS, DIFFICULTY, DIFF_ORDER, AIRPORTS, TIMES, UNITS, FLAPS,
 import { ACTIONS } from './incidents.js';
 import { REAL_FLIGHTS, REAL_PLANES, REAL_RULES } from './real.js';
 import { Flight, money, scheduleFor, fuelFor, paxFor } from './flight.js';
-import { ensureAirline, newSave, isOldSave, upgradedSpec, repairCost, isGrounded, repair, upgradeCost, buyUpgrade, buyBlock, buyPlane, dailyStatus, claimDaily, settle, settleReal } from './economy.js';
+import { ensureAirline, newSave, isOldSave, giveStartMoney, upgradedSpec, repairCost, isGrounded, repair, upgradeCost, buyUpgrade, buyBlock, buyPlane, dailyStatus, claimDaily, settle, settleReal } from './economy.js';
 import { World } from './world.js';
 import { buildAirliner } from './models.js';
 import { Cockpit } from './cockpit.js';
@@ -27,7 +27,10 @@ function loadSave() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return newSave();
     const old = JSON.parse(raw);
-    if (!isOldSave(old)) return ensureAirline({ ...newSave(), ...old });
+    if (!isOldSave(old)) {
+      if (giveStartMoney(old)) localStorage.setItem(SAVE_KEY, JSON.stringify(old));
+      return ensureAirline({ ...newSave(), ...old });
+    }
     localStorage.setItem(SAVE_KEY + '.old', raw);
     const fresh = newSave();
     localStorage.setItem(SAVE_KEY, JSON.stringify(fresh));

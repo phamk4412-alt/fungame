@@ -73,6 +73,7 @@ Khác Sải Cánh (bay tự do), Cơ Trưởng là chuỗi **8 chuyến bay có 
 - **Mục tiêu mỗi chuyến:** hạ cánh và dừng hẳn trên đường băng sân đến, khách hài lòng không dưới mức yêu cầu. Thua khi rơi, va núi, chạm đất quá mạnh, hạ cánh chưa thả càng, trượt khỏi đường băng, hạ nhầm sân, khách bất mãn hoặc trễ quá lâu.
 - **3 sao:** đúng giờ, khách hài lòng từ 80%, chạm đất êm không quá 300 ft/phút. Có tiền lời lỗ (vé, thưởng đúng giờ, dầu, bồi thường).
 - **Tiền của hãng** (màn hình Xưởng bay, luật ở `economy.js`, giá ở `data.js`):
+  - *Tiền ban đầu:* mỗi người chơi có sẵn 500 triệu; ai đã chơi từ trước được cộng 500 triệu một lần.
   - *Sửa máy bay:* chạm đất trên 400 ft/phút, sét đánh, bay quá tốc làm hư máy bay; rơi là hư 100%. Hư từ 60% phải sửa mới được bay. Thiếu tiền thì ghi nợ nên không bao giờ bị kẹt.
   - *Nâng cấp* từng máy bay, mỗi món 3 bậc: động cơ, phanh, radar (tầm thấy giông 8 → 30 km), ghế êm.
   - *Mua máy bay:* bắt đầu với Cánh Bạc 72. Chuyến nào cũng bay được bằng máy bay mình có, máy bay lớn chở nhiều khách hơn. Thiếu tiền được mua ghi nợ, nhưng đang nợ quá 10 tỷ thì không mua được.

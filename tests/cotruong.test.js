@@ -248,11 +248,15 @@ function test(name, fn) {
 
   const E = await import('../public/cotruong/economy.js');
   const airline = (extra) => E.ensureAirline({ best: {}, done: {}, money: 0, flights: 0, ...extra });
-  await test('bản lưu: phiên bản cũ bị coi là phải reset, bản mới chỉ có Cánh Bạc 72 và 0 đồng', () => {
+  await test('bản lưu: phiên bản cũ bị coi là phải reset, bản mới có Cánh Bạc 72 và tiền ban đầu', () => {
     assert.ok(E.isOldSave({ money: 5, done: { 1: true } }));
     const n = E.newSave();
     assert.ok(!E.isOldSave(n) && !E.isOldSave(JSON.parse(JSON.stringify(n))));
-    assert.deepStrictEqual(Object.keys(n.planes), ['prop']); assert.strictEqual(n.money, 0);
+    assert.deepStrictEqual(Object.keys(n.planes), ['prop']); assert.strictEqual(n.money, 500e6);
+    assert.ok(!E.giveStartMoney(n) && n.money === 500e6, 'người mới không được cộng thêm lần nữa');
+    const old = { ver: D.SAVE_VERSION, money: -100e6, done: { 1: true } };
+    assert.ok(E.giveStartMoney(old) && !E.giveStartMoney(old));
+    assert.ok(old.money === 400e6 && old.done[1], 'người đang chơi được cộng đúng một lần, giữ tiến trình');
   });
   await test('mua máy bay cần đủ sao, thiếu tiền thì ghi nợ, nợ quá 10 tỷ thì không mua được', () => {
     const price = D.PLANES.narrow.price, s = airline({ money: -D.ECONOMY.maxDebt - 1 });
