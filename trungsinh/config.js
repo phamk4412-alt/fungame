@@ -19,9 +19,12 @@ const CONFIG = {
   runSpeed: 4.6, // chạy (Shift): nhanh nhưng ồn
   sneakSpeed: 1.7, // rón rén (giữ Q): chậm mà im
   radius: 0.3,
+  hungerMax: 100,
   hungerDrainPerSec: 0.4,
   starveDmgPerSec: 1.2,
+  wellFed: { above: 90, everySec: 2, hp: 1 }, // no trên mức này thì cứ everySec giây hồi hp máu
   invSlots: 6,
+  pileMergeRange: 0.8, // vứt đồ gần một đống có sẵn thì gộp vào đống đó
 
   // Tiếng động: bán kính (ô) mà zombie nghe thấy
   noise: { sneak: 0, walk: 2.5, run: 7, attack: 5, bash: 6, bomb: 10, craft: 2, door: 4 },
@@ -80,7 +83,7 @@ const CONFIG = {
     mi: { name: 'Mì gói', food: 22 },
     hop: { name: 'Đồ hộp', food: 35 },
     nuoc: { name: 'Chai nước', food: 14, hp: 4 },
-    bang: { name: 'Băng gạc', hp: 35 },
+    bang: { name: 'Băng gạc', hp: 30 },
     van: { name: 'Ván gỗ', barricade: true },
     ong: { name: 'Ống nước', part: true },
     chai: { name: 'Chai rỗng', part: true },

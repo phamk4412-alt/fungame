@@ -255,7 +255,7 @@ class Game {
 
   freshSurvivor(name, bot, color) {
     const c = this.cfg;
-    return { name, bot, color, f: 0, x: 2.5, y: 7.5, face: 0, hp: c.hp, hunger: 100, inv: [], wpn: 'tay',
+    return { name, bot, color, f: 0, x: 2.5, y: 7.5, face: 0, hp: c.hp, hunger: c.hungerMax, healT: 0, inv: [], wpn: 'tay',
       alive: true, boarded: false, atkCd: 0, atkT: 0, onStair: false, kills: 0, hints: [], apt: null,
       lastPosT: 0, think: 0, goal: null, aggressive: false, mode: MODE.WALK, noiseR: 0, team: null, ammo: { dan: 0, ten: 0 },
       invites: new Set(), seen: new Set(), search: null, mem: new Set(), newMem: null };
@@ -892,7 +892,7 @@ class Game {
     const it = c.items.find((q) => q.u === u);
     if (!it || !it.at || it.at[s.id] == null || this.t + 0.05 < it.at[s.id]) return false;
     s.seen.add(u);
-    if (!this.giveItem(s, it.k)) { this.msg('Túi đã đầy (tối đa 6 món).', s.id); return false; }
+    if (!this.giveItem(s, it.k, it.used)) { this.msg(`Túi đã đầy (tối đa ${this.cfg.invSlots} món). Giữ X + số để vứt bớt.`, s.id); return false; }
     c.items.splice(c.items.indexOf(it), 1);
     if (c.kind === 'safe' && s.search.crack) { c.cracked = c.cracked || new Set(); c.cracked.add(s.id); }
     this.afterTake(s, c, [it.k], [u]);
@@ -920,8 +920,9 @@ class Game {
   /**
    * Bỏ món vào người: vũ khí xịn hơn (tier cao hơn) thì cầm luôn (vũ khí cũ vào túi), còn lại vào túi.
    * Súng, nỏ nhặt được kèm sẵn vài viên; hộp đạn, bó tên cộng thẳng vào số đạn, không chiếm ô túi.
+   * used = món người chơi đã vứt ra: súng không kèm đạn nữa (nếu không, vứt rồi nhặt lại sẽ ra đạn vô hạn).
    */
-  giveItem(s, k) {
+  giveItem(s, k, used) {
     const c = this.cfg;
     const it = c.items[k];
     if (it && it.ammo) { s.ammo[k] = (s.ammo[k] || 0) + it.ammo; return true; }
@@ -929,12 +930,12 @@ class Game {
     if (w && w.tier > tierOf(s.wpn)) {
       if (s.wpn !== 'tay') { if (s.inv.length >= c.invSlots) return false; s.inv.push(s.wpn); }
       s.wpn = k;
-      if (w.ranged) s.ammo[w.ammo] = (s.ammo[w.ammo] || 0) + w.load;
+      if (w.ranged && !used) s.ammo[w.ammo] = (s.ammo[w.ammo] || 0) + w.load;
       return true;
     }
     if (s.inv.length >= c.invSlots) return false;
     s.inv.push(k);
-    if (w && w.ranged) s.ammo[w.ammo] = (s.ammo[w.ammo] || 0) + w.load;
+    if (w && w.ranged && !used) s.ammo[w.ammo] = (s.ammo[w.ammo] || 0) + w.load;
     return true;
   }
 
@@ -957,7 +958,7 @@ class Game {
       const want = isWeapon(k) ? tierOf(k) > tierOf(s.wpn)
         : ammo || !(s.bot && s.inv.filter((i) => i === k).length >= 2 && !this.cfg.items[k].food);
       if (!want) continue;
-      if (isWeapon(k)) { const w = this.cfg.weapons[k]; s.wpn = k; if (w.ranged) s.ammo[w.ammo] = (s.ammo[w.ammo] || 0) + w.load; }
+      if (isWeapon(k)) { const w = this.cfg.weapons[k]; s.wpn = k; if (w.ranged && !it.used) s.ammo[w.ammo] = (s.ammo[w.ammo] || 0) + w.load; }
       else if (ammo) this.giveItem(s, k);
       else if (s.inv.length < this.cfg.invSlots) s.inv.push(k); else continue;
       c.items.splice(c.items.indexOf(it), 1);
@@ -1020,12 +1021,47 @@ class Game {
       this.noise(s.f, s.x, s.y, this.cfg.noise.bash);
       this.emit({ k: 'door', id: door.id, ...this.doorState(door), by: s.id });
     } else {
-      if (it.food) s.hunger = Math.min(100, s.hunger + it.food);
+      if (it.food) s.hunger = Math.min(this.cfg.hungerMax, s.hunger + it.food);
       if (it.hp) s.hp = Math.min(this.cfg.hp, s.hp + it.hp);
       this.emit({ k: 'use', id: s.id, item: k });
     }
     s.inv.splice(slot, 1);
     return true;
+  }
+
+  /**
+   * Vứt một món xuống chân cho người khác (hoặc chính mình) nhặt lại.
+   * @param {string} id
+   * @param {number} slot ô túi 0-5, hoặc -1 để vứt vũ khí đang cầm
+   * @param {string} [k] mã món người chơi thấy ở ô đó; túi vừa đổi nên không khớp thì bỏ qua
+   */
+  drop(id, slot, k) {
+    const s = this.survivors.get(id);
+    if (!s || !s.alive || s.boarded || this.phase === 'lobby' || this.phase === 'end') return false;
+    const code = slot === -1 ? s.wpn : s.inv[slot];
+    if (!code || code === 'tay' || (k && k !== code)) return false;
+    if (slot === -1) s.wpn = 'tay';
+    else s.inv.splice(slot, 1);
+    const near = this.piles.filter((p) => p.f === s.f && dist(p, s) < this.cfg.pileMergeRange && this.fitsPile(p, code))
+      .sort((a, b) => dist(a, s) - dist(b, s))[0];
+    const pile = near || this.addPile(s.f, s.x, s.y, []);
+    const it = { k: code, u: this.uid.n++, used: true };
+    pile.items.push(it);
+    s.seen.add(it.u); // đồ của mình thì nhặt lại không phải lục
+    // ai đang lục đống này thì xếp lại lưới cho họ thấy món mới
+    for (const q of this.living()) {
+      if (!q.search || q.search.cid !== pile.id) continue;
+      this.markSeen(q);
+      q.search.start = this.t;
+      this.sendOpen(q, pile);
+    }
+    this.emit({ k: 'drop', id: s.id, item: code });
+    return true;
+  }
+  /** Đống đồ còn chỗ trên lưới cho món k không (món không vừa bị packGrid xếp chồng lên góc 0,0). */
+  fitsPile(p, k) {
+    const pos = packGrid([...p.items, { k }], this.cfg);
+    return new Set(pos.map((q) => q.x + ',' + q.y)).size === pos.length;
   }
 
   /** Chế tạo theo công thức: nguyên liệu lấy từ túi (hoặc vũ khí đang cầm). */
@@ -1111,6 +1147,16 @@ class Game {
     return true;
   }
 
+  /** Ăn no (trên wellFed.above) thì cứ wellFed.everySec giây hồi wellFed.hp máu. */
+  regen(s, dt) {
+    const wf = this.cfg.wellFed;
+    if (s.hunger <= wf.above || s.hp >= this.cfg.hp) { s.healT = 0; return; }
+    s.healT += dt;
+    if (s.healT < wf.everySec - 1e-6) return;
+    s.healT = 0;
+    s.hp = Math.min(this.cfg.hp, s.hp + wf.hp);
+  }
+
   /** Một bước mô phỏng dt giây. */
   step(dt) {
     if (this.phase === 'lobby') return;
@@ -1150,6 +1196,7 @@ class Game {
           if (s.hp <= 0) { this.kill(s, null, 'chết đói'); continue; }
         }
       }
+      this.regen(s, dt);
       if (s.search) {
         const box = this.findBox(s.search.cid);
         if (!box || !this.inReach(s, box)) this.closeBox(s.id);

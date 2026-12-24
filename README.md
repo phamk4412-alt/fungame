@@ -135,8 +135,11 @@ Mở `/trungsinh.html`. Bạn sống lại đúng **30 giây trước khi đại
 
 Hình ảnh 3D low-poly nhìn chéo (Three.js từ CDN): tường phía trước nhân vật tự hạ thấp như nhà búp bê, đèn hành lang chập chờn, đèn pin ban đêm, thành phố cháy bên dưới.
 
-Điều khiển: WASD đi, Shift chạy (nhanh nhưng ồn), giữ Q đi rón rén (chậm mà im), chuột để nhắm, click (giữ để đánh liên tục) hoặc Space để đánh hay bắn, G để đóng hoặc mở cửa, H để ẩn bảng phím, E để lục đồ hay leo lên trực thăng, phím 1–6 để ăn, uống, băng bó, đóng ván chặn cửa, cầm vũ khí trong túi hoặc ném bom xăng về phía chuột, C để chế tạo, F để mời hoặc nhận liên minh, B để phản bội. Sau khi dịch bùng thì đánh được cả người ngoài liên minh; ai chết sẽ rơi hết đồ thành đống cho người khác nhặt.
+Điều khiển: WASD đi, Shift chạy (nhanh nhưng ồn), giữ Q đi rón rén (chậm mà im), chuột để nhắm, click (giữ để đánh liên tục) hoặc Space để đánh hay bắn, G để đóng hoặc mở cửa, H để ẩn bảng phím, E để lục đồ hay leo lên trực thăng, phím 1–6 để ăn, uống, băng bó, đóng ván chặn cửa, cầm vũ khí trong túi hoặc ném bom xăng về phía chuột, C để chế tạo, giữ X rồi bấm 1–6 để vứt đồ trong túi (X + 0 vứt vũ khí đang cầm, hoặc bấm chuột phải vào ô đồ), F để mời hoặc nhận liên minh, B để phản bội. Sau khi dịch bùng thì đánh được cả người ngoài liên minh; ai chết sẽ rơi hết đồ thành đống cho người khác nhặt.
 
+- **Máu và thức ăn:** mỗi người có 100 máu và thanh thức ăn tối đa 100. Băng gạc hồi 30 máu. Khi thức ăn trên 90 thì cứ 2 giây hồi 1 máu; đói về 0 thì mất máu dần.
+- **Vứt đồ:** món vứt ra nằm thành đống dưới chân, ai cũng nhặt được, nên dùng để dọn túi hoặc đưa đồ cho đồng minh. Súng, nỏ đã vứt thì nhặt lại không kèm đạn mới.
+- **Bản đồ nhỏ** chỉ hiện bạn, zombie, cửa và đồ; không hiện người chơi khác, kể cả đồng minh.
 - **Lục rương:** mở tủ ra là một lưới ô, mỗi món hiện đúng kích thước nhưng bị che đen, có kính lúp xoay. Đồ hiện ra lần lượt, đồ càng xịn chờ càng lâu (mì 0,6 giây, rìu 2,6 giây). Két sắt phải cạy 8 giây (ồn) nếu không nhớ mật mã.
 - **Tiếng động:** zombie chỉ nhìn thấy ở gần; xa hơn thì chúng nghe tiếng chạy, tiếng đánh, đập cửa, nổ bom rồi tìm tới. Vòng tròn dưới chân cho biết mình đang ồn tới đâu.
 - **Chế tạo:** ống nước + dao = giáo (đánh xa), chai rỗng + mảnh vải = bom xăng (vùng lửa 6 giây), mảnh vải + chai nước = băng gạc.

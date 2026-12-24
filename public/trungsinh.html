@@ -96,7 +96,7 @@ body.menu .hud,body.menu #reticle{display:none!important}
 #bars .bar i{display:block;height:100%;transition:width .2s;border-radius:5px}
 #hpI{background:linear-gradient(90deg,#b8261b,#ff5a44);box-shadow:0 0 10px rgba(255,80,60,.5)}
 #huI{background:linear-gradient(90deg,#a86b12,#ffc04a)}
-#stI{background:linear-gradient(90deg,#2a7fd6,#69c0ff)}
+#stI{background:linear-gradient(90deg,#1f9a4c,#5fe08a)}
 #mode{margin-top:6px;font-size:11.5px;color:var(--dim);padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.04)}
 #mode b{color:#fff}
 /* dưới giữa: thanh đồ */
@@ -116,6 +116,9 @@ body.menu .hud,body.menu #reticle{display:none!important}
 #inv .slot b{position:absolute;top:3px;left:6px;font-size:9px;color:var(--dim)}
 #inv .slot:hover{border-color:var(--amber);transform:translateY(-2px)}
 #inv .slot.empty{opacity:.55}
+#hotbar.dropping #weapon,#hotbar.dropping .slot:not(.empty){border-color:var(--red);box-shadow:0 0 12px rgba(255,75,54,.45)}
+#hotbar .dropTip{display:none;position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:700;color:#ffd0c8;background:rgba(60,10,6,.9);border:1px solid var(--red);padding:5px 12px;border-radius:16px}
+#hotbar.dropping .dropTip{display:block}
 #prompt{bottom:104px;left:50%;transform:translateX(-50%);display:none;flex-direction:column;gap:6px;align-items:center}
 #prompt div{background:rgba(8,9,12,.82);border:1px solid var(--line2);padding:7px 15px;border-radius:22px;font-size:13.5px;white-space:nowrap;box-shadow:var(--shadow)}
 #prompt div.lock{border-color:rgba(255,90,60,.6)}#prompt div.mine{border-color:rgba(95,224,138,.6)}
@@ -229,6 +232,7 @@ kbd.k{background:#fff;color:#000;border-radius:5px;padding:1px 7px;font-weight:8
 <div class="hud" id="hotbar">
   <div class="glass" id="weapon"><span class="wi" id="wpIcon">✊</span><div class="wn" id="wpName">Tay không</div></div>
   <div id="inv"></div>
+  <div class="dropTip">🗑️ Vứt đồ: 1–6 món trong túi · 0 vũ khí đang cầm</div>
 </div>
 <div class="hud" id="prompt"></div>
 <div class="hud pill" id="invite"></div>
@@ -237,7 +241,7 @@ kbd.k{background:#fff;color:#000;border-radius:5px;padding:1px 7px;font-weight:8
 <div id="search" class="glass"><h4><span id="searchTitle">Lục đồ</span><small>Click món đã hiện để lấy · E hoặc Esc để đóng</small></h4><div id="grid"></div>
   <div id="searchBtns"><button id="takeAll">Lấy hết đồ đã hiện (R)</button><button id="closeSearch">Đóng (Esc)</button></div></div>
 <div id="craft" class="glass"><div class="ttl">Chế tạo <b>C</b></div><div id="craftList"></div></div>
-<div class="hud glass" id="keys"><div class="full"><b>WASD</b> đi · <b>Chuột</b> nhắm<br><b>Click / Space</b> đánh, bắn · <b>E</b> lục đồ<br><b>G</b> đóng / mở cửa (khoá cho liên minh)<br><b>Shift</b> chạy (ồn) · <b>Q</b> rón rén (im)<br><b>1–6</b> dùng đồ, đổi vũ khí, ném · <b>C</b> chế tạo<br><b>F</b> liên minh · <b>B</b> phản bội · <b>Lăn chuột</b> zoom<br></div><b>H</b> ẩn/hiện phím</div>
+<div class="hud glass" id="keys"><div class="full"><b>WASD</b> đi · <b>Chuột</b> nhắm<br><b>Click / Space</b> đánh, bắn · <b>E</b> lục đồ<br><b>G</b> đóng / mở cửa (khoá cho liên minh)<br><b>Shift</b> chạy (ồn) · <b>Q</b> rón rén (im)<br><b>1–6</b> dùng đồ, đổi vũ khí, ném · <b>C</b> chế tạo<br><b>Giữ X + 1–6</b> vứt đồ, <b>X + 0</b> vứt vũ khí (hoặc chuột phải)<br><b>F</b> liên minh · <b>B</b> phản bội · <b>Lăn chuột</b> zoom<br></div><b>H</b> ẩn/hiện phím</div>
 
 <div id="intro"><p id="in1">Kiếp trước, bạn chết trên sân thượng toà nhà này vào ngày thứ năm của đại dịch.</p><p id="in2">Rồi bạn mở mắt.</p><p id="in3">Còn đúng 30 giây.</p></div>
 
