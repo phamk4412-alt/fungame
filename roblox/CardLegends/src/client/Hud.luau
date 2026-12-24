@@ -134,7 +134,7 @@ local KIND_COLOR = {
 	error = Color3.fromRGB(150, 50, 50),
 	reward = Color3.fromRGB(150, 110, 20),
 	quest = Color3.fromRGB(40, 120, 80),
-	info = Color3.fromRGB(40, 60, 110),
+	info = Color3.fromRGB(40, 44, 40),
 }
 
 function Hud:toast(text, kind)

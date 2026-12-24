@@ -54,6 +54,30 @@ function DataService.defaultProfile()
 	}
 end
 
+--[[
+	Phiên bản 2 (deck 40 lá): người chơi cũ có deck 20 lá không còn hợp lệ.
+	Bù cho đủ số thẻ của bộ khởi đầu mới (không lấy bớt thẻ nào) và nếu deck đang dùng
+	không hợp lệ thì thay bằng bộ khởi đầu 40 lá.
+]]
+local function migrateDecks(data)
+	data.CardCollection = type(data.CardCollection) == "table" and data.CardCollection or {}
+	local need = {}
+	for _, id in ipairs(Config.StarterDeck) do
+		need[id] = (need[id] or 0) + 1
+	end
+	for id, n in pairs(need) do
+		if (data.CardCollection[id] or 0) < n then
+			data.CardCollection[id] = n
+		end
+	end
+	data.Decks = type(data.Decks) == "table" and data.Decks or {}
+	data.EquippedDeck = type(data.EquippedDeck) == "string" and data.EquippedDeck or "Main"
+	local deck = data.Decks[data.EquippedDeck]
+	if not Engine.validateDeck(deck, CardData, Config.Duel, data.CardCollection) then
+		data.Decks[data.EquippedDeck] = table.clone(Config.StarterDeck)
+	end
+end
+
 -- Bổ sung các trường còn thiếu khi cấu trúc dữ liệu thay đổi giữa các phiên bản
 local function reconcile(data, template)
 	for k, v in pairs(template) do
@@ -145,6 +169,9 @@ local function load(player)
 	end
 	if not player.Parent then
 		return -- người chơi đã rời trong lúc tải
+	end
+	if (tonumber(data.Version) or 0) < 2 then
+		migrateDecks(data)
 	end
 	profiles[player] = { data = reconcile(data, DataService.defaultProfile()), canSave = canSave, dirty = false }
 	makeLeaderstats(player)
