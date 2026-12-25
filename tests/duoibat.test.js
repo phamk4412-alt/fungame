@@ -210,22 +210,30 @@ test('sát nhân rời trận thì máy cưa rơi lại, giờ truy sát vẫn c
   run(g, CONFIG.dropFallSec + 0.2); assert.strictEqual(g.killerId, 'p2'); assert.strictEqual(g.phaseEnd, end);
 });
 
-test('máy chủ chặn dịch chuyển và chạy quá nhanh, cho qua tốc độ bình thường', () => {
-  const g = humansGame(2); g.place(g.people.get('p0'), 0, 7, 0); const p = g.people.get('p0'), msg = (x, z) => ({ x, y: 0, z, a: 0, p: 0, c: 0, q: p.seq });
-  assert.strictEqual(g.setPos('p0', msg(20, 7)), false); assert.ok(Math.abs(p.x) < 0.01);
-  assert.strictEqual(g.setPos('p0', { x: NaN, y: 0, z: 0, a: 0, p: 0, q: p.seq }), false);
-  let z = 7, bad = 0; for (let i = 0; i < 60; i++) { g.step(DT); z += CONFIG.move.run * DT * (i < 30 ? 1 : -1); if (!g.setPos('p0', msg(0, z))) bad++; }
-  assert.strictEqual(bad, 0);
+const at0 = (g, x, z, q) => ({ x, y: 0, z, a: 0, p: 0, c: 0, q: q === undefined ? g.people.get('p0').seq : q });
+const pulled = (g) => g.events.filter((e) => e.type === 'fix').length;
+
+test('đang chạy thì không bao giờ bị kéo về, kể cả khi mạng khựng rồi gửi dồn', () => {
+  const g = humansGame(2), p = g.people.get('p0'); g.place(p, 0, 7, 0); let z = 7; g.events.length = 0;
+  const move = (i) => { z += CONFIG.move.run * DT * (i % 40 < 20 ? 1 : -1); };
+  for (let i = 0; i < 40; i++) { g.step(DT); move(i); assert.ok(g.setPos('p0', at0(g, 0, z))); assert.ok(Math.abs(p.z - z) < 0.01); }
+  for (const lag of [30, 100]) {
+    const late = []; for (let i = 0; i < lag; i++) { g.step(DT); move(i); late.push(at0(g, 0, z)); }
+    for (const m of late) assert.ok(g.setPos('p0', m)); // cả loạt tới cùng lúc
+    run(g, 12); assert.ok(Math.abs(p.z - z) < 0.01); // máy chủ đã đuổi kịp
+  }
+  assert.strictEqual(pulled(g), 0);
 });
 
-test('mạng khựng 1,5 giây rồi gửi dồn: người đang chạy không bị kéo về, nhưng vẫn chặn chạy nhanh gấp đôi', () => {
-  const g = humansGame(2), p = g.people.get('p0'); g.place(p, 0, 7, 0); let z = 7;
-  const msg = () => ({ x: 0, y: 0, z, a: 0, p: 0, c: 0, q: p.seq }), move = (i, k) => { z += CONFIG.move.run * k * DT * (i % 40 < 20 ? 1 : -1); };
-  for (let i = 0; i < 40; i++) { g.step(DT); move(i, 1); assert.ok(g.setPos('p0', msg())); }
-  const late = []; for (let i = 0; i < 30; i++) { g.step(DT); move(i, 1); late.push(msg()); }
-  for (const m of late) assert.ok(g.setPos('p0', m)); // cả loạt tới cùng lúc
-  let far = 0; const n = 400; for (let i = 0; i < n; i++) { g.step(DT); const o = z; move(i, 2); if (g.setPos('p0', msg())) far += Math.abs(z - o); else z = p.z; }
-  assert.ok(far / (n * DT) < CONFIG.move.run * CONFIG.move.slack * 1.15, 'tốc độ trung bình ' + far / (n * DT));
+test('gian lận: nhảy cóc hay chạy gấp đôi thì vị trí thật vẫn chỉ đi với tốc độ hợp lệ, không xuyên tường', () => {
+  const g = humansGame(2), p = g.people.get('p0'), top = CONFIG.move.run * CONFIG.move.slack; g.place(p, 0, 7, 0); g.events.length = 0;
+  g.setPos('p0', at0(g, 20, 7)); assert.ok(p.x < 1);
+  assert.strictEqual(g.setPos('p0', at0(g, NaN, 0)), false); g.setPos('p0', at0(g, 1e12, -1e12));
+  let far = 0, sec = 30, big = 0; for (let t = 0, i = 0; t < sec; t += DT, i++) {
+    const ox = p.x, oz = p.z; g.step(DT); g.setPos('p0', at0(g, i % 200 < 100 ? 50 : -50, i % 90 < 45 ? 20 : -20)); const d = Math.hypot(p.x - ox, p.z - oz); far += d; big = Math.max(big, d);
+    const [cx, cz] = MAP.collide(p.x, p.z, 0.25); assert.ok(Math.hypot(cx - p.x, cz - p.z) < 0.06, 'trong tường');
+  }
+  assert.ok(far <= top * (sec + CONFIG.move.stallSec) + 1, 'tốc độ ' + far / sec); assert.strictEqual(pulled(g), 0);
 });
 
 test('một người vào phòng thì máy chơi thay cho đủ 6; tắt máy thì một người không bắt đầu được', () => {
