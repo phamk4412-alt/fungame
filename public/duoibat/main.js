@@ -10,7 +10,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('duoibat.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('duoibat.' + k, JSON.stringify(v)); } catch { /* chế độ ẩn danh */ } } };
 const TOUCH = matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search);
-const opt = { sens: store.get('sens', 1), vol: store.get('vol', 0.8), quality: store.get('quality', TOUCH ? 'low' : 'high') };
+const opt = { sens: store.get('sens', 1), vol: store.get('vol', 0.8), quality: store.get('quality', 'low') };
 
 // ---------- Cảnh ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: opt.quality !== 'low', powerPreference: 'high-performance' });
