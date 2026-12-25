@@ -74,6 +74,14 @@ export class Actor {
     if (this.kit) this.kit.visible = this.apron.visible = this.saw.visible = on;
     this.label.visible = !on;
   }
+  /** Đèn pin đang bật: chùm sáng thấy được từ xa. */
+  setLight(on) {
+    if (on && !this.lamp) {
+      this.lamp = new THREE.Group(); const c = new THREE.Mesh(new THREE.ConeGeometry(1.3, 6, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#ffe39a', transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      c.rotation.x = Math.PI / 2; c.position.z = -3; this.lamp.add(c, glow('#ffe9b8', 1.1, 0.95)); this.lamp.position.set(0.25, 1.25, -0.4); this.g.add(this.lamp);
+    }
+    if (this.lamp) this.lamp.visible = on;
+  }
   /** speed: tốc độ mặt đất hiện tại, act: đang mở tủ. */
   update(dt, speed, pitch, crouch, act, t) {
     if (this.dead) { this.dead = Math.min(1, this.dead + dt * 1.8); const k = 1 - (1 - this.dead) ** 3; this.body.rotation.x = 1.5 * k; this.body.position.y = 0.14 * k; this.label.visible = false; return; }

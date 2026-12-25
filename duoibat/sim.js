@@ -5,7 +5,10 @@ const CONFIG = require('../public/duoibat/config');
 const MAP = require('../public/duoibat/map');
 const { thinkBot } = require('./bots');
 
-const M = CONFIG.move, SAW = CONFIG.saw, LK = CONFIG.locker;
+const M = CONFIG.move, SAW = CONFIG.saw, LK = CONFIG.locker, IT = CONFIG.items;
+const KINDS = Object.keys(IT).filter((k) => IT[k].count);
+/** Trạng thái vật phẩm của một người lúc đầu trận. */
+const freshItems = () => ({ inv: new Array(CONFIG.slots).fill(null), heal: null, boostT: 0, lightT: 0, lightCdT: 0, blindT: 0, immuneT: 0 });
 
 /** Bộ sinh số ngẫu nhiên có hạt giống, để kiểm thử luôn cho cùng kết quả. */
 function makeRng(seed) {
@@ -33,6 +36,9 @@ class Game {
     this.people = new Map(); // id -> người (thật và máy)
     this.saw = null; // máy cưa nằm đất: {x, z, landT, autoT}
     this.killerId = null;
+    this.items = []; // vật phẩm nằm đất: {id, kind, x, z}
+    this.itemSeq = 0;
+    this.bombs = []; // pháo đã ném, chờ nổ: {x, z, t}
     this.lockerUser = new Array(MAP.lockers.length).fill(null);
     this.result = null;
     this.events = [];
@@ -46,7 +52,7 @@ class Game {
   get survivors() { return this.alive.filter((p) => p.id !== this.killerId); }
 
   newPerson(id, name, color, bot) {
-    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, lastT: this.t, wins: 0, kills: 0, seq: 0, ai: {} };
+    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, lastT: this.t, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
   }
 
   /** Thêm người thật. Vào giữa trận thì xem tới trận sau. Trả về false nếu phòng đủ người. */
@@ -60,6 +66,7 @@ class Game {
   removeHuman(id) {
     const p = this.people.get(id);
     if (!p) return;
+    if (p.alive) this.spill(p);
     if (p.alive && p.id === this.killerId && this.phase === 'hunt') this.dropSaw(p.x, p.z, 'left');
     this.freeLocker(p);
     this.people.delete(id);
@@ -69,7 +76,7 @@ class Game {
   }
 
   toLobby() {
-    this.phase = 'lobby'; this.phaseEnd = 0; this.saw = null; this.killerId = null; this.result = null;
+    this.phase = 'lobby'; this.phaseEnd = 0; this.saw = null; this.killerId = null; this.result = null; this.items = []; this.bombs = [];
     this.lockerUser.fill(null);
     for (const p of [...this.people.values()]) { if (p.bot) this.people.delete(p.id); p.alive = false; p.locker = -1; p.act = null; }
     this.version++;
@@ -97,9 +104,10 @@ class Game {
     const sp = MAP.spawns.slice();
     for (const p of this.people.values()) {
       const s = sp.splice((this.rng() * sp.length) | 0, 1)[0];
-      Object.assign(p, { alive: true, locker: -1, act: null, kills: 0, noLockT: 0, readyT: 0, swingT: 0, hist: [], c: 0, ai: {}, spectator: false });
+      Object.assign(p, { alive: true, hp: SAW.hits, ...freshItems(), locker: -1, act: null, kills: 0, noLockT: 0, readyT: 0, swingT: 0, hist: [], c: 0, ai: {}, spectator: false });
       this.place(p, s.x, s.z, s.a);
     }
+    this.scatterItems();
     this.phase = 'free'; this.phaseEnd = this.t + CONFIG.freeSec;
     this.version++;
     this.emit('start', { round: this.round });
@@ -120,7 +128,7 @@ class Game {
     if (m.q !== p.seq) return true; // gói tin gửi trước lúc bị dời chỗ
     const v = [m.x, m.y, m.z, m.a, m.p].map(Number);
     if (!v.every(Number.isFinite)) return false;
-    const max = M.run * (id === this.killerId ? M.killerK : 1) * M.slack;
+    const max = M.run * (id === this.killerId ? M.killerK : 1) * this.boostK(p) * M.slack;
     p.budget = Math.min(max * 0.6, p.budget + (this.t - p.lastT) * max); p.lastT = this.t;
     const d = Math.hypot(v[0] - p.x, v[2] - p.z);
     const [sx, sz] = MAP.slide(p.x, p.z, v[0], v[2], M.radius - 0.05);
@@ -141,6 +149,7 @@ class Game {
 
   // ---------- Máy cưa ----------
   dropSaw(x, z, why) {
+    if (this.killer) this.killer.inv = this.killer.inv.map((v) => (v === 'saw' ? null : v));
     this.killerId = null;
     const s = MAP.collide(x, z, 0.5);
     this.saw = { x: s[0], z: s[1], landT: this.t + CONFIG.dropFallSec, autoT: this.t + CONFIG.dropMaxSec };
@@ -150,7 +159,9 @@ class Game {
 
   becomeKiller(p) {
     this.freeLocker(p, true);
-    this.killerId = p.id; this.saw = null; p.act = null;
+    this.spill(p); // sát nhân không dùng vật phẩm, đồ đang cầm rơi lại cho người khác
+    this.killerId = p.id; this.saw = null; p.act = null; p.boostT = p.lightT = 0;
+    p.inv[0] = 'saw';
     p.readyT = this.t + SAW.startSec;
     if (this.phase === 'drop') { this.phase = 'hunt'; this.phaseEnd = this.t + CONFIG.huntSec; }
     for (const q of this.people.values()) q.ai = {};
@@ -174,7 +185,7 @@ class Game {
       if (!MAP.sees(this.eye(k), { x: h.x, y: h.c ? M.eyeCrouch : M.eye, z: h.z })) continue;
       best = q; bd = d;
     }
-    if (best) this.kill(best, k);
+    if (best) this.hit(best, k);
     return !!best;
   }
 
@@ -188,10 +199,18 @@ class Game {
     return p;
   }
 
+  /** Trúng một nhát: đủ số nhát thì bị hạ, chưa đủ thì bị thương. */
+  hit(p, k) {
+    p.hp--; p.heal = null; k.swingT = this.t + SAW.cooldown;
+    if (p.hp <= 0) { this.kill(p, k); return; }
+    this.version++;
+    this.emit('hit', { id: p.id, name: p.name, by: k.id, x: p.x, z: p.z });
+  }
+
   kill(p, k) {
     this.freeLocker(p);
+    this.spill(p);
     p.alive = false; p.act = null; k.kills++;
-    k.readyT = this.t + SAW.afterKillSec;
     this.version++;
     this.emit('kill', { id: p.id, name: p.name, by: k.id, x: p.x, z: p.z, a: p.a });
     this.checkEnd();
@@ -227,7 +246,7 @@ class Game {
     }
     if (this.t < p.noLockT) { if (isKiller) this.emit('wait', { to: id, s: Math.ceil(p.noLockT - this.t) }); return false; }
     const l = MAP.lockers[i];
-    this.lockerUser[i] = id; p.locker = i; p.lockT = this.t; p.creakT = this.t + LK.quietSec; p.c = 0;
+    this.lockerUser[i] = id; p.locker = i; p.lockT = this.t; p.creakT = this.t + LK.quietSec; p.c = 0; p.heal = null; this.lightOff(p);
     this.place(p, l.x, l.z, Math.atan2(-l.dx, -l.dz));
     this.emit('door', { i, x: l.x, z: l.z });
     return true;
@@ -252,10 +271,112 @@ class Game {
     p.act = null;
     this.emit('open', { i, found: !!inside });
     if (inside && inside !== p) {
-      const l = MAP.lockers[i];
-      inside.x = l.sx; inside.z = l.sz;
-      this.kill(inside, p);
+      this.freeLocker(inside, true); // lôi ra ngoài; cưa đã hồi thì tính luôn một nhát
+      inside.heal = null;
+      if (this.t >= p.swingT) this.hit(inside, p); else this.emit('pulled', { to: inside.id });
     }
+  }
+
+  // ---------- Vật phẩm ----------
+  boostK(p) { return this.t < p.boostT ? IT.nuoc.speedK : 1; }
+  lightOff(p) { if (this.t < p.lightT) { p.lightT = this.t; p.lightCdT = this.t + IT.den.cooldown; } }
+
+  /** Rải vật phẩm đầu trận, mỗi món một chỗ khác nhau. */
+  scatterItems() {
+    this.items = []; this.bombs = [];
+    const spots = MAP.pois.slice();
+    for (const kind of KINDS) for (let i = 0; i < IT[kind].count; i++) {
+      const s = spots.splice((this.rng() * spots.length) | 0, 1)[0], a = this.rng() * Math.PI * 2;
+      this.putItem(kind, s.x + Math.cos(a) * 1.2, s.z + Math.sin(a) * 1.2);
+    }
+  }
+
+  putItem(kind, x, z) {
+    const s = MAP.collide(x, z, 0.45);
+    this.items.push({ id: ++this.itemSeq, kind, x: Math.round(s[0] * 100) / 100, z: Math.round(s[1] * 100) / 100 });
+    this.version++;
+  }
+
+  /** Mọi món đang cầm (trừ máy cưa) rơi xuống quanh chỗ đứng. */
+  spill(p) {
+    p.inv.forEach((kind, i) => { if (kind && kind !== 'saw') this.putItem(kind, p.x + Math.cos(i * 1.26) * 0.7, p.z + Math.sin(i * 1.26) * 0.7); });
+    p.inv = new Array(CONFIG.slots).fill(null); p.heal = null;
+  }
+
+  /** Người trốn đi ngang vật phẩm thì tự nhặt nếu còn ô trống. */
+  pickItems(p) {
+    if (p.id === this.killerId || p.locker >= 0) return;
+    for (const it of this.items) {
+      if (Math.hypot(p.x - it.x, p.z - it.z) > IT.pickRange) continue;
+      if (it.kind === 'den' && (p.bot || p.inv.includes('den'))) continue;
+      const slot = p.inv.indexOf(null);
+      if (slot < 0 || (p.bot && p.inv.filter(Boolean).length >= CONFIG.bots.maxItems)) return;
+      p.inv[slot] = it.kind; this.items = this.items.filter((q) => q !== it); this.version++;
+      this.emit('pick', { to: p.id, kind: it.kind });
+      return;
+    }
+  }
+
+  /** Dùng món ở ô slot. a = hướng nhìn, để ném. Trả về true nếu dùng được. */
+  useItem(id, slot, a) {
+    const p = this.people.get(id), kind = p && p.inv[slot];
+    if (!kind || kind === 'saw' || !p.alive || p.act || !['free', 'drop', 'hunt'].includes(this.phase)) return false;
+    const no = (why) => { this.emit('no', { to: id, why }); return false; };
+    if (Number.isFinite(a)) p.a = wrap(a);
+    if (kind === 'bang') {
+      if (p.heal) { p.heal = null; return true; } // bấm lần nữa để thôi
+      if (p.hp >= SAW.hits) return no('Bạn chưa bị thương');
+      p.heal = { slot, end: this.t + IT.bang.useSec, x: p.x, z: p.z };
+      return true;
+    }
+    if (p.locker >= 0 && kind !== 'nuoc') return no('Phải chui ra mới dùng được');
+    if (kind === 'den') {
+      if (this.t < p.lightT || this.t < p.lightCdT) return false;
+      p.lightT = this.t + IT.den.onSec; p.lightCdT = p.lightT + IT.den.cooldown;
+      this.emit('light', { id });
+      return true;
+    }
+    if (kind === 'tro' && this.phase !== 'hunt') return no('Chưa có sát nhân để ném');
+    p.inv[slot] = null;
+    if (kind === 'nuoc') { p.boostT = this.t + IT.nuoc.sec; this.emit('drink', { id }); } else if (kind === 'phao') this.throwBang(p); else this.throwAsh(p);
+    return true;
+  }
+
+  throwBang(p) {
+    let x = p.x, z = p.z;
+    for (let d = 0; d < IT.phao.range; d += 0.4) { // chạm vật cản thì rơi tại đó
+      const nx = x - Math.sin(p.a) * 0.4, nz = z - Math.cos(p.a) * 0.4, s = MAP.collide(nx, nz, 0.15);
+      if (Math.hypot(s[0] - nx, s[1] - nz) > 0.01) break;
+      x = nx; z = nz;
+    }
+    this.bombs.push({ x, z, t: this.t + IT.phao.fuseSec });
+    this.emit('throw', { id: p.id, x0: p.x, z0: p.z, x, z });
+  }
+
+  throwAsh(p) {
+    const k = this.killer, d = k ? Math.hypot(k.x - p.x, k.z - p.z) : Infinity;
+    const aimed = d <= IT.tro.range && k.locker < 0 && (d < 0.7 || Math.abs(wrap(Math.atan2(p.x - k.x, p.z - k.z) - p.a)) <= IT.tro.arc) && this.canSee(p, k);
+    const hit = aimed && this.t >= k.immuneT;
+    if (hit) { k.blindT = this.t + IT.tro.blindSec; k.immuneT = k.blindT + IT.tro.immuneSec; }
+    this.emit('ash', { id: p.id, x: p.x, z: p.z, a: p.a, hit, immune: aimed && !hit });
+  }
+
+  stepItems(p) {
+    this.pickItems(p);
+    if (!p.heal) return;
+    if (Math.hypot(p.x - p.heal.x, p.z - p.heal.z) > IT.bang.moveTol) { p.heal = null; this.emit('no', { to: p.id, why: 'Bạn đã di chuyển, chưa băng xong' }); return; }
+    if (this.t < p.heal.end) return;
+    p.inv[p.heal.slot] = null; p.heal = null; p.hp = Math.min(SAW.hits, p.hp + 1); this.version++;
+    this.emit('healed', { to: p.id });
+  }
+
+  stepBombs() {
+    for (const b of this.bombs) if (this.t >= b.t) {
+      this.emit('boom', { x: b.x, z: b.z });
+      const k = this.killer;
+      if (k && k.bot && this.t >= k.blindT && Math.hypot(k.x - b.x, k.z - b.z) < IT.phao.botHear && !(k.ai.lastT > this.t - 0.5)) { k.ai.last = { x: b.x, z: b.z }; k.ai.lastT = this.t + 4; k.ai.checkI = undefined; }
+    }
+    this.bombs = this.bombs.filter((b) => this.t < b.t);
   }
 
   // ---------- Kết thúc ----------
@@ -271,8 +392,8 @@ class Game {
     const winners = side === 'killer' ? [k] : this.survivors;
     winners.forEach((p) => { if (p) p.wins++; });
     this.result = { side, killer: k ? { id: k.id, name: k.name, kills: k.kills } : null, alive: this.survivors.map((p) => p.id) };
-    for (const p of this.people.values()) { p.act = null; }
-    this.saw = null; this.version++;
+    for (const p of this.people.values()) { p.act = null; p.heal = null; }
+    this.saw = null; this.bombs = []; this.version++;
     this.emit('end', this.result);
   }
 
@@ -286,6 +407,7 @@ class Game {
       p.hist.push({ t: this.t, x: p.x, z: p.z, c: p.c });
       if (p.hist.length > 16) p.hist.shift();
       if (p.act && this.t >= p.act.end) this.finishCheck(p);
+      if (this.phase !== 'end') this.stepItems(p);
       if (p.alive && p.locker >= 0 && p.id === this.killerId && this.t - p.lockT >= LK.killerMaxSec) this.leaveLocker(p);
       if (p.alive && p.locker >= 0 && p.id !== this.killerId && this.phase === 'hunt' && this.t >= p.creakT) {
         const l = MAP.lockers[p.locker];
@@ -295,6 +417,7 @@ class Game {
         if (k && k.bot && Math.hypot(k.x - l.x, k.z - l.z) < LK.creakRange) k.ai.checkI = l.i;
       }
     }
+    this.stepBombs();
     if (this.phase === 'free' && this.t >= this.phaseEnd) {
       this.phase = 'drop'; this.phaseEnd = 0;
       const d = MAP.drops[(this.rng() * MAP.drops.length) | 0];
@@ -316,7 +439,7 @@ class Game {
   // ---------- Gói tin ----------
   /** Danh sách người chơi (chỉ gửi khi đổi). */
   roster() {
-    return [...this.people.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot, alive: p.alive, wins: p.wins }));
+    return [...this.people.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot, alive: p.alive, hurt: p.alive && p.hp < SAW.hits, wins: p.wins }));
   }
 
   /** Ảnh chụp gửi cho mọi người. Người trong tủ không có vị trí, để không ai dò được. */
@@ -326,7 +449,7 @@ class Game {
       t: Math.round(this.t * 1000) / 1000, ph: this.phase, left: this.phaseEnd ? Math.max(0, r(this.phaseEnd - this.t)) : 0,
       k: this.killerId, on: !!(k && k.locker < 0),
       saw: this.saw ? { x: r(this.saw.x), z: r(this.saw.z), fall: Math.max(0, r(this.saw.landT - this.t)) } : null,
-      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r(p.x), r(p.y), r(p.z), r(p.a), r(p.p), p.c, p.act ? 1 : 0]),
+      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r(p.x), r(p.y), r(p.z), r(p.a), r(p.p), p.c, p.act || p.heal ? 1 : 0, this.t < p.lightT ? 1 : 0]),
     };
   }
 
@@ -334,7 +457,8 @@ class Game {
   private(id) {
     const p = this.people.get(id);
     if (!p) return { alive: false };
-    return { alive: p.alive, locker: p.locker, lockT: p.locker >= 0 ? this.t - p.lockT : 0, act: p.act ? Math.max(0, p.act.end - this.t) : 0, ready: Math.max(0, p.readyT - this.t), cd: Math.max(0, p.swingT - this.t), seq: p.seq };
+    const left = (t) => Math.max(0, t - this.t);
+    return { hp: p.hp, inv: p.inv, heal: p.heal ? left(p.heal.end) : 0, boost: left(p.boostT), light: left(p.lightT), lightCd: left(p.lightCdT), blind: left(p.blindT), alive: p.alive, locker: p.locker, lockT: p.locker >= 0 ? this.t - p.lockT : 0, act: p.act ? Math.max(0, p.act.end - this.t) : 0, ready: Math.max(0, p.readyT - this.t), cd: Math.max(0, p.swingT - this.t), seq: p.seq };
   }
 }
 

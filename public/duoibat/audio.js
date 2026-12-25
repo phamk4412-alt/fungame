@@ -61,6 +61,13 @@ export class Sound {
   whistle() { this.tone(1500, 260, 1.5, 0.1); }
   sting() { [98, 104, 139, 147].forEach((f) => this.tone(f, f * 0.94, 2.4, 0.11, 'sawtooth')); this.tone(60, 30, 1.8, 0.6); }
   drum(n = 1) { for (let i = 0; i < n; i++) { this.tone(130, 55, 0.5, 0.55, 'sine', null, i * 0.26); this.noise(300, 0.8, 0.08, 0.25, 'lowpass', null, i * 0.26); } }
+  pick() { this.tone(520, 780, 0.12, 0.14, 'triangle'); this.noise(2600, 1, 0.08, 0.12); }
+  heal() { this.tone(440, 660, 0.3, 0.13, 'triangle'); this.tone(660, 880, 0.35, 0.11, 'triangle', null, 0.15); }
+  click() { this.noise(3200, 2, 0.03, 0.3); }
+  drink(x, z) { const d = this.at(x, z, 12); this.noise(4200, 0.7, 0.3, 0.3, 'highpass', d); for (let i = 0; i < 3; i++) this.tone(210, 150, 0.1, 0.2, 'sine', d, 0.35 + i * 0.2); }
+  whoosh(x, z) { this.noise(900, 0.7, 0.35, 0.5, 'bandpass', this.at(x, z)); }
+  fuse(x, z, sec) { this.noise(5200, 1, sec, 0.16, 'highpass', this.at(x, z, 20)); }
+  firecracker(x, z, sec) { if (!this.ctx) return; const d = this.at(x, z, 80); for (let t = 0; t < sec; t += 0.05 + Math.random() * 0.09) { this.noise(1200 + Math.random() * 1500, 0.6, 0.07, 1, 'bandpass', d, t); this.tone(170, 60, 0.06, 0.6, 'square', d, t); } }
   tick() { this.tone(880, 860, 0.09, 0.1, 'triangle'); }
   heart(k) { this.tone(62, 40, 0.16, 0.6 * k); this.tone(54, 36, 0.18, 0.42 * k, 'sine', null, 0.17); }
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.7, 0.13, 'triangle', null, i * 0.15)); }
