@@ -19,7 +19,7 @@
       crouch: 1.7,
       killerK: 1.07, // sát nhân nhanh hơn người thường 7%
       stamina: 6, // chạy hết sức được bao lâu
-      killerStamina: 9,
+      killerDrainK: 1.25, // sát nhân tuột sức nhanh hơn người chơi 25%
       staminaRegen: 0.8, // hồi mỗi giây khi không chạy
       jump: 4.6,
       gravity: 13,
@@ -30,39 +30,54 @@
 
     saw: {
       startSec: 3, // vừa nhặt xong phải giật máy nổ, chưa chém được
-      restartSec: 0.9, // chui từ trong tủ ra
+      restartSec: 0.9, // chui từ chỗ nấp ra
       range: 2.3,
       arc: 0.75, // nửa góc chém (radian)
-      cooldown: 1.1,
-      afterKillSec: 4, // hạ được một người thì máy cưa kẹt, phải chờ mới chém tiếp
+      cooldown: 5, // hồi chiêu sau mỗi lần dùng cưa, trúng hay trượt đều tính
+      hits: 2, // chém trúng mấy nhát thì hạ được một người
       hearRange: 34, // tiếng máy cưa vang xa
       rewindMaxSec: 0.4, // bù trễ mạng tối đa khi tính cú chém
     },
 
     locker: {
-      range: 1.7, // đứng gần từng này thì mở được
-      checkSec: 0.9, // sát nhân mở tủ kiểm tra mất chừng này
-      quietSec: 20, // trốn lâu hơn thì tủ bắt đầu kêu cót két
+      range: 1.7, // đứng gần từng này thì chui vào được
+      checkSec: 0.9, // sát nhân lục chỗ nấp mất chừng này
+      quietSec: 20, // trốn lâu hơn thì chỗ nấp bắt đầu phát ra tiếng
       creakEverySec: 6,
       creakRange: 18,
-      reuseSec: 3, // vừa chui ra thì phải chờ mới chui vào tủ khác
+      reuseSec: 3, // vừa chui ra thì phải chờ mới chui vào chỗ khác
+      killerMaxSec: 10, // sát nhân chỉ nấp được chừng này rồi tự chui ra
+      killerReuseSec: 12, // và phải chờ mới nấp lại được
+    },
+
+    slots: 5, // số ô trong thanh kho đồ
+
+    // Vật phẩm của người trốn. count = số món rải trên map mỗi trận.
+    items: {
+      pickRange: 1.3,
+      bang: { count: 2, useSec: 6, moveTol: 0.5 }, // băng gạc: đứng yên băng 6 giây thì lành một nhát
+      den: { count: 3, onSec: 5, cooldown: 20 }, // đèn pin: sáng 5 giây, tắt rồi chờ 20 giây; mỗi người giữ một cái
+      nuoc: { count: 4, sec: 10, speedK: 1.15 }, // nước tăng lực: nhanh hơn 15% trong 10 giây
+      phao: { count: 4, range: 16, fuseSec: 1.5, burnSec: 3, botHear: 45 }, // pháo: ném ra xa cho nổ để đánh lạc hướng
+      tro: { count: 4, range: 5.5, arc: 0.6, blindSec: 3, immuneSec: 5 }, // tro: mù 3 giây, hết mù thì 5 giây không mù lại được
     },
 
     bots: {
       names: ['Tèo', 'Tí', 'Mận', 'Cuội', 'Nụ', 'Đào', 'Bưởi', 'Sửu'],
       seekSaw: 0.45, // khả năng một máy muốn đi giành máy cưa
       seekDelay: [1.5, 5],
-      killerK: 0.93, // máy làm sát nhân thì chậm hơn người một chút
-      killerSight: 17, // sát nhân máy nhìn xa chừng này
+      killerK: 1, // hệ số tốc độ của máy khi làm sát nhân
+      killerSight: 26, // sát nhân máy nhìn xa chừng này
       fov: 1.05, // nửa góc nhìn của sát nhân máy (radian)
-      chaseMemory: 3.5, // mất dấu bao lâu thì thôi đuổi
-      patrolBias: 0.35, // khả năng lùng về phía đang có người
+      chaseMemory: 5, // mất dấu bao lâu thì thôi đuổi
+      patrolBias: 0.8, // khả năng lùng về phía đang có người
       sight: 24,
       hear: 13,
       swingDelay: 0.28,
-      searchLocker: 0.6, // thấy con mồi biến mất gần tủ thì mở tủ đó
+      searchLocker: 0.65, // thấy con mồi biến mất gần tủ thì mở tủ đó
       patrolLocker: 0.3, // đi ngang tủ thì mở thử
       hideFor: [7, 19],
+      maxItems: 1, // máy chỉ cầm từng này món, để phần còn lại cho người thật
     },
     colors: ['#c8452f', '#2f6f9f', '#d9a32b', '#4f8a4b', '#a3568f', '#d8d2c0', '#e0793a', '#5a5fae'],
   };

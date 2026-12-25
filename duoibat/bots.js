@@ -26,12 +26,12 @@ function face(p, a, dt, k) {
 
 /** Sức chạy của máy: chạy thì hao, đi thì hồi. */
 function speed(g, p, want, dt) {
-  const m = g.cfg.move, isK = p.id === g.killerId, max = isK ? m.killerStamina : m.stamina;
+  const m = g.cfg.move, isK = p.id === g.killerId, max = m.stamina;
   if (p.ai.st === undefined) p.ai.st = max;
   const run = want && p.ai.st > 0 && !p.ai.tired;
-  p.ai.st = Math.max(0, Math.min(max, p.ai.st + (run ? -dt : dt * m.staminaRegen)));
+  p.ai.st = Math.max(0, Math.min(max, p.ai.st + (run ? -dt * (isK ? m.killerDrainK : 1) : dt * m.staminaRegen)));
   if (p.ai.st <= 0) p.ai.tired = true; else if (p.ai.st > max * 0.35) p.ai.tired = false;
-  return (run ? m.run : m.walk) * (isK ? m.killerK * g.cfg.bots.killerK : 1);
+  return (run ? m.run : m.walk) * g.boostK(p) * (isK ? m.killerK * g.cfg.bots.killerK : 1);
 }
 
 function wander(g, p, dt, run) {
@@ -52,6 +52,17 @@ function fleeGoal(g, p, k) {
   return best;
 }
 
+/** Máy dùng món đang cầm khi hợp lúc. seen = đang thấy sát nhân, d = khoảng cách tới hắn. */
+function useItems(g, p, k, d, seen) {
+  const I = g.cfg.items, has = (kind) => p.inv.indexOf(kind), away = Math.atan2(k.x - p.x, k.z - p.z);
+  let i = has('tro');
+  if (i >= 0 && seen && d < I.tro.range * 0.75 && g.t >= k.immuneT) { g.useItem(p.id, i, Math.atan2(p.x - k.x, p.z - k.z)); return; }
+  i = has('nuoc');
+  if (i >= 0 && seen && d < 9) { g.useItem(p.id, i, p.a); return; }
+  i = has('phao');
+  if (i >= 0 && !seen && d < 16) g.useItem(p.id, i, away + (g.rng() < 0.5 ? 1.2 : -1.2));
+}
+
 function thinkSurvivor(g, p, dt) {
   const ai = p.ai, B = g.cfg.bots, k = g.killer;
   if (p.locker >= 0) {
@@ -69,6 +80,7 @@ function thinkSurvivor(g, p, dt) {
   const seen = !quiet && d < B.sight && g.canSee(p, k);
   if (!quiet && (seen || d < B.hear)) ai.fearT = g.t + 4;
   if (g.t < (ai.fearT || 0)) {
+    p.heal = null; useItems(g, p, k, d, seen);
     // khuất mắt hắn mà gần tủ thì chui vào
     const i = g.lockerNear(p);
     if (!seen && i >= 0 && d > 6 && !g.lockerUser[i] && g.t > p.noLockT) {
@@ -76,7 +88,7 @@ function thinkSurvivor(g, p, dt) {
     }
     if (!seen && ai.hideI === undefined && g.t > (ai.lookT || 0)) {
       ai.lookT = g.t + 2;
-      const near = g.map.lockers.filter((l) => !g.lockerUser[l.i] && Math.hypot(l.sx - p.x, l.sz - p.z) < 13 && Math.hypot(l.sx - k.x, l.sz - k.z) > 9);
+      const near = g.map.lockers.filter((l) => !g.lockerUser[l.i] && Math.hypot(l.sx - p.x, l.sz - p.z) < 24 && Math.hypot(l.sx - k.x, l.sz - k.z) > 9);
       if (near.length && g.rng() < 0.55) ai.hideI = pick(g, near).i;
     }
     if (seen && d < 8) ai.hideI = undefined;
@@ -90,6 +102,8 @@ function thinkSurvivor(g, p, dt) {
     return;
   }
   ai.flee = null;
+  if (p.heal) return;
+  if (p.hp < g.cfg.saw.hits && p.inv.includes('bang') && d > 15) { g.useItem(p.id, p.inv.indexOf('bang'), p.a); return; }
   wander(g, p, dt, false);
 }
 
@@ -97,11 +111,12 @@ function thinkKiller(g, p, dt) {
   const ai = p.ai, B = g.cfg.bots;
   if (p.act) return;
   if (p.locker >= 0) { g.locker(p.id, 'use'); return; }
+  if (g.t < p.blindT) { ai.last = null; return; } // dính tro, không thấy gì
   let prey = null, bd = B.killerSight;
   for (const q of g.survivors) {
     const d = dist(p, q);
     const front = Math.abs(Math.atan2(Math.sin(Math.atan2(p.x - q.x, p.z - q.z) - p.a), Math.cos(Math.atan2(p.x - q.x, p.z - q.z) - p.a))) < B.fov;
-    if (d < bd && (front || d < 3) && (!q.c || d < 8) && g.canSee(p, q)) { bd = d; prey = q; }
+    if (d < bd && (front || d < 3 || g.t < q.lightT) && (!q.c || d < 8 || g.t < q.lightT) && g.canSee(p, q)) { bd = d; prey = q; }
   }
   if (g.t < p.readyT) { if (prey) face(p, Math.atan2(p.x - prey.x, p.z - prey.z), dt, 4); return; }
   if (prey) {
@@ -111,7 +126,7 @@ function thinkKiller(g, p, dt) {
       if (!ai.windT) ai.windT = g.t + B.swingDelay;
       if (g.t >= ai.windT && g.t >= p.swingT) { g.swing(p.id, Math.atan2(p.x - prey.x, p.z - prey.z), g.t); ai.windT = 0; }
     } else ai.windT = 0;
-    if (bd > 1) go(g, p, prey.x, prey.z, speed(g, p, true, dt) * (g.t < p.swingT ? 0.55 : 1), dt);
+    if (bd > 1) go(g, p, prey.x, prey.z, speed(g, p, true, dt) * (p.swingT - g.t > g.cfg.saw.cooldown - 0.8 ? 0.55 : 1), dt);
     return;
   }
   ai.windT = 0;
@@ -132,7 +147,7 @@ function thinkKiller(g, p, dt) {
   // lùng sục: hướng về phía có người nhưng không biết chính xác
   if (!ai.goal) {
     const s = g.survivors.length ? pick(g, g.survivors) : p;
-    const near = g.map.pois.filter((q) => dist(q, s) < 15);
+    const near = g.map.pois.filter((q) => dist(q, s) < 18);
     ai.goal = pick(g, near.length && g.rng() < B.patrolBias ? near : g.map.pois);
   }
   if (go(g, p, ai.goal.x, ai.goal.z, speed(g, p, false, dt), dt)) {

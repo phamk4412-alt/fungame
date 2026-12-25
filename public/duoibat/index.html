@@ -11,14 +11,15 @@
 </head>
 <body class="menu">
 <canvas id="gl"></canvas>
-<div id="shade"></div><div id="danger"></div><div id="blood"></div>
+<div id="shade"></div><div id="danger"></div><div id="hurt"></div><div id="ash"></div><div id="blood"></div>
+<canvas id="nook"></canvas>
 <div id="slats"><i></i><i></i><i></i><i></i><i></i><b></b></div>
 
 <!-- Vào phòng -->
 <section id="menu">
   <div class="col">
     <h1>ĐUỔI<br>BẮT</h1>
-    <p class="lead">30 giây chạy tự do. Rồi một chiếc máy cưa rơi xuống làng, ai nhặt được sẽ thành sát nhân.</p>
+    <p class="lead">30 giây chạy tự do. Rồi một chiếc máy cưa rơi xuống, ai nhặt được sẽ thành sát nhân.</p>
     <form id="joinForm">
       <label>Tên của bạn<input id="name" maxlength="14" autocomplete="off" placeholder="Ví dụ: Khai"></label>
       <label>Mã phòng<input id="room" maxlength="8" autocomplete="off" placeholder="LANG1"></label>
@@ -30,8 +31,9 @@
   </div>
   <div class="keys">
     <p><b>W A S D</b> đi, <b>Shift</b> chạy, <b>Space</b> nhảy, <b>C</b> ngồi</p>
-    <p><b>E</b> chui vào hoặc ra khỏi tủ</p>
-    <p>Sát nhân: <b>chuột trái</b> chém, <b>E</b> mở tủ, <b>F</b> tự nấp trong tủ</p>
+    <p><b>F</b> chui vào hoặc ra khỏi chỗ nấp</p>
+    <p><b>1</b> đến <b>5</b> dùng vật phẩm nhặt được</p>
+    <p>Sát nhân: <b>chuột trái</b> chém, <b>E</b> lục chỗ nấp, <b>F</b> tự nấp tối đa 10 giây</p>
   </div>
 </section>
 
@@ -57,6 +59,7 @@
   <div id="mark"><i></i><span></span></div>
   <div id="cross"></div>
   <div id="prompt"></div>
+  <ul id="inv" aria-label="Kho đồ"></ul>
   <div id="stam"><i></i></div>
   <div id="watch"></div>
   <div id="chat"><div id="msgs"></div><form id="chatForm"><input id="chatIn" maxlength="120" placeholder="Nhắn cả phòng" autocomplete="off"></form></div>
@@ -66,7 +69,7 @@
 <!-- Nút cảm ứng -->
 <div id="touch" hidden>
   <div id="stick"><i></i></div>
-  <button id="tAct" type="button">Tủ</button><button id="tRun" type="button">Chạy</button><button id="tJump" type="button">Nhảy</button><button id="tCrouch" type="button">Ngồi</button><button id="tHide" type="button">Nấp</button>
+  <button id="tAct" type="button">Nấp</button><button id="tRun" type="button">Chạy</button><button id="tJump" type="button">Nhảy</button><button id="tCrouch" type="button">Ngồi</button><button id="tHide" type="button">Nấp</button>
   <button id="tMenu" type="button" aria-label="Tạm dừng">II</button>
 </div>
 
@@ -76,7 +79,6 @@
     <h2>Tạm dừng</h2><p class="lead">Trận vẫn đang chạy.</p>
     <label>Độ nhạy chuột<input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label>
     <label>Âm lượng<input type="range" id="vol" min="0" max="1" step="0.05"></label>
-    <label>Đồ hoạ<select id="qual"><option value="high">Đẹp</option><option value="low">Nhẹ máy</option></select></label>
     <button id="resume" class="go" type="button">Chơi tiếp</button>
     <button id="leave2" class="back" type="button">Rời phòng</button>
   </div>
