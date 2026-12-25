@@ -28,7 +28,10 @@ console.log('Đuổi Bắt:');
 test('điểm xuất phát, chỗ rơi và mọi tủ đều đứng được và đi tới được', () => {
   const pts = [...MAP.spawns, ...MAP.drops, ...MAP.pois, ...MAP.lockers.map((l) => ({ x: l.sx, z: l.sz }))];
   assert.strictEqual(MAP.spawns.length, CONFIG.players);
-  assert.ok(MAP.lockers.length >= 15);
+  assert.strictEqual(MAP.lockers.length, 10);
+  assert.strictEqual(MAP.X1 - MAP.X0, 128); assert.strictEqual(MAP.Z1 - MAP.Z0, 64);
+  for (const a of MAP.lockers) for (const b of MAP.lockers) assert.ok(a === b || Math.hypot(a.x - b.x, a.z - b.z) > 12, 'hai chỗ nấp quá gần nhau');
+  assert.strictEqual(MAP.lockers.filter((l) => l.x > 32).length, 5);
   for (const p of pts) {
     const [x, z] = MAP.collide(p.x, p.z, CONFIG.move.radius);
     assert.ok(Math.hypot(x - p.x, z - p.z) < 0.05, `kẹt ở ${p.x},${p.z}`);
@@ -67,7 +70,7 @@ test('nhặt máy cưa thì thành sát nhân và cả phòng được báo; ch�
 test('không ai nhặt thì máy cưa về tay người đứng gần nhất, kể cả đang trốn trong tủ', () => {
   const g = humansGame(2); run(g, CONFIG.freeSec + 0.1);
   Object.assign(g.saw, { x: 0, z: 5 });
-  const l = MAP.lockers.find((q) => Math.hypot(q.sx, q.sz - 5) < 16); at(g, 'p0', l.sx, l.sz); at(g, 'p1', 27, 26); assert.ok(g.locker('p0', 'use'));
+  const l = MAP.lockers.find((q) => Math.hypot(q.sx, q.sz - 5) < 22); at(g, 'p0', l.sx, l.sz); at(g, 'p1', 27, 26); assert.ok(g.locker('p0', 'use'));
   run(g, CONFIG.dropMaxSec + 0.2);
   assert.strictEqual(g.killerId, 'p0'); assert.strictEqual(g.people.get('p0').locker, -1);
 });
@@ -92,7 +95,7 @@ test('cú chém tính theo vị trí mà người chém nhìn thấy trước đ
 });
 
 test('tủ chứa một người; người trong tủ không lộ vị trí trong gói tin và không bị chém', () => {
-  const g = hunting(), l = MAP.lockers[18]; at(g, 'p1', l.sx, l.sz); at(g, 'p2', l.sx, l.sz + 0.3);
+  const g = hunting(), l = MAP.lockers[1]; at(g, 'p1', l.sx, l.sz); at(g, 'p2', l.sx, l.sz + 0.3);
   assert.ok(g.locker('p1', 'use')); assert.ok(!g.locker('p2', 'use'));
   assert.ok(!g.snapshot().pl.some((q) => q[0] === 'p1'));
   assert.ok(!JSON.stringify(g.events.filter((e) => e.type === 'door')).includes('p1'));
@@ -100,23 +103,36 @@ test('tủ chứa một người; người trong tủ không lộ vị trí tron
 });
 
 test('sát nhân mở tủ: có người thì bắt, chui ra kịp thì thoát', () => {
-  const g = hunting(), l = MAP.lockers[18];
+  const g = hunting(), l = MAP.lockers[1];
   at(g, 'p1', l.sx, l.sz); g.locker('p1', 'use'); at(g, 'p0', l.sx, l.sz); g.locker('p0', 'use');
   run(g, CONFIG.locker.checkSec / 2); assert.ok(g.people.get('p1').alive); g.locker('p1', 'use');
   run(g, CONFIG.locker.checkSec); assert.ok(g.people.get('p1').alive);
   g.people.get('p1').noLockT = 0; g.locker('p1', 'use'); g.locker('p0', 'use'); run(g, CONFIG.locker.checkSec + 0.1);
-  assert.ok(!g.people.get('p1').alive); assert.strictEqual(g.lockerUser[18], null);
+  assert.ok(!g.people.get('p1').alive); assert.strictEqual(g.lockerUser[1], null);
 });
 
 test('sát nhân nấp trong tủ: tắt tiếng máy cưa, người khác mở phải thì hắn nhảy ra', () => {
-  const g = hunting(), l = MAP.lockers[18]; at(g, 'p0', l.sx, l.sz); assert.ok(g.locker('p0', 'hide'));
+  const g = hunting(), l = MAP.lockers[1]; at(g, 'p0', l.sx, l.sz); assert.ok(g.locker('p0', 'hide'));
   assert.strictEqual(g.snapshot().on, false);
   at(g, 'p1', l.sx, l.sz); assert.ok(!g.locker('p1', 'use'));
   assert.strictEqual(g.people.get('p0').locker, -1); assert.ok(g.events.some((e) => e.type === 'jump' && e.to === 'p1'));
 });
 
+test('sát nhân nấp tối đa 10 giây rồi tự chui ra, phải chờ mới nấp lại; người trốn thì không bị đuổi ra', () => {
+  const g = hunting(), l = MAP.lockers[1], m = MAP.lockers[2], K = CONFIG.locker; assert.strictEqual(K.killerMaxSec, 10);
+  at(g, 'p1', m.sx, m.sz); g.locker('p1', 'use'); at(g, 'p0', l.sx, l.sz); g.locker('p0', 'hide');
+  run(g, K.killerMaxSec - 0.2); assert.strictEqual(g.people.get('p0').locker, 1);
+  run(g, 0.4); assert.strictEqual(g.people.get('p0').locker, -1); assert.strictEqual(g.people.get('p1').locker, 2);
+  assert.ok(!g.locker('p0', 'hide')); run(g, K.killerReuseSec); assert.ok(g.locker('p0', 'hide'));
+});
+
+test('sát nhân bấm nấp vào chỗ đang có người thì bắt được người đó', () => {
+  const g = hunting(), l = MAP.lockers[1]; at(g, 'p1', l.sx, l.sz); g.locker('p1', 'use'); at(g, 'p0', l.sx, l.sz);
+  g.locker('p0', 'hide'); run(g, CONFIG.locker.checkSec + 0.1); assert.ok(!g.people.get('p1').alive); assert.strictEqual(g.people.get('p0').locker, -1);
+});
+
 test('trốn trong tủ quá lâu thì tủ kêu cót két', () => {
-  const g = hunting(), l = MAP.lockers[18]; at(g, 'p1', l.sx, l.sz); g.locker('p1', 'use');
+  const g = hunting(), l = MAP.lockers[1]; at(g, 'p1', l.sx, l.sz); g.locker('p1', 'use');
   run(g, CONFIG.locker.quietSec - 0.5); assert.ok(!g.events.some((e) => e.type === 'creak'));
   run(g, 1); assert.ok(g.events.some((e) => e.type === 'creak'));
 });

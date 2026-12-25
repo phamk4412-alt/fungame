@@ -19,7 +19,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(74, 1, 0.06, 320);
 camera.rotation.order = 'YXZ'; scene.add(camera);
 const world = buildWorld(scene, opt.quality);
-const hand = new THREE.PointLight('#9db7d6', 1.1, 6, 1.6); camera.add(hand); // chút sáng quanh mình để không tối đen
+const hand = new THREE.PointLight('#a9c0d8', 3.4, 13, 1.35); camera.add(hand); // chút sáng quanh mình để không tối đen
 function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio, opt.quality === 'low' ? 1 : 2)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
@@ -70,11 +70,11 @@ function event(e) {
   const l = e.i !== undefined ? MAP.lockers[e.i] : null;
   switch (e.type) {
     case 'fix': P.x = e.x; P.z = e.z; P.y = 0; P.vy = 0; P.seq = e.seq; if (e.a !== undefined) { P.a = P.baseA = e.a; P.p = 0; } break;
-    case 'start': S.result = null; $('blood').style.opacity = 0; snd.drum(3); banner('Chạy đi!', 'Tìm tủ trốn quanh làng. 30 giây nữa máy cưa sẽ rơi xuống.'); break;
+    case 'start': S.result = null; $('blood').style.opacity = 0; snd.drum(3); banner('Chạy đi!', 'Tìm chỗ nấp có viền sáng. 30 giây nữa máy cưa sẽ rơi xuống.'); break;
     case 'drop': snd.whistle(); setTimeout(() => snd.crash(e.x, e.z), CFG.dropFallSec * 1000); banner('Máy cưa đang rơi xuống', e.why === 'left' ? 'Sát nhân đã rời trận. Ai nhặt sẽ thay chỗ.' : 'Ai nhặt được sẽ thành sát nhân.', true); break;
     case 'killer': {
       const me = e.id === S.id, a = S.actors.get(e.id); snd.sting(); if (me) { P.st = MV.killerStamina; P.tired = false; } if (me) snd.pull(P.x, P.z); else if (a) snd.pull(a.x, a.z);
-      if (me) banner('Bạn là sát nhân', 'Hạ hết 5 người trước khi hết giờ. Máy đang giật nổ…', true); else banner(e.name + ' là sát nhân!', S.me.alive ? 'Chạy hoặc chui vào tủ, trốn cho tới hết giờ.' : '', true); break;
+      if (me) banner('Bạn là sát nhân', 'Hạ hết 5 người trước khi hết giờ. Máy đang giật nổ…', true); else banner(e.name + ' là sát nhân!', S.me.alive ? 'Chạy hoặc chui vào chỗ nấp, trốn tới hết giờ.' : '', true); break;
     }
     case 'swing': if (e.id === S.id) break; { const a = S.actors.get(e.id); if (a) a.m.swing = 1; } break;
     case 'kill': {
@@ -83,16 +83,18 @@ function event(e) {
       if (e.id === S.id) { snd.thud(); $('blood').style.transition = 'none'; $('blood').style.opacity = 0.85; requestAnimationFrame(() => { $('blood').style.transition = ''; $('blood').style.opacity = 0; }); banner('Bạn đã bị bắt', 'Xem những người còn lại chạy trốn.', true); } else if (e.by === S.id) banner('Đã hạ ' + e.name, 'Máy cưa bị kẹt vài giây.'); else banner(e.name + ' đã bị bắt', '');
       break;
     }
-    case 'door': world.openLocker(e.i); snd.door(e.x, e.z); break;
+    case 'door': world.openLocker(e.i); hideSound(e.i); break;
     case 'check': snd.rattle(l.x, l.z); break;
-    case 'open': world.openLocker(e.i); snd.door(l.x, l.z); if (isKiller() && !e.found && Math.hypot(P.x - l.sx, P.z - l.sz) < 2) note('Tủ trống'); break;
-    case 'creak': snd.creak(e.x, e.z); if (S.me.locker === e.i) note('Tủ kêu cót két, hắn có thể nghe thấy'); break;
-    case 'full': note('Tủ này có người rồi'); break;
-    case 'jump': snd.sting(); note('Sát nhân nấp trong tủ!'); break;
+    case 'open': world.openLocker(e.i); hideSound(e.i); if (isKiller() && !e.found && Math.hypot(P.x - l.sx, P.z - l.sz) < 2) note('Không có ai'); break;
+    case 'creak': if (l.kind === 'tu') snd.creak(e.x, e.z); else snd.rustle(e.x, e.z); if (S.me.locker === e.i) note('Chỗ nấp phát ra tiếng, hắn có thể nghe thấy'); break;
+    case 'full': note('Chỗ này có người rồi'); break;
+    case 'jump': snd.sting(); note('Sát nhân nấp trong đó!'); break;
+    case 'wait': note(`Chờ ${e.s} giây nữa mới nấp lại được`); break;
     case 'end': endScreen(e); break;
     default:
   }
 }
+function hideSound(i) { const l = MAP.lockers[i]; if (l.kind === 'tu') snd.door(l.x, l.z); else snd.rustle(l.x, l.z); }
 function newRound() { clearActors(); P.st = MV.stamina; P.tired = false; P.crouch = false; S.watch = null; $('end').hidden = true; }
 function clearActors() { for (const a of S.actors.values()) a.m.dispose(scene); S.actors.clear(); for (const c of S.corpses) c.dispose(scene); S.corpses = []; }
 
@@ -160,7 +162,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && !locked) { setPause(!paused); return; }
   if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (e.repeat || paused) return; keys[e.code] = true;
-  if (e.code === 'KeyE') act('use'); if (e.code === 'KeyF' && isKiller()) act('hide'); if (e.code === 'KeyC') P.crouch = !P.crouch;
+  if (e.code === 'KeyF') act(isKiller() ? 'hide' : 'use'); if (e.code === 'KeyE' && isKiller() && S.me.locker < 0) act('use'); if (e.code === 'KeyC') P.crouch = !P.crouch;
   if (!S.me.alive) { if (e.code === 'ArrowRight' || e.code === 'KeyD') cycleWatch(1); if (e.code === 'ArrowLeft' || e.code === 'KeyA') cycleWatch(-1); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -229,18 +231,31 @@ function updateActors(dt, t) {
 }
 
 function updateCamera(dt, t) {
-  world.lockers.forEach((l, i) => { l.g.visible = i !== S.me.locker; });
-  const inside = S.me.alive && S.me.locker >= 0; document.body.classList.toggle('hiding', inside && playing());
+  world.lockers.forEach((l, i) => { l.g.visible = !(S.me.alive && i === S.me.locker); });
+  const inside = S.me.alive && S.me.locker >= 0; document.body.classList.toggle('hiding', inside && playing()); if (inside) drawNook(MAP.lockers[S.me.locker].kind);
+  world.highlight(playing() && !(isKiller() && S.me.alive), t);
   if (!playing()) { const a = -0.12 + Math.sin(t * 0.08) * 0.2; camera.position.set(Math.sin(a) * 13, 2.6, Math.cos(a) * 13); camera.lookAt(0, 3.2, -4); camera.rotateY(TOUCH ? 0 : 0.32); return; }
   if (S.me.alive) {
     const m = Math.min(1, P.speed / 4), l = inside ? MAP.lockers[S.me.locker] : null;
-    if (l) camera.position.set(l.x + l.dx * 0.1, 1.55, l.z + l.dz * 0.1); else camera.position.set(P.x, P.y + P.eye + Math.sin(P.bob * 2) * 0.035 * m, P.z);
+    if (l) camera.position.set(l.x + l.dx * l.eye, l.kind === 'tu' ? 1.55 : 1.05, l.z + l.dz * l.eye); else camera.position.set(P.x, P.y + P.eye + Math.sin(P.bob * 2) * 0.035 * m, P.z);
     camera.rotation.set(P.p, P.a, Math.sin(P.bob) * 0.004 * m); return;
   }
   if (!S.actors.has(S.watch)) S.watch = S.actors.has(S.killer) ? S.killer : [...S.actors.keys()][0] || null;
   const o = S.actors.get(S.watch); if (!o) return;
   let d = 3; const h = { x: o.x, y: 2, z: o.z }; const fx = Math.sin(o.a), fz = Math.cos(o.a); while (d > 0.8 && !MAP.sees(h, { x: o.x + fx * d, y: 2.3, z: o.z + fz * d })) d -= 0.3;
   const g = new THREE.Vector3(o.x + fx * d, 2.3, o.z + fz * d); if (camera.position.distanceTo(g) > 8) camera.position.copy(g); else camera.position.lerp(g, Math.min(1, dt * 7)); camera.lookAt(o.x - fx * 2, 1.4, o.z - fz * 2);
+}
+
+// khung nhìn ra từ chỗ nấp: viền rơm, vỏ cây, lá hoặc đá quanh một khe hở
+let nookKey = '';
+function drawNook(kind) {
+  const c = $('nook'), k = kind + innerWidth + 'x' + innerHeight; document.body.classList.toggle('nook', kind !== 'tu'); if (k === nookKey || kind === 'tu') return; nookKey = k;
+  const w = c.width = innerWidth, h = c.height = innerHeight, g = c.getContext('2d'), pal = { rom: ['#1a1206', '#6e5521', '#9a7a34'], goc: ['#0c0805', '#2d2117', '#3d2e20'], bui: ['#050c06', '#1d3a1c', '#2f5a2b'], hang: ['#070809', '#23272a', '#34393a'] }[kind];
+  const at = (a, m) => [w / 2 + Math.cos(a) * w * 0.41 * m, h * 0.52 + Math.sin(a) * h * 0.37 * m]; g.fillStyle = pal[0]; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'destination-out'; g.beginPath();
+  for (let i = 0; i < 60; i++) { const a = i / 60 * 6.283, p = at(a, 0.93 + Math.random() * 0.12); if (i) g.lineTo(...p); else g.moveTo(...p); } g.fill(); g.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < 420; i++) { const a = Math.random() * 6.283, m = 0.98 + Math.random() * 0.55, [x, y] = at(a, m), L = (kind === 'hang' ? 0.05 : 0.09) * h * (0.6 + Math.random()), q = kind === 'goc' ? 1.57 + (Math.random() - 0.5) * 0.3 : Math.random() * 6.283; g.fillStyle = g.strokeStyle = pal[1 + (Math.random() * 2 | 0)]; g.globalAlpha = 0.45 + Math.random() * 0.5;
+    if (kind === 'rom') { g.lineWidth = 2 + Math.random() * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(q) * L * 1.5, y + Math.sin(q) * L * 1.5); g.stroke(); } else { const b = q + 1.57, t = L * (kind === 'bui' ? 0.32 : 0.45); g.beginPath(); g.moveTo(x - Math.cos(q) * L, y - Math.sin(q) * L); g.lineTo(x + Math.cos(b) * t, y + Math.sin(b) * t); g.lineTo(x + Math.cos(q) * L, y + Math.sin(q) * L); g.lineTo(x - Math.cos(b) * t, y - Math.sin(b) * t); g.fill(); } }
+  g.globalAlpha = 1;
 }
 
 const v3 = new THREE.Vector3();
@@ -259,11 +274,11 @@ function updateHud(dt, t) {
   // nhắc phím
   let html = ''; const key = (k) => (TOUCH ? '' : `<kbd>${k}</kbd>`); noteT -= dt;
   if (noteT > 0) html = noteTxt; else if (S.me.alive && S.phase !== 'end') {
-    const l = nearLocker(); if (S.me.locker >= 0) html = key('E') + 'Chui ra'; else if (S.me.act > 0) html = 'Đang mở tủ…'; else if (l) html = isKiller() ? key('E') + 'Mở tủ kiểm tra' + (TOUCH ? '' : ' &nbsp; ' + key('F') + 'Tự nấp') : key('E') + 'Chui vào tủ'; else if (isKiller() && S.me.ready > 0) html = 'Máy cưa chưa sẵn sàng ' + S.me.ready.toFixed(1);
+    const l = nearLocker(); if (S.me.locker >= 0) html = key('F') + 'Chui ra' + (isKiller() ? `, còn ${Math.max(0, Math.ceil(CFG.locker.killerMaxSec - S.me.lockT))} giây` : ''); else if (S.me.act > 0) html = 'Đang lục tìm…'; else if (l) html = isKiller() ? key('E') + 'Lục tìm' + (TOUCH ? '' : ' &nbsp; ' + key('F') + 'Tự nấp') : key('F') + 'Chui vào nấp'; else if (isKiller() && S.me.ready > 0) html = 'Máy cưa chưa sẵn sàng ' + S.me.ready.toFixed(1);
   }
   if ($('prompt').innerHTML !== html) $('prompt').innerHTML = html;
   document.body.classList.toggle('dead', !S.me.alive);
-  if (TOUCH) { $('tAct').textContent = S.me.locker >= 0 ? 'Ra' : isKiller() && !nearLocker() ? 'Chém' : 'Tủ'; $('tHide').hidden = !isKiller(); }
+  if (TOUCH) { $('tAct').textContent = S.me.locker >= 0 ? 'Ra' : isKiller() && !nearLocker() ? 'Chém' : isKiller() ? 'Lục' : 'Nấp'; $('tHide').hidden = !isKiller() || S.me.locker >= 0; }
   $('cross').hidden = !S.me.alive || S.me.locker >= 0;
   const w = $('watch'); if (!S.me.alive && S.phase !== 'end') { const n = S.watch ? 'Đang xem ' + nameOf(S.watch) : 'Những người còn lại đang trốn trong tủ', key2 = n + S.phase; if (w.dataset.k !== key2) { w.dataset.k = key2; w.textContent = n; const s = document.createElement('small'); s.textContent = S.list.find((p) => p.id === S.id && p.alive === false) ? (TOUCH ? 'Chạm để đổi người' : 'Chuột trái hoặc phải để đổi người') : ''; w.append(s); } } else if (w.dataset.k) { w.dataset.k = ''; w.textContent = ''; }
   // sát nhân tới gần: tim đập, viền đỏ
@@ -289,7 +304,7 @@ function tick(dt) {
   if (playing()) { if (S.me.alive) moveMe(dt); updateActors(dt, T0); }
   updateCamera(dt, T0); world.update(T0, dt, camera); updateSaw(dt, T0); if (playing()) updateHud(dt, T0);
   snd.listen(camera.position, S.me.alive ? P.a : camera.rotation.y);
-  ambT -= dt; if (ambT <= 0 && snd.ctx) { ambT = 0.7 + Math.random() * 1.6; const a = Math.random() * 6.28; if (Math.random() < 0.8) snd.cricket(Math.cos(a) * 26, Math.sin(a) * 26); else snd.frog(12, 22); }
+  ambT -= dt; if (ambT <= 0 && snd.ctx) { ambT = 0.7 + Math.random() * 1.6; const a = Math.random() * 6.28; if (Math.random() < 0.8) snd.cricket(camera.position.x + Math.cos(a) * 22, camera.position.z + Math.sin(a) * 22); else snd.frog(12, 22); }
 }
 if (/[?&]debug=1/.test(location.search)) window.__db = { S, P, keys, camera, renderer, scene, tick, look, send, swing, act, render: () => renderer.render(scene, camera) };
 if (TOUCH) document.body.classList.add('touch');

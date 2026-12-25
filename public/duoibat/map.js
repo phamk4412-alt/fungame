@@ -1,13 +1,13 @@
-// ĐUỔI BẮT — bản đồ làng quê: vật cản, tủ trốn, điểm xuất phát, va chạm, tầm nhìn, tìm đường.
+// ĐUỔI BẮT — bản đồ: xóm nhỏ (x từ -32 tới 32) kế bên rừng rậm (x từ 32 tới 96). Vật cản, chỗ nấp, điểm xuất phát, va chạm, tầm nhìn, tìm đường.
 // Dùng chung cho máy chủ (require) và trình duyệt (thẻ script). x sang đông, z xuống nam, góc 0 nhìn về -z.
 (function (root) {
   'use strict';
-  const HALF = 32;
+  const X0 = -32, X1 = 96, Z0 = -32, Z1 = 32; // xóm 64 x 64 m, rừng 64 x 64 m
   const T = 0.3; // bề dày tường
   const boxes = []; // {x,z,w,d,h,y0?,kind}
   const circles = []; // {x,z,r,h,kind}
   const houses = [];
-  const lockers = []; // {x,z,dir:[dx,dz],sx,sz}
+  const lockers = []; // chỗ nấp: {i,kind,x,z,dx,dz (hướng cửa),sx,sz (chỗ đứng trước cửa),eye (mắt nhô ra trước tâm)}
 
   const box = (x, z, w, d, h, kind) => boxes.push({ x, z, w, d, h, kind });
   const circle = (x, z, r, h, kind) => circles.push({ x, z, r, h, kind });
@@ -28,7 +28,7 @@
   }
 
   /** Nhà ngói: mặt trước (front 's' hoặc 'n') có cửa giữa và hai cửa sổ, đầu hồi (side 'e'/'w') có cửa phụ. */
-  function house(id, x, z, w, d, front, side) {
+  function house(id, x, z, w, d, front, side, cabinet) {
     const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, h = 2.7;
     const f = [[x, 2.2], [x - w * 0.32, 1.4, 1], [x + w * 0.32, 1.4, 1]];
     wall('x', z0, x0, x1, h, 'house', front === 'n' ? f : []);
@@ -40,21 +40,24 @@
     const far = side === 'e' ? -1 : 1; // đầu hồi không có cửa
     box(x, z + back * (d / 2 - 0.55), 1.8, 0.7, 1.1, 'altar');
     box(x + far * (w / 2 - 1.3), z + back * (d / 2 - 1.05), 2, 1.5, 0.5, 'bed');
-    locker(x - far * (w / 2 - 1.1), z + back * (d / 2 - 0.6), 0, -back);
+    if (cabinet) hide('tu', x - far * (w / 2 - 1.1), z + back * (d / 2 - 0.6), 0, -back); else circle(x - far * (w / 2 - 0.9), z + back * (d / 2 - 0.9), 0.5, 1.1, 'jar');
     lampSpots.push([x, 2.1, z]);
   }
 
-  /** Tủ trốn 1,1 x 0,8 x 2,1 m, quay mặt theo hướng (dx,dz). */
-  function locker(x, z, dx, dz) {
-    const w = dx ? 0.8 : 1.1, d = dx ? 1.1 : 0.8;
-    box(x, z, w, d, 2.1, 'locker');
-    lockers.push({ i: lockers.length, x, z, dx, dz, sx: x + dx * 0.95, sz: z + dz * 0.95 });
+  /** Kích thước từng loại chỗ nấp: bán kính, cao, mắt người nấp nhô ra trước tâm bao nhiêu. */
+  const HIDE = { tu: { h: 2.1, eye: 0.1 }, rom: { r: 1.5, h: 3, eye: 1.3 }, goc: { r: 1.15, h: 6, eye: 1 }, bui: { r: 1.35, h: 2, eye: 1.15 }, hang: { r: 1.8, h: 2.4, eye: 1.55 } };
+  /** Chỗ nấp quay cửa theo hướng (dx,dz): tủ gỗ, đống rơm rỗng, gốc cây rỗng, bụi rậm, hang đá. */
+  function hide(kind, x, z, dx, dz) {
+    const o = HIDE[kind], out = o.r ? o.r + 0.5 : 0.95;
+    if (o.r) circle(x, z, o.r, o.h, 'hide'); else box(x, z, dx ? 0.8 : 1.1, dx ? 1.1 : 0.8, o.h, 'hide');
+    lockers.push({ i: lockers.length, kind, x, z, dx, dz, sx: x + dx * out, sz: z + dz * out, eye: o.eye });
   }
   const lampSpots = [];
 
   // ---- Rìa làng: luỹ tre và cổng ----
-  box(0, -HALF - 1, HALF * 2 + 4, 2, 8, 'edge'); box(0, HALF + 1, HALF * 2 + 4, 2, 8, 'edge');
-  box(-HALF - 1, 0, 2, HALF * 2 + 4, 8, 'edge'); box(HALF + 1, 0, 2, HALF * 2 + 4, 8, 'edge');
+  const MX = (X0 + X1) / 2, MZ = (Z0 + Z1) / 2, LX = X1 - X0 + 4, LZ = Z1 - Z0 + 4;
+  box(MX, Z0 - 1, LX, 2, 8, 'edge'); box(MX, Z1 + 1, LX, 2, 8, 'edge');
+  box(X0 - 1, MZ, 2, LZ, 8, 'edge'); box(X1 + 1, MZ, 2, LZ, 8, 'edge');
   box(-2.6, 31.2, 1.4, 1.4, 5, 'gate'); box(2.6, 31.2, 1.4, 1.4, 5, 'gate');
 
   // ---- Giữa làng: cây đa, giếng, ao sen ----
@@ -73,20 +76,19 @@
   box(0, -23.6, 3.6, 1, 1.3, 'altar');
   box(0, -21.4, 3, 0.2, 2, 'screen');
   circle(5.9, -17.4, 0.7, 1.5, 'drum');
-  locker(-6.4, -23.9, 0, 1); locker(6.4, -23.9, 0, 1);
+  hide('tu', -6.4, -23.9, 0, 1);
   lampSpots.push([0, 2.6, -18]);
 
   // ---- Năm nhà ngói ----
-  house('H1', -21, -13, 9.6, 6.6, 's', 'e');
+  house('H1', -21, -13, 9.6, 6.6, 's', 'e', true);
   house('H2', -22, 9.4, 9.6, 6.6, 'n', 'e');
   house('H3', 21, -13.4, 9.6, 6.6, 's', 'w');
-  house('H4', 23, 9.6, 9.6, 6.6, 'n', 'w');
+  house('H4', 23, 9.6, 9.6, 6.6, 'n', 'w', true);
   house('H5', -6, 24, 9.6, 6.2, 'n', 'e');
 
   // ---- Chuồng trâu ----
   wall('x', -4.6, 25.4, 30.6, 2.2, 'barn'); wall('x', 1, 25.4, 30.6, 2.2, 'barn'); wall('z', 30.6, -4.6, 1, 2.2, 'barn');
   box(29.1, -2.6, 1.1, 2.3, 1.4, 'buffalo');
-  locker(29.8, 0.2, -1, 0);
 
   // ---- Miếu nhỏ góc tây bắc ----
   box(-28.6, -28.4, 2.4, 2, 2.2, 'shrine');
@@ -100,22 +102,52 @@
   wall('z', -13.6, 19.5, 27.5, L, 'low'); wall('x', 28, 4.5, 15, L, 'low');
 
   // ---- Đống rơm, bụi chuối, cau, chum nước ----
-  [[-15.6, -1.2], [15.4, -2], [-29, -1.4], [27.5, 20.5], [11, -28], [-21, 23], [-14, -27.5]].forEach(([x, z]) => circle(x, z, 1.5, 3, 'straw'));
-  [[-29.5, 14], [29.6, -9], [-10, 14.5], [21.5, 29], [-17.5, 29.5], [29.8, 5], [19, -23], [-8.5, -8.5], [9.5, 9.5], [2.5, 14], [-25, -22]].forEach(([x, z]) => circle(x, z, 0.75, 2.4, 'banana'));
+  [[-15.6, -1.2], [15.4, -2], [-29, -1.4], [27.5, 20.5], [11, -28], [-14, -27.5]].forEach(([x, z]) => circle(x, z, 1.5, 3, 'straw'));
+  [[-29.5, 14], [29.6, -9], [-10, 14.5], [21.5, 29], [-17.5, 29.5], [29.8, 6.5], [19, -23], [-8.5, -8.5], [9.5, 9.5], [2.5, 14], [-25, -22]].forEach(([x, z]) => circle(x, z, 0.75, 2.4, 'banana'));
   [[-11, -5], [11, -5.5], [-11.5, 3], [11.4, 2.4], [4.5, -12], [-4.5, -12], [22, 24], [-26, 29]].forEach(([x, z]) => circle(x, z, 0.2, 7, 'areca'));
   [[-15.4, -16.8], [-15.4, -15.6], [15.5, -17.2], [17.4, 13.8], [-16.4, 13.4], [-0.3, 27.4]].forEach(([x, z]) => circle(x, z, 0.5, 1.1, 'jar'));
 
-  // ---- Tủ trốn ngoài trời (tủ gỗ cũ kê dưới hiên, trong ngõ, cạnh ao) ----
-  locker(-31, -9, 1, 0); locker(-30.9, 5, 1, 0); locker(-9, -29.8, 0, 1); locker(24, -29.9, 0, 1);
-  locker(30.9, 15.5, -1, 0); locker(19.8, 30.6, 0, -1); locker(-12, 30.6, 0, -1); locker(-29.8, 25, 1, 0);
-  locker(13.6, -5.2, 1, 0); locker(-13.8, 6.4, 1, 0); locker(6.6, 13, 0, 1);
+  hide('rom', -21.5, 21.8, 0.6, -0.8); hide('bui', 6, 14.5, -0.8, -0.6);
 
-  /** Sáu điểm xuất phát rải đều quanh làng. */
-  const spawns = [[-27, -8], [25, -20], [0, -11.5], [-25, 20.5], [27, 26], [3, 29]].map(([x, z]) => ({ x, z, a: Math.atan2(x, z) }));
-  /** Chỗ máy cưa có thể rơi xuống. */
-  const drops = [[0, 5], [0, -8.5], [-9, -1.5], [8.5, 0.5], [-7, 12], [10, -13]].map(([x, z]) => ({ x, z }));
+  // ---- Đồ đạc trong xóm: xe bò, đống củi, chồng gạch, chuồng gà, lu nước, rào tre ----
+  box(-11, 18, 3, 1.5, 1.2, 'cart'); box(17, -8.6, 2.6, 1, 1.3, 'wood'); box(-17.5, -7.4, 2.4, 0.9, 1.3, 'wood');
+  box(-6.5, 11.4, 1.6, 1.1, 1.1, 'bricks'); box(19.5, 2, 1.7, 1.1, 1.1, 'bricks'); box(-29.5, -10, 2, 1.6, 1.5, 'coop'); box(12.5, 14.6, 2, 1.6, 1.5, 'coop');
+  box(-27, 1, 3, 1.5, 1.2, 'cart'); box(24.5, -26, 2.6, 1, 1.3, 'wood'); box(-3.5, 17.6, 2.6, 1, 1.3, 'wood');
+  wall('z', 5, -10.4, -5.2, 1.2, 'fence'); wall('x', -10.6, -9.5, -4, 1.2, 'fence'); wall('z', -24.5, 25, 31, 1.2, 'fence'); wall('x', 14.8, 17, 26, 1.2, 'fence'); wall('z', 24.6, -24, -19, 1.2, 'fence');
+  // bìa rừng: rào tre đứt quãng, bốn lối đi sang
+  wall('z', 33, -31, -21, 1.2, 'fence'); wall('z', 33, -17, -7, 1.2, 'fence'); wall('z', 33, 2.5, 11, 1.2, 'fence'); wall('z', 33, 15.5, 25, 1.2, 'fence');
+
+  // ---- Rừng rậm: lều thợ săn, chỗ nấp, thân cây đổ, tảng đá, gò mối, cây lớn ----
+  house('H6', 77, -15, 7.4, 5.6, 's', 'w', true);
+  hide('goc', 45.5, -21, 0.6, 0.8); hide('hang', 65, 23.5, -0.6, -0.8); hide('goc', 86, 11, -1, 0); hide('bui', 54, 2.6, 0, 1);
+  box(41, 8, 6, 0.9, 0.95, 'log'); box(60, -9, 0.9, 7, 0.95, 'log'); box(72, 6.5, 7, 0.9, 0.95, 'log'); box(52, 20, 0.9, 6, 0.95, 'log'); box(88, -4, 6, 0.9, 0.95, 'log'); box(57, -26, 7, 0.9, 0.95, 'log'); box(80, 26, 0.9, 6, 0.95, 'log');
+  [[38.5, -11, 1.5], [49, -7.5, 1.9], [62, 12, 1.7], [69, -24, 2], [75, 17, 1.6], [91, -22, 1.9], [91.5, 24, 2], [44, 27.5, 1.7], [57.5, 9.5, 1.2], [69.5, -4, 1.3], [84, -27.5, 1.4]].forEach(([x, z, r]) => circle(x, z, r, r * 1.25, 'rock'));
+  [[43, 2], [51.5, -15], [66, 3.5], [80, 4], [70, 27.5], [92, 3.5], [38, 20.5]].forEach(([x, z]) => circle(x, z, 0.85, 1.7, 'mound'));
+  [[63.5, -19], [61, -16.6], [66, -16.4]].forEach(([x, z]) => circle(x, z, 0.55, 2.6, 'ruin')); box(63.5, -14.2, 3, 0.8, 0.9, 'ruinwall');
+
+  /** Đường mòn trong rừng (cũng để tô màu đất); cây không mọc trên đường. */
+  const trails = [[28, -4, 40, -3], [40, -3, 55, -2], [55, -2, 66, -10], [66, -10, 77, -10], [77, -10, 90, -14], [55, -2, 63, 6], [63, 6, 77, 11], [77, 11, 92, 14], [40, -3, 45, 14], [45, 14, 59, 17], [59, 17, 61, 29], [33, 13.2, 45, 14], [33, -19, 48, -17], [48, -17, 55, -2], [77, -10, 77, 11], [33, 28, 45, 23], [45, 23, 45, 14], [77, 11, 86, 29], [48, -17, 52, -29], [77, -10, 74, -29]];
+  const segDist = (x, z, [ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+  const trailDist = (x, z) => Math.min(...trails.map((q) => segDist(x, z, q)));
+  /** Cây rừng rải theo hạt giống cố định, để máy chủ và mọi trình duyệt ra cùng một khu rừng. */
+  let seed = 20261225;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const gap = (x, z) => { let d = Infinity; for (const c of circles) d = Math.min(d, Math.hypot(x - c.x, z - c.z) - c.r); for (const b of boxes) d = Math.min(d, Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2), Math.max(0, Math.abs(z - b.z) - b.d / 2))); return d; };
+  for (let k = 0, n = 0; k < 6000 && n < 190; k++) {
+    const x = 35 + rnd() * 60, z = -31 + rnd() * 62, big = rnd() < 0.75, rad = big ? 0.32 + rnd() * 0.38 : 0.95;
+    if (trailDist(x, z) < 1.3 + rad || gap(x, z) < rad + 1.5 || lockers.some((l) => Math.hypot(x - l.sx, z - l.sz) < 2.6 + rad)) continue;
+    if (houses.some((h) => Math.abs(x - h.x) < h.w / 2 + 1.6 && Math.abs(z - h.z) < h.d / 2 + 2)) continue;
+    circle(x, z, rad, big ? 9 : 1.35, big ? 'tree' : 'shrub'); n++;
+  }
+
+  const facing = (x, z) => Math.atan2(x - 30, z); // nhìn về phía bìa rừng
+  /** Sáu điểm xuất phát: ba trong xóm, ba trong rừng. */
+  const spawns = [[-27, -8], [0, -11.5], [3, 29], [48, -17], [59, 17], [84, 12.6]].map(([x, z]) => ({ x, z, a: facing(x, z) }));
+  /** Chỗ máy cưa có thể rơi: quanh giữa bản đồ để ai cũng có cơ hội. */
+  const drops = [[8.5, 0.5], [10, -13], [30.8, -5.5], [36, 13.4], [40, -3], [45, 14], [55, -2], [0, 5]].map(([x, z]) => ({ x, z }));
   /** Điểm đi dạo cho người chơi máy. */
-  const pois = [[0, 7], [0, -9], [-9, 0], [9, 0], [0, -18], [-21, -12.5], [-22, 9], [21, -13], [23, 9], [-6, 24], [-24, -26], [16, -27], [26, 24], [-25, 27], [-20, 20], [2, 18], [20, 15.5], [27, -2], [-23, -1.5], [20, -2], [-10, -14], [10.4, -14], [0, -28], [-29, -18], [29.5, -20]].map(([x, z]) => ({ x, z }));
+  const pois = [[0, 7], [0, -9], [-9, 0], [9, 0], [0, -18], [-21, -12.5], [-22, 9], [21, -13], [23, 9], [-6, 24], [-24, -26], [16, -27], [26, 24], [-25, 27], [-20, 18.8], [2, 18], [27, -2], [-23, -1.5], [-10, -14], [0, -28], [-29, -18], [29.5, -20],
+    [40, -3], [45, 14], [55, -2], [66, -10], [77, -10.5], [90, -14], [63, 6], [77, 11], [92, 14], [59, 17], [61, 29], [48, -17], [45, 23], [86, 29], [52, -29], [74, -29], [77, -15], [36, 28], [36, -19]].map(([x, z]) => ({ x, z }));
 
   // ---------- Va chạm ----------
   /** Đẩy hình tròn bán kính r ra khỏi mọi vật cản. Trả về [x, z]. */
@@ -175,24 +207,24 @@
   }
 
   // ---------- Tìm đường (A* trên lưới 0,5 m) ----------
-  const CELL = 0.5, N = (HALF * 2) / CELL, PAD = 0.4;
-  const free = new Uint8Array(N * N);
-  const wx = (i) => -HALF + (i + 0.5) * CELL;
-  const ix = (v) => Math.max(0, Math.min(N - 1, Math.floor((v + HALF) / CELL)));
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const [x, z] = [wx(i), wx(j)];
+  const CELL = 0.5, N = (X1 - X0) / CELL, NZ = (Z1 - Z0) / CELL, PAD = 0.4;
+  const free = new Uint8Array(N * NZ);
+  const wx = (i) => X0 + (i + 0.5) * CELL, wz = (j) => Z0 + (j + 0.5) * CELL;
+  const ix = (v) => Math.max(0, Math.min(N - 1, Math.floor((v - X0) / CELL))), iz = (v) => Math.max(0, Math.min(NZ - 1, Math.floor((v - Z0) / CELL)));
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) {
+    const [x, z] = [wx(i), wz(j)];
     let ok = 1;
     for (const b of boxes) if (Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2), Math.max(0, Math.abs(z - b.z) - b.d / 2)) < PAD) { ok = 0; break; }
     if (ok) for (const c of circles) if (Math.hypot(x - c.x, z - c.z) < c.r + PAD) { ok = 0; break; }
     free[j * N + i] = ok;
   }
   function nearestFree(x, z) {
-    const ci = ix(x), cj = ix(z);
+    const ci = ix(x), cj = iz(z);
     let best = -1, bd = Infinity;
     for (let r = 0; r < 12; r++) {
       for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
-        if (i < 0 || j < 0 || i >= N || j >= N || Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || !free[j * N + i]) continue;
-        const d = Math.hypot(wx(i) - x, wx(j) - z);
+        if (i < 0 || j < 0 || i >= N || j >= NZ || Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || !free[j * N + i]) continue;
+        const d = Math.hypot(wx(i) - x, wz(j) - z);
         if (d < bd) { bd = d; best = j * N + i; }
       }
       if (best >= 0) return best;
@@ -201,10 +233,10 @@
   }
   function clearLine(x0, z0, x1, z1) {
     const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.2) || 1;
-    for (let k = 0; k <= n; k++) if (!free[ix(z0 + (z1 - z0) * k / n) * N + ix(x0 + (x1 - x0) * k / n)]) return false;
+    for (let k = 0; k <= n; k++) if (!free[iz(z0 + (z1 - z0) * k / n) * N + ix(x0 + (x1 - x0) * k / n)]) return false;
     return true;
   }
-  const G = new Float32Array(N * N), FROM = new Int32Array(N * N);
+  const G = new Float32Array(N * NZ), FROM = new Int32Array(N * NZ);
   /** Đường đi [{x,z},...] từ (x0,z0) tới (x1,z1), hoặc null nếu không tới được. */
   function path(x0, z0, x1, z1) {
     const s = nearestFree(x0, z0), e = nearestFree(x1, z1);
@@ -224,7 +256,7 @@
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue;
         const a = i + di, b = j + dj;
-        if (a < 0 || b < 0 || a >= N || b >= N || !free[b * N + a]) continue;
+        if (a < 0 || b < 0 || a >= N || b >= NZ || !free[b * N + a]) continue;
         if (di && dj && (!free[j * N + a] || !free[b * N + i])) continue;
         const g = G[k] + (di && dj ? 1.414 : 1), n = b * N + a;
         if (g < G[n]) { G[n] = g; FROM[n] = k; push([g + H(n), n]); }
@@ -232,7 +264,7 @@
     }
     if (!found) return null;
     const pts = [];
-    for (let k = e; k >= 0; k = FROM[k]) pts.push({ x: wx(k % N), z: wx((k / N) | 0) });
+    for (let k = e; k >= 0; k = FROM[k]) pts.push({ x: wx(k % N), z: wz((k / N) | 0) });
     pts.reverse();
     // kéo thẳng những đoạn không vướng
     const out = [pts[0]]; let a = 0;
@@ -244,7 +276,7 @@
     return out;
   }
 
-  const MAP = { HALF, boxes, circles, houses, lockers, spawns, drops, pois, lampSpots, collide, slide, sees, path, nearestFree };
+  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, drops, pois, lampSpots, collide, slide, sees, path, nearestFree };
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
   else root.DB_MAP = MAP;
 })(typeof window !== 'undefined' ? window : this);

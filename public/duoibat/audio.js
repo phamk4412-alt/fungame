@@ -52,6 +52,7 @@ export class Sound {
   step(x, z, run, self) { if (!this.ctx) return; const d = self ? this.out : this.at(x, z, run ? 20 : 10), v = (run ? 0.3 : 0.16) * (self ? 0.45 : 1.3); this.noise(run ? 330 : 260, 1, 0.09, v, 'lowpass', d); this.noise(1900, 1.2, 0.05, v * 0.25, 'bandpass', d, 0.012); }
   door(x, z) { const d = this.at(x, z); this.tone(190, 330, 0.24, 0.13, 'sawtooth', d); this.noise(420, 1, 0.12, 0.5, 'lowpass', d, 0.24); }
   creak(x, z) { const d = this.at(x, z, 20); this.tone(240, 390, 0.4, 0.13, 'sawtooth', d); this.tone(400, 210, 0.35, 0.1, 'sawtooth', d, 0.45); }
+  rustle(x, z) { const d = this.at(x, z, 22); for (let i = 0; i < 6; i++) this.noise(2200 + Math.random() * 2600, 0.8, 0.12, 0.32, 'bandpass', d, i * 0.07 + Math.random() * 0.03); }
   rattle(x, z) { const d = this.at(x, z); for (let i = 0; i < 5; i++) this.noise(600, 1.5, 0.07, 0.6, 'lowpass', d, i * 0.17); }
   pull(x, z) { const d = this.at(x, z, 40); for (let i = 0; i < 3; i++) { this.noise(900, 0.8, 0.28, 0.6, 'bandpass', d, i * 0.75); this.tone(50, 95, 0.3, 0.35, 'sawtooth', d, i * 0.75 + 0.05); } }
   scream(x, z) { const d = this.at(x, z, 60); this.tone(720, 1250, 0.18, 0.28, 'sawtooth', d); this.tone(1250, 380, 0.85, 0.28, 'sawtooth', d, 0.17); this.noise(1700, 2, 0.9, 0.4, 'bandpass', d, 0.05); }

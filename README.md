@@ -345,15 +345,15 @@ Muốn đổi số chip ban đầu, mức blind hay thời gian mỗi lượt, s
 
 ## Đuổi Bắt (`/duoibat/`)
 
-Trốn sát nhân trong làng quê ban đêm, góc nhìn thứ nhất, low-poly, tối đa 6 người một phòng. Thiếu người thì máy chơi thay (chủ phòng tắt được).
+Trốn sát nhân ban đêm trên map 128 × 64 m gồm một xóm nhỏ kế bên rừng rậm, góc nhìn thứ nhất, low-poly, tối đa 6 người một phòng. Thiếu người thì máy chơi thay (chủ phòng tắt được).
 
 1. **30 giây đầu:** 6 người xuất phát rải rác quanh làng và chạy tự do.
 2. **Máy cưa rơi xuống:** cột sáng cam báo chỗ rơi. Ai chạm vào trước sẽ thành sát nhân, cả phòng được báo tên. Sau 25 giây không ai nhặt thì nó về tay người đứng gần nhất.
 3. **3 phút truy sát:** sát nhân chém một nhát là hạ một người. Hạ hết thì sát nhân thắng, hết giờ còn ai sống thì phe trốn thắng. Người bị hạ xem người khác chơi tiếp.
-4. **19 tủ trốn:** mỗi tủ chứa một người. Sát nhân mở tủ mất 0,9 giây, có người trong đó là bắt được. Trốn quá 20 giây thì tủ kêu cót két. Sát nhân cũng tự nấp trong tủ được, khi đó máy cưa im tiếng.
+4. **10 chỗ nấp** rải khắp map (tủ gỗ, đống rơm, gốc cây rỗng, bụi rậm, hang đá), mỗi chỗ một người. Người trốn thấy chỗ nấp có viền sáng, sát nhân thì không. Sát nhân lục chỗ nấp mất 0,9 giây, có người trong đó là bắt được. Nấp quá 20 giây thì phát ra tiếng. Sát nhân cũng tự nấp được, tối đa 10 giây rồi tự chui ra, khi đó máy cưa im tiếng.
 5. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
 
-Phím: `W A S D` đi, `Shift` chạy (tốn sức), `Space` nhảy, `C` ngồi (đi không ra tiếng), `E` tủ, chuột trái chém, `F` sát nhân tự nấp, `Enter` nhắn tin. Điện thoại có cần gạt và nút bấm. Đổi thời gian, tốc độ, tầm chém, độ giỏi của máy trong `public/duoibat/config.js`. Kiểm thử: `tests/duoibat.test.js`.
+Phím: `W A S D` đi, `Shift` chạy (tốn sức), `Space` nhảy, `C` ngồi (đi không ra tiếng), `F` ra vào chỗ nấp, sát nhân: chuột trái chém, `E` lục chỗ nấp, `Enter` nhắn tin. Điện thoại có cần gạt và nút bấm. Đổi thời gian, tốc độ, tầm chém, độ giỏi của máy trong `public/duoibat/config.js`. Kiểm thử: `tests/duoibat.test.js`.
 
 ## Thao Trường Kỹ Năng (`public/thaotruong/`)
 

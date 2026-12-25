@@ -76,7 +76,7 @@ function thinkSurvivor(g, p, dt) {
     }
     if (!seen && ai.hideI === undefined && g.t > (ai.lookT || 0)) {
       ai.lookT = g.t + 2;
-      const near = g.map.lockers.filter((l) => !g.lockerUser[l.i] && Math.hypot(l.sx - p.x, l.sz - p.z) < 13 && Math.hypot(l.sx - k.x, l.sz - k.z) > 9);
+      const near = g.map.lockers.filter((l) => !g.lockerUser[l.i] && Math.hypot(l.sx - p.x, l.sz - p.z) < 24 && Math.hypot(l.sx - k.x, l.sz - k.z) > 9);
       if (near.length && g.rng() < 0.55) ai.hideI = pick(g, near).i;
     }
     if (seen && d < 8) ai.hideI = undefined;
@@ -132,7 +132,7 @@ function thinkKiller(g, p, dt) {
   // lùng sục: hướng về phía có người nhưng không biết chính xác
   if (!ai.goal) {
     const s = g.survivors.length ? pick(g, g.survivors) : p;
-    const near = g.map.pois.filter((q) => dist(q, s) < 15);
+    const near = g.map.pois.filter((q) => dist(q, s) < 18);
     ai.goal = pick(g, near.length && g.rng() < B.patrolBias ? near : g.map.pois);
   }
   if (go(g, p, ai.goal.x, ai.goal.z, speed(g, p, false, dt), dt)) {

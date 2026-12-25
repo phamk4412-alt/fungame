@@ -197,7 +197,7 @@ class Game {
     this.checkEnd();
   }
 
-  // ---------- Tủ trốn ----------
+  // ---------- Chỗ nấp ----------
   /** Tủ gần nhất trong tầm với, hoặc -1. */
   lockerNear(p) {
     let best = -1, bd = LK.range;
@@ -206,8 +206,8 @@ class Game {
   }
 
   /**
-   * Bấm vào tủ. mode 'use': người trốn chui vào hoặc chui ra, sát nhân mở kiểm tra.
-   * mode 'hide': sát nhân tự chui vào nấp.
+   * Bấm vào tủ. mode 'use': người trốn chui vào hoặc chui ra, sát nhân lục tìm.
+   * mode 'hide': sát nhân tự chui vào nấp, tối đa killerMaxSec giây.
    */
   locker(id, mode) {
     const p = this.people.get(id);
@@ -216,7 +216,7 @@ class Game {
     const i = this.lockerNear(p);
     if (i < 0) return false;
     const isKiller = id === this.killerId, inside = this.people.get(this.lockerUser[i]);
-    if (isKiller && mode !== 'hide') {
+    if (isKiller && (mode !== 'hide' || inside)) { // đang có người trốn thì chui vào cũng là bắt được
       p.act = { i, end: this.t + LK.checkSec };
       this.emit('check', { i, id });
       return true;
@@ -225,7 +225,7 @@ class Game {
       if (inside.id === this.killerId) { this.leaveLocker(inside); this.emit('jump', { to: id, i }); } else this.emit('full', { to: id, i });
       return false;
     }
-    if (this.t < p.noLockT) return false;
+    if (this.t < p.noLockT) { if (isKiller) this.emit('wait', { to: id, s: Math.ceil(p.noLockT - this.t) }); return false; }
     const l = MAP.lockers[i];
     this.lockerUser[i] = id; p.locker = i; p.lockT = this.t; p.creakT = this.t + LK.quietSec; p.c = 0;
     this.place(p, l.x, l.z, Math.atan2(-l.dx, -l.dz));
@@ -236,7 +236,7 @@ class Game {
   freeLocker(p, move) {
     if (p.locker < 0) return;
     const l = MAP.lockers[p.locker];
-    this.lockerUser[p.locker] = null; p.locker = -1; p.noLockT = this.t + LK.reuseSec;
+    this.lockerUser[p.locker] = null; p.locker = -1; p.noLockT = this.t + (p.id === this.killerId ? LK.killerReuseSec : LK.reuseSec);
     if (move) this.place(p, l.sx, l.sz);
   }
 
@@ -286,6 +286,7 @@ class Game {
       p.hist.push({ t: this.t, x: p.x, z: p.z, c: p.c });
       if (p.hist.length > 16) p.hist.shift();
       if (p.act && this.t >= p.act.end) this.finishCheck(p);
+      if (p.alive && p.locker >= 0 && p.id === this.killerId && this.t - p.lockT >= LK.killerMaxSec) this.leaveLocker(p);
       if (p.alive && p.locker >= 0 && p.id !== this.killerId && this.phase === 'hunt' && this.t >= p.creakT) {
         const l = MAP.lockers[p.locker];
         p.creakT = this.t + LK.creakEverySec;
