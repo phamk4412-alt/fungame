@@ -218,6 +218,16 @@ test('máy chủ chặn dịch chuyển và chạy quá nhanh, cho qua tốc đ�
   assert.strictEqual(bad, 0);
 });
 
+test('mạng khựng 1,5 giây rồi gửi dồn: người đang chạy không bị kéo về, nhưng vẫn chặn chạy nhanh gấp đôi', () => {
+  const g = humansGame(2), p = g.people.get('p0'); g.place(p, 0, 7, 0); let z = 7;
+  const msg = () => ({ x: 0, y: 0, z, a: 0, p: 0, c: 0, q: p.seq }), move = (i, k) => { z += CONFIG.move.run * k * DT * (i % 40 < 20 ? 1 : -1); };
+  for (let i = 0; i < 40; i++) { g.step(DT); move(i, 1); assert.ok(g.setPos('p0', msg())); }
+  const late = []; for (let i = 0; i < 30; i++) { g.step(DT); move(i, 1); late.push(msg()); }
+  for (const m of late) assert.ok(g.setPos('p0', m)); // cả loạt tới cùng lúc
+  let far = 0; const n = 400; for (let i = 0; i < n; i++) { g.step(DT); const o = z; move(i, 2); if (g.setPos('p0', msg())) far += Math.abs(z - o); else z = p.z; }
+  assert.ok(far / (n * DT) < CONFIG.move.run * CONFIG.move.slack * 1.15, 'tốc độ trung bình ' + far / (n * DT));
+});
+
 test('một người vào phòng thì máy chơi thay cho đủ 6; tắt máy thì một người không bắt đầu được', () => {
   const g = new Game({ seed: 3 }); g.addHuman('h', 'Khai', '#fff'); assert.strictEqual(g.start(), null); assert.strictEqual(g.people.size, 6);
   const s = new Game({ seed: 3 }); s.useBots = false; s.addHuman('h', 'Khai', '#fff'); assert.ok(s.start());
@@ -246,7 +256,8 @@ test('phòng mạng: vào phòng, chủ phòng bắt đầu, thoát hết thì x
   assert.ok(!a.out.find((m) => m.type === 'db:room').list[0].name.includes('<'));
   net.handle(b, { type: 'db:start' }); assert.strictEqual(room.game.phase, 'lobby');
   net.handle(a, { type: 'db:start' }); assert.strictEqual(room.game.phase, 'free');
-  net.tick(room); assert.strictEqual(b.out.filter((m) => m.type === 'db:snap').pop().pl.length, 6);
+  { const t0 = room.game.t, now = room.clock || 0; room.clock = now; net.tick(room, now + 90); net.tick(room, now + 180); net.tick(room, now + 300); assert.ok(Math.abs(room.game.t - t0 - 0.3) < 1e-6); } // máy chủ trễ nhịp vẫn chạy đúng giờ
+  net.tick(room, room.clock + 50); assert.strictEqual(b.out.filter((m) => m.type === 'db:snap').pop().pl.length, 6);
   for (const junk of [{ type: 'db:s' }, { type: 'db:swing', a: 'x' }, { type: 'db:locker', mode: {} }, { type: 'db:chat', text: null }, { type: 'db:la' }]) net.handle(a, junk);
   net.close(a); net.close(b); assert.ok(!net.rooms.has('THU1'));
 });

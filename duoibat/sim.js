@@ -129,7 +129,7 @@ class Game {
     const v = [m.x, m.y, m.z, m.a, m.p].map(Number);
     if (!v.every(Number.isFinite)) return false;
     const max = M.run * (id === this.killerId ? M.killerK : 1) * this.boostK(p) * M.slack;
-    p.budget = Math.min(max * 0.6, p.budget + (this.t - p.lastT) * max); p.lastT = this.t;
+    p.budget = Math.min(max * M.stallSec, p.budget + (this.t - p.lastT) * max); p.lastT = this.t;
     const d = Math.hypot(v[0] - p.x, v[2] - p.z);
     const [sx, sz] = MAP.slide(p.x, p.z, v[0], v[2], M.radius - 0.05);
     p.a = wrap(v[3]); p.p = Math.max(-1.5, Math.min(1.5, v[4])); p.c = m.c ? 1 : 0;
@@ -139,7 +139,7 @@ class Game {
       this.emit('fix', { to: id, x: p.x, z: p.z, seq: p.seq });
       return false;
     }
-    p.budget = Math.max(0, p.budget - d);
+    p.budget -= d; // được âm tới -0,3 m, để phần châm chước không cộng dồn thành chạy nhanh
     p.x = sx; p.z = sz;
     return true;
   }

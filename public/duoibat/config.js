@@ -26,6 +26,7 @@
       eye: 1.6,
       eyeCrouch: 0.95,
       slack: 1.3, // máy chủ cho phép nhanh hơn chừng này vì mạng giật
+      stallSec: 2, // mạng khựng tối đa chừng này rồi gửi dồn thì vẫn nhận, không kéo người chơi về
     },
 
     saw: {
