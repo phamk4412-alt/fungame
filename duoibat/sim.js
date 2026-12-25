@@ -52,7 +52,7 @@ class Game {
   get survivors() { return this.alive.filter((p) => p.id !== this.killerId); }
 
   newPerson(id, name, color, bot) {
-    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, lastT: this.t, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
+    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, lastT: this.t, trail: [], pathT: 0, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
   }
 
   /** Thêm người thật. Vào giữa trận thì xem tới trận sau. Trả về false nếu phòng đủ người. */
@@ -117,31 +117,47 @@ class Game {
   /** Máy chủ dời người chơi (xuất phát, vào/ra tủ); máy khách phải nhận vị trí này. */
   place(p, x, z, a) {
     p.x = x; p.z = z; p.y = 0; if (a !== undefined) p.a = a;
-    p.budget = 0.5; p.lastT = this.t; p.seq++; p.hist = [];
+    p.budget = 0.5; p.lastT = this.t; p.seq++; p.hist = []; p.trail = []; p.pathT = 0;
     if (!p.bot) this.emit('fix', { to: p.id, x, z, a: p.a, seq: p.seq });
   }
 
-  /** Người thật báo vị trí; máy chủ kiểm tra tốc độ và tường. false = bị kéo về. */
+  /**
+   * Người thật báo vị trí. Không bao giờ kéo người chơi về: máy chủ ghi lại đường họ đã đi
+   * rồi đi theo với tốc độ hợp lệ, nên gian lận chạy nhanh thì trong trận vẫn chỉ nhanh như người thường.
+   * false = gói tin hỏng.
+   */
   setPos(id, m) {
     const p = this.people.get(id);
     if (!p || !p.alive || p.locker >= 0 || p.act || this.phase === 'lobby') return true;
     if (m.q !== p.seq) return true; // gói tin gửi trước lúc bị dời chỗ
     const v = [m.x, m.y, m.z, m.a, m.p].map(Number);
     if (!v.every(Number.isFinite)) return false;
-    const max = M.run * (id === this.killerId ? M.killerK : 1) * this.boostK(p) * M.slack;
-    p.budget = Math.min(max * 0.6, p.budget + (this.t - p.lastT) * max); p.lastT = this.t;
-    const d = Math.hypot(v[0] - p.x, v[2] - p.z);
-    const [sx, sz] = MAP.slide(p.x, p.z, v[0], v[2], M.radius - 0.05);
     p.a = wrap(v[3]); p.p = Math.max(-1.5, Math.min(1.5, v[4])); p.c = m.c ? 1 : 0;
     p.y = Math.max(0, Math.min(1.2, v[1]));
-    if (d > p.budget + 0.3 || Math.hypot(sx - v[0], sz - v[2]) > 0.5) {
-      p.seq++;
-      this.emit('fix', { to: id, x: p.x, z: p.z, seq: p.seq });
-      return false;
-    }
-    p.budget = Math.max(0, p.budget - d);
-    p.x = sx; p.z = sz;
+    p.trail.push([Math.max(MAP.X0, Math.min(MAP.X1, v[0])), Math.max(MAP.Z0, Math.min(MAP.Z1, v[2]))]);
+    if (p.trail.length > M.trailMax) p.trail.splice(0, p.trail.length - M.trailMax);
+    this.follow(p);
     return true;
+  }
+
+  /** Đi theo đường người chơi đã báo, không nhanh hơn tốc độ cho phép và không xuyên tường. */
+  follow(p) {
+    const max = M.run * (p.id === this.killerId ? M.killerK : 1) * this.boostK(p) * M.slack;
+    p.budget = Math.min(max * M.stallSec, p.budget + (this.t - p.lastT) * max); p.lastT = this.t;
+    while (p.trail.length && p.budget > 1e-6) {
+      const [tx, tz] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), k = d > p.budget ? p.budget / d : 1;
+      const r = M.radius - 0.05, full = MAP.slide(p.x, p.z, tx, tz, r);
+      if (Math.hypot(full[0] - tx, full[1] - tz) > 0.5) { // vướng tường: tìm đường vòng tới chỗ người chơi đang đứng
+        if (this.t < p.pathT) return;
+        p.pathT = this.t + 0.5;
+        const end = p.trail[p.trail.length - 1], way = MAP.path(p.x, p.z, end[0], end[1]);
+        p.trail = way ? way.slice(1).map((n) => [n.x, n.z]) : [];
+        continue;
+      }
+      p.budget = k < 1 ? 0 : p.budget - d; // gán thẳng 0: số lẻ làm tròn có thể lặp mãi không hết
+      [p.x, p.z] = k === 1 ? full : MAP.slide(p.x, p.z, p.x + (tx - p.x) * k, p.z + (tz - p.z) * k, r);
+      if (k === 1) p.trail.shift();
+    }
   }
 
   eye(p) { return { x: p.x, y: p.y + (p.c ? M.eyeCrouch : M.eye), z: p.z }; }
@@ -404,6 +420,7 @@ class Game {
     if (this.phase !== 'end') for (const p of this.people.values()) if (p.bot && p.alive) thinkBot(this, p, dt);
     for (const p of this.people.values()) {
       if (!p.alive) continue;
+      if (p.trail.length && p.locker < 0 && !p.act) this.follow(p);
       p.hist.push({ t: this.t, x: p.x, z: p.z, c: p.c });
       if (p.hist.length > 16) p.hist.shift();
       if (p.act && this.t >= p.act.end) this.finishCheck(p);

@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { Game } = require('./sim');
 
 const TICK = 0.05;
+const MAX_CATCHUP = 40; // số nhịp chạy bù tối đa một lần khi máy chủ bị khựng
 const rooms = new Map(); // code -> { code, game, clients: Map<id, ws>, timer, ver }
 
 function send(ws, msg) {
@@ -25,9 +26,15 @@ function sendRoom(room) {
 }
 
 /** Một nhịp phòng: mô phỏng, gửi sự kiện, ảnh chụp chung và trạng thái riêng. */
-function tick(room) {
+function tick(room, now = performance.now()) {
   const g = room.game;
-  g.step(TICK);
+  // Đi theo đồng hồ thật: hẹn giờ của máy chủ có thể trễ, thiếu nhịp nào thì chạy bù nhịp đó.
+  if (room.clock === undefined) room.clock = now - TICK * 1000;
+  let n = Math.floor((now - room.clock) / (TICK * 1000) + 0.2);
+  if (n > MAX_CATCHUP) { room.clock = now - MAX_CATCHUP * TICK * 1000; n = MAX_CATCHUP; }
+  if (n < 1) return;
+  room.clock += n * TICK * 1000;
+  for (let i = 0; i < n; i++) g.step(TICK);
   if (g.version !== room.ver) sendRoom(room);
   if (g.events.length) {
     const list = g.events.splice(0);

@@ -210,12 +210,30 @@ test('sát nhân rời trận thì máy cưa rơi lại, giờ truy sát vẫn c
   run(g, CONFIG.dropFallSec + 0.2); assert.strictEqual(g.killerId, 'p2'); assert.strictEqual(g.phaseEnd, end);
 });
 
-test('máy chủ chặn dịch chuyển và chạy quá nhanh, cho qua tốc độ bình thường', () => {
-  const g = humansGame(2); g.place(g.people.get('p0'), 0, 7, 0); const p = g.people.get('p0'), msg = (x, z) => ({ x, y: 0, z, a: 0, p: 0, c: 0, q: p.seq });
-  assert.strictEqual(g.setPos('p0', msg(20, 7)), false); assert.ok(Math.abs(p.x) < 0.01);
-  assert.strictEqual(g.setPos('p0', { x: NaN, y: 0, z: 0, a: 0, p: 0, q: p.seq }), false);
-  let z = 7, bad = 0; for (let i = 0; i < 60; i++) { g.step(DT); z += CONFIG.move.run * DT * (i < 30 ? 1 : -1); if (!g.setPos('p0', msg(0, z))) bad++; }
-  assert.strictEqual(bad, 0);
+const at0 = (g, x, z, q) => ({ x, y: 0, z, a: 0, p: 0, c: 0, q: q === undefined ? g.people.get('p0').seq : q });
+const pulled = (g) => g.events.filter((e) => e.type === 'fix').length;
+
+test('đang chạy thì không bao giờ bị kéo về, kể cả khi mạng khựng rồi gửi dồn', () => {
+  const g = humansGame(2), p = g.people.get('p0'); g.place(p, 0, 7, 0); let z = 7; g.events.length = 0;
+  const move = (i) => { z += CONFIG.move.run * DT * (i % 40 < 20 ? 1 : -1); };
+  for (let i = 0; i < 40; i++) { g.step(DT); move(i); assert.ok(g.setPos('p0', at0(g, 0, z))); assert.ok(Math.abs(p.z - z) < 0.01); }
+  for (const lag of [30, 100]) {
+    const late = []; for (let i = 0; i < lag; i++) { g.step(DT); move(i); late.push(at0(g, 0, z)); }
+    for (const m of late) assert.ok(g.setPos('p0', m)); // cả loạt tới cùng lúc
+    run(g, 12); assert.ok(Math.abs(p.z - z) < 0.01); // máy chủ đã đuổi kịp
+  }
+  assert.strictEqual(pulled(g), 0);
+});
+
+test('gian lận: nhảy cóc hay chạy gấp đôi thì vị trí thật vẫn chỉ đi với tốc độ hợp lệ, không xuyên tường', () => {
+  const g = humansGame(2), p = g.people.get('p0'), top = CONFIG.move.run * CONFIG.move.slack; g.place(p, 0, 7, 0); g.events.length = 0;
+  g.setPos('p0', at0(g, 20, 7)); assert.ok(p.x < 1);
+  assert.strictEqual(g.setPos('p0', at0(g, NaN, 0)), false); g.setPos('p0', at0(g, 1e12, -1e12));
+  let far = 0, sec = 30, big = 0; for (let t = 0, i = 0; t < sec; t += DT, i++) {
+    const ox = p.x, oz = p.z; g.step(DT); g.setPos('p0', at0(g, i % 200 < 100 ? 50 : -50, i % 90 < 45 ? 20 : -20)); const d = Math.hypot(p.x - ox, p.z - oz); far += d; big = Math.max(big, d);
+    const [cx, cz] = MAP.collide(p.x, p.z, 0.25); assert.ok(Math.hypot(cx - p.x, cz - p.z) < 0.06, 'trong tường');
+  }
+  assert.ok(far <= top * (sec + CONFIG.move.stallSec) + 1, 'tốc độ ' + far / sec); assert.strictEqual(pulled(g), 0);
 });
 
 test('một người vào phòng thì máy chơi thay cho đủ 6; tắt máy thì một người không bắt đầu được', () => {
@@ -246,7 +264,8 @@ test('phòng mạng: vào phòng, chủ phòng bắt đầu, thoát hết thì x
   assert.ok(!a.out.find((m) => m.type === 'db:room').list[0].name.includes('<'));
   net.handle(b, { type: 'db:start' }); assert.strictEqual(room.game.phase, 'lobby');
   net.handle(a, { type: 'db:start' }); assert.strictEqual(room.game.phase, 'free');
-  net.tick(room); assert.strictEqual(b.out.filter((m) => m.type === 'db:snap').pop().pl.length, 6);
+  { const t0 = room.game.t, now = room.clock || 0; room.clock = now; net.tick(room, now + 90); net.tick(room, now + 180); net.tick(room, now + 300); assert.ok(Math.abs(room.game.t - t0 - 0.3) < 1e-6); } // máy chủ trễ nhịp vẫn chạy đúng giờ
+  net.tick(room, room.clock + 50); assert.strictEqual(b.out.filter((m) => m.type === 'db:snap').pop().pl.length, 6);
   for (const junk of [{ type: 'db:s' }, { type: 'db:swing', a: 'x' }, { type: 'db:locker', mode: {} }, { type: 'db:chat', text: null }, { type: 'db:la' }]) net.handle(a, junk);
   net.close(a); net.close(b); assert.ok(!net.rooms.has('THU1'));
 });
