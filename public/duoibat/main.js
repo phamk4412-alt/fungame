@@ -10,17 +10,17 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('duoibat.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('duoibat.' + k, JSON.stringify(v)); } catch { /* chế độ ẩn danh */ } } };
 const TOUCH = matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search);
-const opt = { sens: store.get('sens', 1), vol: store.get('vol', 0.8), quality: store.get('quality', 'low') };
+const opt = { sens: store.get('sens', 1), vol: store.get('vol', 0.8) };
 
 // ---------- Cảnh ----------
-const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: opt.quality !== 'low', powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(74, 1, 0.06, 320);
 camera.rotation.order = 'YXZ'; scene.add(camera);
-const world = buildWorld(scene, opt.quality);
+const world = buildWorld(scene);
 const hand = new THREE.PointLight('#a9c0d8', 3.4, 13, 1.35); camera.add(hand); // chút sáng quanh mình để không tối đen
-function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio, opt.quality === 'low' ? 1 : 2)); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); }
+function resize() { renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 // máy cưa nằm đất, cột sáng báo chỗ rơi, và máy cưa cầm tay của mình
@@ -132,10 +132,9 @@ $('start').onclick = () => { $('lobbyErr').textContent = ''; snd.start(); send({
 $('bots').onchange = (e) => send({ type: 'db:bots', on: e.target.checked });
 $('copy').onclick = async () => { const u = location.origin + location.pathname + '?room=' + S.room; try { await navigator.clipboard.writeText(u); $('copy').textContent = 'Đã sao chép'; } catch { $('copy').textContent = u; } setTimeout(() => { $('copy').textContent = 'Sao chép link mời bạn'; }, 4000); };
 $('leave1').onclick = $('leave2').onclick = leave;
-$('sens').value = opt.sens; $('vol').value = opt.vol; $('qual').value = opt.quality;
+$('sens').value = opt.sens; $('vol').value = opt.vol;
 $('sens').oninput = (e) => { opt.sens = +e.target.value; store.set('sens', opt.sens); };
 $('vol').oninput = (e) => { opt.vol = +e.target.value; store.set('vol', opt.vol); snd.setVolume(opt.vol); };
-$('qual').onchange = (e) => { opt.quality = e.target.value; store.set('quality', opt.quality); resize(); note('Tải lại trang để đổi hết đồ hoạ'); };
 $('resume').onclick = () => { setPause(false); if (!TOUCH) lock(); };
 function setPause(v) { paused = v; $('pause').hidden = !v; if (v) for (const k in keys) keys[k] = false; }
 

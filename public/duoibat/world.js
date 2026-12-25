@@ -154,7 +154,7 @@ function buildSky(scene) {
 }
 
 /** Rừng: ba dáng cây lớn, vẽ gộp. Vị trí lấy từ map.js. */
-function buildForest(scene, mat, quality) {
+function buildForest(scene, mat) {
   const trees = MAP.circles.filter((c) => c.kind === 'tree'), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0);
   for (let v = 0; v < 3; v++) {
     const b = new Builder(), H = [9, 11, 8][v], bark = ['#40352a', '#4a3f33', '#383126'][v];
@@ -172,7 +172,7 @@ function buildForest(scene, mat, quality) {
   }
   // dương xỉ, lá khô
   const f = new Builder(); for (let i = 0; i < 7; i++) { const a = i * 0.9, c = Math.cos(a), s = Math.sin(a); f.tri([c * 0.05, 0.05, s * 0.05], [c * 0.4 - s * 0.12, 0.42, s * 0.4 + c * 0.12], [c * 0.85, 0.16, s * 0.85], i % 2 ? '#3d6a36' : '#2f5530', 0.15); f.tri([c * 0.05, 0.05, s * 0.05], [c * 0.85, 0.16, s * 0.85], [c * 0.4 + s * 0.12, 0.42, s * 0.4 - c * 0.12], '#35602f', 0.15); }
-  const N = quality === 'low' ? 160 : 520, fi = new THREE.InstancedMesh(f.mesh(mat).geometry, mat, N); let c = 0;
+  const N = 160, fi = new THREE.InstancedMesh(f.mesh(mat).geometry, mat, N); let c = 0;
   for (let i = 0; i < N * 4 && c < N; i++) { const x = 35 + rnd() * 60, z = (rnd() - 0.5) * 62; if (MAP.trailDist(x, z) < 1.2 || MAP.houses.some((h) => Math.abs(x - h.x) < h.w / 2 + 0.8 && Math.abs(z - h.z) < h.d / 2 + 0.8) || MAP.lockers.some((l) => Math.hypot(x - l.sx, z - l.sz) < 1.1)) continue; const s = 0.7 + rnd() * 0.9; q.setFromAxisAngle(up, rnd() * 6); fi.setMatrixAt(c++, m4.compose(V(x, 0, z), q, V(s, s, s))); }
   fi.count = c; fi.receiveShadow = true; fi.frustumCulled = false; scene.add(fi);
 }
@@ -215,13 +215,13 @@ function buildHides(scene, mat) {
 }
 
 /** Dựng toàn cảnh. Trả về các phần cần cập nhật mỗi khung hình. */
-export function buildWorld(scene, quality) {
+export function buildWorld(scene) {
   scene.fog = new THREE.FogExp2('#16212e', 0.021);
   const { dome, moonDir } = buildSky(scene);
   scene.add(new THREE.HemisphereLight('#86a3c4', '#4a4230', 1.9));
   const moon = new THREE.DirectionalLight('#b9d0ea', 2.5);
   moon.position.copy(moonDir).multiplyScalar(95); moon.castShadow = true;
-  const sz = quality === 'low' ? 1024 : 4096; moon.shadow.mapSize.set(sz, sz); moon.shadow.bias = -0.0006; moon.shadow.normalBias = 0.05;
+  const sz = 1024; moon.shadow.mapSize.set(sz, sz); moon.shadow.bias = -0.0006; moon.shadow.normalBias = 0.05;
   moon.position.x += 32; moon.target.position.set(32, 0, 0); scene.add(moon.target);
   Object.assign(moon.shadow.camera, { left: -84, right: 84, top: 62, bottom: -62, near: 2, far: 190 });
   scene.add(moon);
@@ -302,7 +302,7 @@ export function buildWorld(scene, quality) {
   // luỹ tre quanh làng
   const culm = new Builder(); for (let i = 0; i < 5; i++) culm.cyl(0.05, 0.06, 1.75, 5, i % 2 ? COL.bamboo : '#6d8842', 0, 0.9 + i * 1.8, 0);
   for (let i = 0; i < 12; i++) { const a = rnd() * 6.28, y = 3.5 + rnd() * 6; culm.tri([0, y, 0], [Math.cos(a) * 1.3, y + 0.3, Math.sin(a) * 1.3], [Math.cos(a + 0.4) * 1.1, y - 0.2, Math.sin(a + 0.4) * 1.1], rnd() < 0.5 ? COL.leaf : COL.leafDark, 0.2); }
-  const n = quality === 'low' ? 520 : 960, culmGeo = culm.mesh(roofMat).geometry, bam = new THREE.InstancedMesh(culmGeo, roofMat, n), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), eu = new THREE.Euler();
+  const n = 520, culmGeo = culm.mesh(roofMat).geometry, bam = new THREE.InstancedMesh(culmGeo, roofMat, n), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), eu = new THREE.Euler();
   for (let i = 0; i < n; i++) {
     const side = i % 6, o = 32.35 + rnd() * 2.6, t = side < 4 ? 32 + (rnd() - 0.5) * 134 : (rnd() - 0.5) * 70; // 4 phần cạnh dài, 2 phần hai đầu
     let x = side < 4 ? t : side === 4 ? 64 + o : -o, z = side < 2 ? o : side < 4 ? -o : t;
@@ -310,13 +310,13 @@ export function buildWorld(scene, quality) {
     eu.set((rnd() - 0.5) * 0.24, rnd() * 6, (rnd() - 0.5) * 0.24); q4.setFromEuler(eu); const s = 0.8 + rnd() * 0.45;
     bam.setMatrixAt(i, m4.compose(V(x, 0, z), q4, V(s, s, s)));
   }
-  bam.castShadow = quality !== 'low'; bam.frustumCulled = false; scene.add(bam);
+  bam.castShadow = false; bam.frustumCulled = false; scene.add(bam);
 
-  buildForest(scene, roofMat, quality);
+  buildForest(scene, roofMat);
 
   // cỏ
   const tuft = new Builder(); for (let i = 0; i < 4; i++) { const a = i * 1.6; tuft.tri([Math.cos(a) * 0.09, 0, Math.sin(a) * 0.09], [-Math.sin(a) * 0.07, 0, Math.cos(a) * 0.07], [Math.cos(a) * 0.2, 0.34, Math.sin(a) * 0.2], i % 2 ? '#4a6a38' : '#3b5a30', 0.1); }
-  const ng = quality === 'low' ? 900 : 3600, gi = new THREE.InstancedMesh(tuft.mesh(roofMat).geometry, roofMat, ng); let c = 0;
+  const ng = 900, gi = new THREE.InstancedMesh(tuft.mesh(roofMat).geometry, roofMat, ng); let c = 0;
   for (let i = 0; i < ng * 4 && c < ng; i++) { const x = 32 + (rnd() - 0.5) * 128, z = (rnd() - 0.5) * 64; if (!isGrass(x, z) || (Math.abs(x) < 8.8 && z < -14.6 && z > -25)) continue; const p = MAP.collide(x, z, 0.1); if (Math.hypot(p[0] - x, p[1] - z) > 0.01 || MAP.houses.some((h) => Math.abs(x - h.x) < h.w / 2 && Math.abs(z - h.z) < h.d / 2)) continue; const s = 0.6 + rnd() * 0.9; q4.setFromEuler(eu.set(0, rnd() * 6, 0)); gi.setMatrixAt(c++, m4.compose(V(x, 0, z), q4, V(s, s, s))); }
   gi.count = c; gi.receiveShadow = true; gi.frustumCulled = false; scene.add(gi);
 
