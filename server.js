@@ -11,6 +11,7 @@ const pixelFishApi = require('./pixelfish/api');
 const lachanArena = require('./lachan/server');
 const patrolNet = require('./patrol/server');
 const trungSinhNet = require('./trungsinh/server');
+const duoiBatNet = require('./duoibat/server');
 
 const GAMES = { poker: Table, xidach: XiDachTable };
 
@@ -116,6 +117,12 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    // Đuổi Bắt — trốn sát nhân cầm máy cưa trong làng đêm (db:*)
+    if (typeof msg.type === 'string' && msg.type.startsWith('db:')) {
+      duoiBatNet.handle(ws, msg);
+      return;
+    }
+
     if (msg.type === 'join') {
       const code = cleanCode(msg.room) || crypto.randomBytes(3).toString('hex').toUpperCase();
       const room = getRoom(code, msg.game);
@@ -170,6 +177,7 @@ wss.on('connection', (ws) => {
     lachanArena.close(ws);
     patrolNet.close(ws);
     trungSinhNet.close(ws);
+    duoiBatNet.close(ws);
     const room = ws.room;
     if (!room) return;
     room.clients.delete(ws);

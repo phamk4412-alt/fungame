@@ -9,7 +9,7 @@ Hiện có 2 game, chọn khi tạo phòng mới:
 
 Vào phòng bằng link mời thì tự vào đúng game của phòng đó.
 
-Ngoài ra có **🐟 Câu Cá Pixel** (bản cho iPhone, mở ở `/caucapixel/`) **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🧑‍✈️ Cơ Trưởng** (lái máy bay chở khách, mở ở `/cotruong/`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
+Ngoài ra có **🐟 Câu Cá Pixel** (bản cho iPhone, mở ở `/caucapixel/`) **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🧑‍✈️ Cơ Trưởng** (lái máy bay chở khách, mở ở `/cotruong/`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) **🪚 Đuổi Bắt** (trốn sát nhân cầm máy cưa, tối đa 6 người, mở ở `/duoibat/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
 
 ## Tính năng Poker
 
@@ -338,9 +338,22 @@ Gói miễn phí sẽ "ngủ" khi không có ai vào, lần đầu mở có th�
 | `public/caucapixel/` | Giao diện Câu Cá Pixel: cảnh pixel (`scene.js`), hình cá (`sprites.js`), vòng chơi (`game.js`) |
 | `public/` | Giao diện (HTML, CSS, JS), Câu Cá 3D ở `fish.html` (Three.js tải từ CDN) |
 | `trungsinh/`, `public/trungsinh.html`, `public/trungsinh/` | Trùng Sinh: 30 Giây: mô phỏng (`sim.js`), thông số (`config.js`), mạng (`server.js`), hình ảnh 3D (`game.js`) |
+| `duoibat/`, `public/duoibat/` | Đuổi Bắt: luật trận (`sim.js`), người chơi máy (`bots.js`), mạng (`server.js`); thông số (`config.js`), bản đồ và va chạm (`map.js`), làng 3D (`world.js`), nhân vật (`actors.js`), âm thanh (`audio.js`), vòng chơi (`main.js`) |
 | `test.js`, `fish/test.js` | Kiểm thử: `npm test` mô phỏng 2000 ván Poker, 2000 ván Xì dách và luật Câu cá 3D |
 
 Muốn đổi số chip ban đầu, mức blind hay thời gian mỗi lượt, sửa các hằng số ở đầu file `game.js`.
+
+## Đuổi Bắt (`/duoibat/`)
+
+Trốn sát nhân trong làng quê ban đêm, góc nhìn thứ nhất, low-poly, tối đa 6 người một phòng. Thiếu người thì máy chơi thay (chủ phòng tắt được).
+
+1. **30 giây đầu:** 6 người xuất phát rải rác quanh làng và chạy tự do.
+2. **Máy cưa rơi xuống:** cột sáng cam báo chỗ rơi. Ai chạm vào trước sẽ thành sát nhân, cả phòng được báo tên. Sau 25 giây không ai nhặt thì nó về tay người đứng gần nhất.
+3. **3 phút truy sát:** sát nhân chém một nhát là hạ một người. Hạ hết thì sát nhân thắng, hết giờ còn ai sống thì phe trốn thắng. Người bị hạ xem người khác chơi tiếp.
+4. **19 tủ trốn:** mỗi tủ chứa một người. Sát nhân mở tủ mất 0,9 giây, có người trong đó là bắt được. Trốn quá 20 giây thì tủ kêu cót két. Sát nhân cũng tự nấp trong tủ được, khi đó máy cưa im tiếng.
+5. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
+
+Phím: `W A S D` đi, `Shift` chạy (tốn sức), `Space` nhảy, `C` ngồi (đi không ra tiếng), `E` tủ, chuột trái chém, `F` sát nhân tự nấp, `Enter` nhắn tin. Điện thoại có cần gạt và nút bấm. Đổi thời gian, tốc độ, tầm chém, độ giỏi của máy trong `public/duoibat/config.js`. Kiểm thử: `tests/duoibat.test.js`.
 
 ## Thao Trường Kỹ Năng (`public/thaotruong/`)
 
