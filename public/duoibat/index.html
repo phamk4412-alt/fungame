@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Đuổi Bắt: trốn máy cưa trong làng đêm</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪚</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="menu">
+<canvas id="gl"></canvas>
+<div id="shade"></div><div id="danger"></div><div id="blood"></div>
+<div id="slats"><i></i><i></i><i></i><i></i><i></i><b></b></div>
+
+<!-- Vào phòng -->
+<section id="menu">
+  <div class="col">
+    <h1>ĐUỔI<br>BẮT</h1>
+    <p class="lead">30 giây chạy tự do. Rồi một chiếc máy cưa rơi xuống làng, ai nhặt được sẽ thành sát nhân.</p>
+    <form id="joinForm">
+      <label>Tên của bạn<input id="name" maxlength="14" autocomplete="off" placeholder="Ví dụ: Khai"></label>
+      <label>Mã phòng<input id="room" maxlength="8" autocomplete="off" placeholder="LANG1"></label>
+      <div class="lab">Màu áo</div><div id="colors" role="radiogroup" aria-label="Màu áo"></div>
+      <button class="go" type="submit">Vào làng</button>
+      <p id="err" role="alert"></p>
+    </form>
+    <a class="back" href="/">Về trang chính</a>
+  </div>
+  <div class="keys">
+    <p><b>W A S D</b> đi, <b>Shift</b> chạy, <b>Space</b> nhảy, <b>C</b> ngồi</p>
+    <p><b>E</b> chui vào hoặc ra khỏi tủ</p>
+    <p>Sát nhân: <b>chuột trái</b> chém, <b>E</b> mở tủ, <b>F</b> tự nấp trong tủ</p>
+  </div>
+</section>
+
+<!-- Phòng chờ -->
+<section id="lobby" hidden>
+  <div class="col">
+    <h2>Phòng <span id="code"></span></h2>
+    <button id="copy" class="line" type="button">Sao chép link mời bạn</button>
+    <ol id="lobbyList"></ol>
+    <label class="check"><input type="checkbox" id="bots" checked> Thêm người chơi máy cho đủ 6</label>
+    <button id="start" class="go" type="button">Bắt đầu trận</button>
+    <p id="waitHost">Đợi chủ phòng bấm bắt đầu.</p>
+    <p id="lobbyErr" role="alert"></p>
+    <button id="leave1" class="back" type="button">Rời phòng</button>
+  </div>
+</section>
+
+<!-- Trong trận -->
+<div id="hud" hidden>
+  <ul id="roster"></ul>
+  <div id="top"><b id="clock">0:30</b><span id="phase">Chạy tự do</span></div>
+  <div id="banner" role="status"></div>
+  <div id="mark"><i></i><span></span></div>
+  <div id="cross"></div>
+  <div id="prompt"></div>
+  <div id="stam"><i></i></div>
+  <div id="watch"></div>
+  <div id="chat"><div id="msgs"></div><form id="chatForm"><input id="chatIn" maxlength="120" placeholder="Nhắn cả phòng" autocomplete="off"></form></div>
+</div>
+<section id="end" hidden><h2></h2><p></p><small></small></section>
+
+<!-- Nút cảm ứng -->
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button id="tAct" type="button">Tủ</button><button id="tRun" type="button">Chạy</button><button id="tJump" type="button">Nhảy</button><button id="tCrouch" type="button">Ngồi</button><button id="tHide" type="button">Nấp</button>
+  <button id="tMenu" type="button" aria-label="Tạm dừng">II</button>
+</div>
+
+<!-- Tạm dừng -->
+<section id="pause" hidden>
+  <div class="col">
+    <h2>Tạm dừng</h2><p class="lead">Trận vẫn đang chạy.</p>
+    <label>Độ nhạy chuột<input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label>
+    <label>Âm lượng<input type="range" id="vol" min="0" max="1" step="0.05"></label>
+    <label>Đồ hoạ<select id="qual"><option value="high">Đẹp</option><option value="low">Nhẹ máy</option></select></label>
+    <button id="resume" class="go" type="button">Chơi tiếp</button>
+    <button id="leave2" class="back" type="button">Rời phòng</button>
+  </div>
+</section>
+<div id="lost" hidden>Mất kết nối, đang nối lại…</div>
+<script src="config.js"></script><script src="map.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

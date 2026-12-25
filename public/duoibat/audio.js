@@ -1,0 +1,68 @@
+// ĐUỔI BẮT — âm thanh tổng hợp bằng Web Audio, có hướng và khoảng cách: máy cưa, bước chân, cửa tủ, tim đập, dế kêu.
+export class Sound {
+  constructor() { this.ctx = null; this.vol = 0.8; }
+  /** Phải gọi sau một cú bấm của người chơi. */
+  start() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    const c = this.ctx = new C();
+    this.out = c.createGain(); this.out.gain.value = this.vol;
+    const comp = c.createDynamicsCompressor(); this.out.connect(comp); comp.connect(c.destination);
+    const nb = this.nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // gió đêm
+    const w = this.loopNoise(), wf = c.createBiquadFilter(), wg = c.createGain(); wf.type = 'lowpass'; wf.frequency.value = 260; wg.gain.value = 0.1; w.connect(wf).connect(wg).connect(this.out);
+    const lf = c.createOscillator(), lg = c.createGain(); lf.frequency.value = 0.11; lg.gain.value = 0.05; lf.connect(lg).connect(wg.gain); lf.start();
+    this.makeEngine();
+  }
+  setVolume(v) { this.vol = v; if (this.out) this.out.gain.value = v; }
+  loopNoise() { const s = this.ctx.createBufferSource(); s.buffer = this.nb; s.loop = true; s.start(0, Math.random()); return s; }
+  panner(x, y, z, ref = 3, max = 40) {
+    const p = this.ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.refDistance = ref; p.maxDistance = max; p.rolloffFactor = 1;
+    this.move(p, x, y, z); p.connect(this.out); return p;
+  }
+  move(p, x, y, z) { if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); }
+  listen(cam, yaw) {
+    if (!this.ctx) return; const l = this.ctx.listener, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    if (l.positionX) { l.positionX.value = cam.x; l.positionY.value = cam.y; l.positionZ.value = cam.z; l.forwardX.value = fx; l.forwardY.value = 0; l.forwardZ.value = fz; l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0; } else { l.setPosition(cam.x, cam.y, cam.z); l.setOrientation(fx, 0, fz, 0, 1, 0); }
+  }
+  makeEngine() {
+    const c = this.ctx, e = this.eng = { p: this.panner(0, 1, 0, 2, 34), g: c.createGain(), o: [], f: c.createBiquadFilter() };
+    e.g.gain.value = 0; e.f.type = 'lowpass'; e.f.frequency.value = 1500; e.f.connect(e.g).connect(e.p);
+    [['sawtooth', 1, 0.3], ['square', 0.5, 0.22], ['sawtooth', 2.02, 0.13]].forEach(([t, k, v]) => { const o = c.createOscillator(), g = c.createGain(); o.type = t; o.frequency.value = 50 * k; g.gain.value = v; o.connect(g).connect(e.f); o.start(); e.o.push([o, k]); });
+    const n = this.loopNoise(), nf = c.createBiquadFilter(), ng = c.createGain(); nf.type = 'bandpass'; nf.frequency.value = 2300; nf.Q.value = 0.8; ng.gain.value = 0.16; n.connect(nf).connect(ng).connect(e.f);
+    const am = c.createOscillator(), ag = c.createGain(); am.type = 'square'; am.frequency.value = 27; ag.gain.value = 0.12; am.connect(ag).connect(ng.gain); am.start(); e.am = am;
+  }
+  /** Mỗi khung hình: on = máy đang nổ, rev 0..1 = đang rồ ga. */
+  engine(on, x, z, rev, self) {
+    if (!this.ctx) return; const t = this.ctx.currentTime, e = this.eng;
+    e.g.gain.setTargetAtTime(on ? (self ? 0.2 : 0.62) : 0, t, on ? 0.12 : 0.06);
+    if (!on) return; this.move(e.p, x, 1.1, z);
+    const f = 46 + rev * 70 + Math.sin(t * 7) * 2.5; for (const [o, k] of e.o) o.frequency.setTargetAtTime(f * k, t, 0.05);
+    e.am.frequency.setTargetAtTime(24 + rev * 34, t, 0.05); e.f.frequency.setTargetAtTime(1300 + rev * 3200, t, 0.05);
+  }
+  tone(f0, f1, dur, vol, type = 'sine', dest, at = 0) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(dest || this.out); o.start(t); o.stop(t + dur + 0.02);
+  }
+  noise(f, q, dur, vol, type = 'bandpass', dest, at = 0) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime + at, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.01, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl).connect(g).connect(dest || this.out); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
+  }
+  at(x, z, max = 26) { return this.ctx ? this.panner(x, 1, z, 2, max) : null; }
+  step(x, z, run, self) { if (!this.ctx) return; const d = self ? this.out : this.at(x, z, run ? 20 : 10), v = (run ? 0.3 : 0.16) * (self ? 0.45 : 1.3); this.noise(run ? 330 : 260, 1, 0.09, v, 'lowpass', d); this.noise(1900, 1.2, 0.05, v * 0.25, 'bandpass', d, 0.012); }
+  door(x, z) { const d = this.at(x, z); this.tone(190, 330, 0.24, 0.13, 'sawtooth', d); this.noise(420, 1, 0.12, 0.5, 'lowpass', d, 0.24); }
+  creak(x, z) { const d = this.at(x, z, 20); this.tone(240, 390, 0.4, 0.13, 'sawtooth', d); this.tone(400, 210, 0.35, 0.1, 'sawtooth', d, 0.45); }
+  rattle(x, z) { const d = this.at(x, z); for (let i = 0; i < 5; i++) this.noise(600, 1.5, 0.07, 0.6, 'lowpass', d, i * 0.17); }
+  pull(x, z) { const d = this.at(x, z, 40); for (let i = 0; i < 3; i++) { this.noise(900, 0.8, 0.28, 0.6, 'bandpass', d, i * 0.75); this.tone(50, 95, 0.3, 0.35, 'sawtooth', d, i * 0.75 + 0.05); } }
+  scream(x, z) { const d = this.at(x, z, 60); this.tone(720, 1250, 0.18, 0.28, 'sawtooth', d); this.tone(1250, 380, 0.85, 0.28, 'sawtooth', d, 0.17); this.noise(1700, 2, 0.9, 0.4, 'bandpass', d, 0.05); }
+  thud() { this.tone(110, 32, 0.9, 0.7); this.noise(180, 0.7, 0.5, 0.6, 'lowpass'); }
+  crash(x, z) { const d = this.at(x, z, 90); this.tone(120, 35, 0.7, 0.9, 'sine', d); [523, 811, 1290, 1777].forEach((f, i) => this.tone(f, f * 0.97, 0.8 - i * 0.1, 0.14, 'triangle', d, i * 0.015)); }
+  whistle() { this.tone(1500, 260, 1.5, 0.1); }
+  sting() { [98, 104, 139, 147].forEach((f) => this.tone(f, f * 0.94, 2.4, 0.11, 'sawtooth')); this.tone(60, 30, 1.8, 0.6); }
+  drum(n = 1) { for (let i = 0; i < n; i++) { this.tone(130, 55, 0.5, 0.55, 'sine', null, i * 0.26); this.noise(300, 0.8, 0.08, 0.25, 'lowpass', null, i * 0.26); } }
+  tick() { this.tone(880, 860, 0.09, 0.1, 'triangle'); }
+  heart(k) { this.tone(62, 40, 0.16, 0.6 * k); this.tone(54, 36, 0.18, 0.42 * k, 'sine', null, 0.17); }
+  win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.7, 0.13, 'triangle', null, i * 0.15)); }
+  cricket(x, z) { const d = this.at(x, z, 45); for (let i = 0; i < 7; i++) this.tone(4300, 4250, 0.035, 0.05, 'sine', d, i * 0.06); }
+  frog(x, z) { const d = this.at(x, z, 45); this.tone(170, 120, 0.16, 0.16, 'square', d); this.tone(185, 125, 0.2, 0.16, 'square', d, 0.2); }
+}
