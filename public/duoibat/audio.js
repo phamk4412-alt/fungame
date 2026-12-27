@@ -63,7 +63,6 @@ export class Sound {
   drum(n = 1) { for (let i = 0; i < n; i++) { this.tone(130, 55, 0.5, 0.55, 'sine', null, i * 0.26); this.noise(300, 0.8, 0.08, 0.25, 'lowpass', null, i * 0.26); } }
   pick() { this.tone(520, 780, 0.12, 0.14, 'triangle'); this.noise(2600, 1, 0.08, 0.12); }
   heal() { this.tone(440, 660, 0.3, 0.13, 'triangle'); this.tone(660, 880, 0.35, 0.11, 'triangle', null, 0.15); }
-  click() { this.noise(3200, 2, 0.03, 0.3); }
   drink(x, z) { const d = this.at(x, z, 12); this.noise(4200, 0.7, 0.3, 0.3, 'highpass', d); for (let i = 0; i < 3; i++) this.tone(210, 150, 0.1, 0.2, 'sine', d, 0.35 + i * 0.2); }
   whoosh(x, z) { this.noise(900, 0.7, 0.35, 0.5, 'bandpass', this.at(x, z)); }
   fuse(x, z, sec) { this.noise(5200, 1, sec, 0.16, 'highpass', this.at(x, z, 20)); }

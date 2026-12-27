@@ -26,7 +26,7 @@ const at = (g, id, x, z, a = 0) => { const p = g.people.get(id); p.x = x; p.z = 
 console.log('Đuổi Bắt:');
 
 test('điểm xuất phát, chỗ rơi và mọi tủ đều đứng được và đi tới được', () => {
-  const pts = [...MAP.spawns, ...MAP.drops, ...MAP.pois, ...MAP.lockers.map((l) => ({ x: l.sx, z: l.sz }))];
+  const pts = [...MAP.spawns, ...MAP.pois, ...MAP.lockers.map((l) => ({ x: l.sx, z: l.sz }))];
   assert.strictEqual(MAP.spawns.length, CONFIG.players);
   assert.strictEqual(MAP.lockers.length, 10);
   assert.strictEqual(MAP.X1 - MAP.X0, 128); assert.strictEqual(MAP.Z1 - MAP.Z0, 64);
@@ -163,7 +163,7 @@ function holding(kind) { const g = hunting(); g.items = []; const p = g.people.g
 test('rải vật phẩm: mỗi trận đúng 2 băng gạc, mọi món đều đi tới được', () => {
   for (let seed = 1; seed < 9; seed++) {
     const g = humansGame(2, seed), n = (k) => g.items.filter((i) => i.kind === k).length;
-    assert.strictEqual(n('bang'), 2); for (const k of ['den', 'nuoc', 'phao', 'tro']) assert.strictEqual(n(k), IT[k].count);
+    assert.strictEqual(n('bang'), 2); for (const k of ['nuoc', 'phao', 'tro']) assert.strictEqual(n(k), IT[k].count);
     for (const i of g.items) assert.ok(MAP.path(0, 7, i.x, i.z), i.kind + ' ' + i.x + ',' + i.z);
   }
 });
@@ -184,10 +184,19 @@ test('băng gạc: đứng yên 6 giây mới lành; di chuyển hay bị chém 
   p.hp = 2; g.hit(p, k); assert.strictEqual(p.heal, null);
 });
 
-test('đèn pin sáng 5 giây rồi chờ 20 giây; nước tăng lực nhanh hơn 15% trong 10 giây', () => {
-  let { g, p } = holding('den'); g.useItem('p1', 0, 0); assert.strictEqual(g.snapshot().pl.find((q) => q[0] === 'p1')[8], 1);
-  run(g, 5.1); assert.strictEqual(g.snapshot().pl.find((q) => q[0] === 'p1')[8], 0); assert.ok(!g.useItem('p1', 0, 0)); run(g, 19.6); assert.ok(!g.useItem('p1', 0, 0)); run(g, 0.5); assert.ok(g.useItem('p1', 0, 0)); assert.strictEqual(p.inv[0], 'den');
-  ({ g, p } = holding('nuoc')); g.useItem('p1', 0, 0); assert.strictEqual(p.inv[0], null); assert.strictEqual(g.boostK(p), 1.15); run(g, 9.8); assert.strictEqual(g.boostK(p), 1.15); run(g, 0.3); assert.strictEqual(g.boostK(p), 1);
+test('nước tăng lực nhanh hơn 15% trong 10 giây; đèn pin không còn trong game', () => {
+  const { g, p } = holding('nuoc'); g.useItem('p1', 0, 0); assert.strictEqual(p.inv[0], null); assert.strictEqual(g.boostK(p), 1.15);
+  run(g, 9.8); assert.strictEqual(g.boostK(p), 1.15); run(g, 0.3); assert.strictEqual(g.boostK(p), 1); assert.strictEqual(IT.den, undefined);
+});
+
+test('máy cưa rơi ngẫu nhiên khắp map: trận nào cũng khác, ngoài trời, đi tới được, không trúng đầu ai', () => {
+  const spots = []; for (let seed = 1; seed <= 60; seed++) {
+    const g = humansGame(2, seed), d = g.randomDrop(); spots.push(d);
+    assert.ok(MAP.path(0, 7, d.x, d.z)); assert.ok(!MAP.indoors(d.x, d.z)); assert.deepStrictEqual(MAP.collide(d.x, d.z, 0.5), [d.x, d.z]);
+    for (const p of g.alive) assert.ok(Math.hypot(p.x - d.x, p.z - d.z) >= CONFIG.drop.minDist);
+  }
+  assert.strictEqual(new Set(spots.map((d) => d.x.toFixed(1) + ',' + d.z.toFixed(1))).size, 60);
+  const mid = (MAP.X0 + MAP.X1) / 2; for (const west of [true, false]) for (const north of [true, false]) assert.ok(spots.some((d) => (d.x < mid) === west && (d.z < 0) === north));
 });
 
 test('tro làm mù 3 giây, hết mù 5 giây sau mới mù lại được; ném lệch hướng hay quá xa thì trượt', () => {

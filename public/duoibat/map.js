@@ -143,8 +143,9 @@
   const facing = (x, z) => Math.atan2(x - 30, z); // nhìn về phía bìa rừng
   /** Sáu điểm xuất phát: ba trong xóm, ba trong rừng. */
   const spawns = [[-27, -8], [0, -11.5], [3, 29], [48, -17], [59, 17], [84, 12.6]].map(([x, z]) => ({ x, z, a: facing(x, z) }));
-  /** Chỗ máy cưa có thể rơi: quanh giữa bản đồ để ai cũng có cơ hội. */
-  const drops = [[8.5, 0.5], [10, -13], [30.8, -5.5], [36, 13.4], [40, -3], [45, 14], [55, -2], [0, 5]].map(([x, z]) => ({ x, z }));
+  /** Dưới mái nhà, đình hay chuồng trâu: máy cưa từ trời không rơi vào đây. */
+  const ROOFS = [...houses.map((h) => [h.x, h.z, h.w / 2 + 0.8, h.d / 2 + 0.8]), [0, -20, 9.2, 6], [28, -1.8, 3.6, 3.6]];
+  const indoors = (x, z) => ROOFS.some(([hx, hz, w, d]) => Math.abs(x - hx) < w && Math.abs(z - hz) < d);
   /** Điểm đi dạo cho người chơi máy. */
   const pois = [[0, 7], [0, -9], [-9, 0], [9, 0], [0, -18], [-21, -12.5], [-22, 9], [21, -13], [23, 9], [-6, 24], [-24, -26], [16, -27], [26, 24], [-25, 27], [-20, 18.8], [2, 18], [27, -2], [-23, -1.5], [-10, -14], [0, -28], [-29, -18], [29.5, -20],
     [40, -3], [45, 14], [55, -2], [66, -10], [77, -10.5], [90, -14], [63, 6], [77, 11], [92, 14], [59, 17], [61, 29], [48, -17], [45, 23], [86, 29], [52, -29], [74, -29], [77, -15], [36, 28], [36, -19]].map(([x, z]) => ({ x, z }));
@@ -276,7 +277,7 @@
     return out;
   }
 
-  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, drops, pois, lampSpots, collide, slide, sees, path, nearestFree };
+  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, collide, slide, sees, path, nearestFree, indoors };
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
   else root.DB_MAP = MAP;
 })(typeof window !== 'undefined' ? window : this);

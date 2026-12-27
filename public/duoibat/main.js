@@ -21,7 +21,6 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(74, 1, 0.0
 camera.rotation.order = 'YXZ'; scene.add(camera);
 const world = buildWorld(scene);
 const hand = new THREE.PointLight('#a9c0d8', 3.4, 13, 1.35); camera.add(hand); // chút sáng quanh mình để không tối đen
-const torch = new THREE.SpotLight('#ffe9b8', 0, 42, 0.42, 0.55, 1.1); torch.position.set(0.2, -0.2, 0); torch.target.position.set(0, 0, -10); camera.add(torch, torch.target); // đèn pin của mình
 const items = new ItemView(scene);
 function resize() { renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
@@ -101,7 +100,6 @@ function event(e) {
     case 'no': note(e.why); break;
     case 'pick': snd.pick(); note(`Nhặt được ${ITEMS[e.kind].name.toLowerCase()}: ${ITEMS[e.kind].use}`); break;
     case 'healed': snd.heal(); note('Đã băng xong, bạn lành lại rồi'); break;
-    case 'light': snd.click(); break;
     case 'drink': { const a = S.actors.get(e.id); if (e.id === S.id) snd.drink(P.x, P.z); else if (a) snd.drink(a.x, a.z); break; }
     case 'throw': items.throwBang(e); snd.whoosh(e.x0, e.z0); snd.fuse(e.x, e.z, CFG.items.phao.fuseSec); break;
     case 'boom': items.boom(e.x, e.z, CFG.items.phao.burnSec); snd.firecracker(e.x, e.z, CFG.items.phao.burnSec); break;
@@ -138,15 +136,14 @@ function renderInv() {
     }));
   }
   for (const li of $('inv').children) {
-    const kind = inv[li.dataset.i], cd = kind === 'saw' ? Math.max(me.ready, me.cd) : kind === 'den' && !(me.light > 0) ? me.lightCd : 0, txt = cd > 0 ? String(Math.ceil(cd)) : '', sp = li.lastElementChild;
-    if (sp.textContent !== txt) sp.textContent = txt; li.classList.toggle('wait', cd > 0); li.classList.toggle('use', (kind === 'den' && me.light > 0) || (kind === 'bang' && me.heal > 0));
+    const kind = inv[li.dataset.i], cd = kind === 'saw' ? Math.max(me.ready, me.cd) : 0, txt = cd > 0 ? String(Math.ceil(cd)) : '', sp = li.lastElementChild;
+    if (sp.textContent !== txt) sp.textContent = txt; li.classList.toggle('wait', cd > 0); li.classList.toggle('use', kind === 'bang' && me.heal > 0);
   }
 }
 /** Dùng món ở ô i theo hướng đang nhìn. */
 function useSlot(i) {
   const kind = S.me.inv && S.me.inv[i]; if (!kind || !S.me.alive) return;
   if (kind === 'saw') { swing(); return; }
-  if (kind === 'den' && !(S.me.light > 0) && S.me.lightCd > 0) { note(`Đèn pin còn chờ ${Math.ceil(S.me.lightCd)} giây`); return; }
   push(true); send({ type: 'db:use', i, a: P.a });
 }
 function renderLobby() {
@@ -266,7 +263,7 @@ function updateActors(dt, t) {
       const x = far ? q[1] : w[1] + (q[1] - w[1]) * k, z = far ? q[3] : w[3] + (q[3] - w[3]) * k, v = Math.hypot(x - o.x, z - o.z) / Math.max(dt, 1e-3);
       o.v += (Math.min(v, 8) - o.v) * Math.min(1, dt * 10); o.sd += Math.min(v, 8) * dt; if (o.sd > (o.v > 4 ? 2.1 : 1.5) && !q[6]) { o.sd = 0; if (o.v > 1) snd.step(x, z, o.v > 4.2, false); }
       o.x = x; o.z = z; o.y = w[2] + (q[2] - w[2]) * k; o.a = w[4] + wrap(q[4] - w[4]) * k; o.p = q[5]; o.c = q[6];
-      o.m.setKiller(id === S.killer); o.m.g.position.set(o.x, o.y, o.z); o.m.g.rotation.y = o.a; o.m.setLight(!!q[8]); o.m.update(dt, o.v, o.p, o.c, q[7], t);
+      o.m.setKiller(id === S.killer); o.m.g.position.set(o.x, o.y, o.z); o.m.g.rotation.y = o.a; o.m.update(dt, o.v, o.p, o.c, q[7], t);
       const d = Math.hypot(x - camera.position.x, z - camera.position.z); o.m.label.material.opacity = clamp((15 - d) / 4, 0, 1) * (o.c ? 0 : 1); if (id === S.watch) o.m.label.material.opacity = 0;
     }
   }
@@ -349,7 +346,7 @@ function frame(now) { requestAnimationFrame(frame); if (S.manual) return; tick(M
 function tick(dt) {
   T0 += dt; S.est += dt;
   if (playing()) { if (S.me.alive) moveMe(dt); updateActors(dt, T0); }
-  updateCamera(dt, T0); world.update(T0, dt, camera); updateSaw(dt, T0); items.update(dt, T0); torch.intensity = playing() && S.me.alive && S.me.light > 0 ? 90 : 0; if (playing()) updateHud(dt, T0);
+  updateCamera(dt, T0); world.update(T0, dt, camera); updateSaw(dt, T0); items.update(dt, T0); if (playing()) updateHud(dt, T0);
   snd.listen(camera.position, S.me.alive ? P.a : camera.rotation.y);
   ambT -= dt; if (ambT <= 0 && snd.ctx) { ambT = 0.7 + Math.random() * 1.6; const a = Math.random() * 6.28; if (Math.random() < 0.8) snd.cricket(camera.position.x + Math.cos(a) * 22, camera.position.z + Math.sin(a) * 22); else snd.frog(12, 22); }
 }

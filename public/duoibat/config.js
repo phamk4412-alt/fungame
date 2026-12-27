@@ -8,6 +8,7 @@
     freeSec: 30, // chạy tự do đầu trận
     dropMaxSec: 25, // máy cưa nằm đất quá lâu thì tự về tay người đứng gần nhất
     dropFallSec: 1.6, // thời gian máy cưa rơi từ trời xuống
+    drop: { edge: 3, clear: 0.9, minDist: 6 }, // chỗ rơi ngẫu nhiên: cách mép map, khoảng trống quanh máy cưa, cách người gần nhất
     huntSec: 180, // thời gian truy sát; hết giờ mà còn người sống thì phe chạy trốn thắng
     endSec: 12, // bảng kết quả, xong tự vào trận mới
     pickRange: 1.6, // lại gần từng này là nhặt được máy cưa
@@ -58,7 +59,6 @@
     items: {
       pickRange: 1.3,
       bang: { count: 2, useSec: 6, moveTol: 0.5 }, // băng gạc: đứng yên băng 6 giây thì lành một nhát
-      den: { count: 3, onSec: 5, cooldown: 20 }, // đèn pin: sáng 5 giây, tắt rồi chờ 20 giây; mỗi người giữ một cái
       nuoc: { count: 4, sec: 10, speedK: 1.15 }, // nước tăng lực: nhanh hơn 15% trong 10 giây
       phao: { count: 4, range: 16, fuseSec: 1.5, burnSec: 3, botHear: 45 }, // pháo: ném ra xa cho nổ để đánh lạc hướng
       tro: { count: 4, range: 5.5, arc: 0.6, blindSec: 3, immuneSec: 5 }, // tro: mù 3 giây, hết mù thì 5 giây không mù lại được

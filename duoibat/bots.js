@@ -116,7 +116,7 @@ function thinkKiller(g, p, dt) {
   for (const q of g.survivors) {
     const d = dist(p, q);
     const front = Math.abs(Math.atan2(Math.sin(Math.atan2(p.x - q.x, p.z - q.z) - p.a), Math.cos(Math.atan2(p.x - q.x, p.z - q.z) - p.a))) < B.fov;
-    if (d < bd && (front || d < 3 || g.t < q.lightT) && (!q.c || d < 8 || g.t < q.lightT) && g.canSee(p, q)) { bd = d; prey = q; }
+    if (d < bd && (front || d < 3) && (!q.c || d < 8) && g.canSee(p, q)) { bd = d; prey = q; }
   }
   if (g.t < p.readyT) { if (prey) face(p, Math.atan2(p.x - prey.x, p.z - prey.z), dt, 4); return; }
   if (prey) {
