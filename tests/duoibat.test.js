@@ -26,7 +26,7 @@ const at = (g, id, x, z, a = 0) => { const p = g.people.get(id); p.x = x; p.z = 
 console.log('Đuổi Bắt:');
 
 test('điểm xuất phát, chỗ rơi và mọi tủ đều đứng được và đi tới được', () => {
-  const pts = [...MAP.spawns, ...MAP.drops, ...MAP.pois, ...MAP.lockers.map((l) => ({ x: l.sx, z: l.sz }))];
+  const pts = [...MAP.spawns, ...MAP.pois, ...MAP.lockers.map((l) => ({ x: l.sx, z: l.sz }))];
   assert.strictEqual(MAP.spawns.length, CONFIG.players);
   assert.strictEqual(MAP.lockers.length, 10);
   assert.strictEqual(MAP.X1 - MAP.X0, 128); assert.strictEqual(MAP.Z1 - MAP.Z0, 64);
@@ -163,7 +163,7 @@ function holding(kind) { const g = hunting(); g.items = []; const p = g.people.g
 test('rải vật phẩm: mỗi trận đúng 2 băng gạc, mọi món đều đi tới được', () => {
   for (let seed = 1; seed < 9; seed++) {
     const g = humansGame(2, seed), n = (k) => g.items.filter((i) => i.kind === k).length;
-    assert.strictEqual(n('bang'), 2); for (const k of ['den', 'nuoc', 'phao', 'tro']) assert.strictEqual(n(k), IT[k].count);
+    assert.strictEqual(n('bang'), 2); for (const k of ['nuoc', 'phao', 'tro']) assert.strictEqual(n(k), IT[k].count);
     for (const i of g.items) assert.ok(MAP.path(0, 7, i.x, i.z), i.kind + ' ' + i.x + ',' + i.z);
   }
 });
@@ -184,10 +184,45 @@ test('băng gạc: đứng yên 6 giây mới lành; di chuyển hay bị chém 
   p.hp = 2; g.hit(p, k); assert.strictEqual(p.heal, null);
 });
 
-test('đèn pin sáng 5 giây rồi chờ 20 giây; nước tăng lực nhanh hơn 15% trong 10 giây', () => {
-  let { g, p } = holding('den'); g.useItem('p1', 0, 0); assert.strictEqual(g.snapshot().pl.find((q) => q[0] === 'p1')[8], 1);
-  run(g, 5.1); assert.strictEqual(g.snapshot().pl.find((q) => q[0] === 'p1')[8], 0); assert.ok(!g.useItem('p1', 0, 0)); run(g, 19.6); assert.ok(!g.useItem('p1', 0, 0)); run(g, 0.5); assert.ok(g.useItem('p1', 0, 0)); assert.strictEqual(p.inv[0], 'den');
-  ({ g, p } = holding('nuoc')); g.useItem('p1', 0, 0); assert.strictEqual(p.inv[0], null); assert.strictEqual(g.boostK(p), 1.15); run(g, 9.8); assert.strictEqual(g.boostK(p), 1.15); run(g, 0.3); assert.strictEqual(g.boostK(p), 1);
+test('nước tăng lực nhanh hơn 15% trong 10 giây; đèn pin không còn trong game', () => {
+  const { g, p } = holding('nuoc'); g.useItem('p1', 0, 0); assert.strictEqual(p.inv[0], null); assert.strictEqual(g.boostK(p), 1.15);
+  run(g, 9.8); assert.strictEqual(g.boostK(p), 1.15); run(g, 0.3); assert.strictEqual(g.boostK(p), 1); assert.strictEqual(IT.den, undefined);
+});
+
+test('ao: lội qua được, chậm 30% cho cả hai phe; máy cưa có tỉ lệ rơi xuống ao và nhặt được dưới nước', () => {
+  const [x, z] = MAP.slide(12, 16.5, 12, 27, 0.35); assert.ok(Math.abs(x - 12) < 0.01 && Math.abs(z - 27) < 0.01);
+  const g = hunting(), M = CONFIG.move, top = (id) => { const p = g.people.get(id); g.place(p, 12, 18.5, 0); p.budget = 0; p.swim = true; p.trail = [[12, 26, 0]]; const z0 = p.z; g.step(DT); return (p.z - z0) / DT / M.slack / M.run; };
+  assert.ok(Math.abs(top('p1') - 0.7) < 0.01); assert.ok(Math.abs(top('p0') - 0.7 * M.killerK) < 0.01);
+  let n = 0; for (let seed = 1; seed <= 400; seed++) { const d = humansGame(2, seed).randomDrop(); if (MAP.inPond(d.x, d.z)) n++; }
+  assert.ok(Math.abs(n / 400 - CONFIG.drop.pondChance) < 0.03, 'rơi xuống ao ' + n);
+  const h = humansGame(3); run(h, CONFIG.freeSec + 0.1); h.dropSaw(12, 22, 'first'); at(h, 'p1', 12, 20.6); run(h, CONFIG.dropFallSec + 0.2); assert.strictEqual(h.killerId, 'p1');
+});
+
+test('lá sen: đứng dưới 1 giây thì khô, quá thì rơi; rơi rồi phải lên bờ mới đứng lại được; đi bộ xuống ao là lội', () => {
+  const g = humansGame(2), p = g.people.get('p0'), [a, b] = MAP.pads, on = (o, y = 0) => { p.budget = 9; g.setPos('p0', { x: o.x, y, z: o.z, a: 0, p: 0, c: 0, q: p.seq }); }, stay = (o, n) => { for (let i = 0; i < n; i++) on(o); };
+  const bank = { x: 3, z: 22 }; g.place(p, bank.x, bank.z, 0);
+  on({ x: 5, z: 22 }, 0.7); stay(a, 19); assert.ok(!p.swim); on({ x: 7.7, z: 22 }, 0.7); stay(b, 19); assert.ok(!p.swim); assert.strictEqual(g.pondK(p), 1);
+  stay(b, 10); assert.ok(p.swim); assert.strictEqual(g.pondK(p), CONFIG.move.pondK);
+  on({ x: 7.7, z: 22 }, 0.7); stay(a, 2); assert.ok(p.swim); on(bank); assert.ok(!p.swim); on({ x: 5, z: 22 }, 0.7); stay(a, 2); assert.ok(!p.swim);
+  on(bank); on({ x: 4.8, z: 22 }); assert.ok(p.swim);
+  on(bank); for (let i = 0; i < 25; i++) on(a, 0.5); assert.ok(p.swim); // giả vờ bay mãi trên mặt nước
+  // nhảy liền năm lá không nghỉ, gói tin 20 lần/giây lọt mất lúc chạm lá: máy chủ vẫn hiểu là không rơi, với mọi độ lệch nhịp
+  for (let off = 0; off < 3; off++) {
+    g.place(p, 2.6, 22.4, 0); const M = CONFIG.move, stops = [...MAP.pads.slice(0, 5), { x: 20.8, z: 22.6 }]; let x = 4.2, z = 22.4, y = 0, f = off;
+    on({ x: 3.9, z }); for (const o of stops) { let vy = M.jump; y = 0.001; const T = 2 * M.jump / M.gravity, x0 = x, z0 = z; for (let t = 0; y > 0;) { t += 1 / 60; vy -= M.gravity / 60; y = Math.max(0, y + vy / 60); const k = Math.min(1, t / T); x = x0 + (o.x - x0) * k; z = z0 + (o.z - z0) * k; if (++f % 3 === 0) on({ x, z }, +y.toFixed(2)); } }
+    assert.ok(!p.swim, 'lệch nhịp ' + off);
+  }
+  for (const o of MAP.pads) assert.ok(MAP.ponds.some((q) => Math.hypot(o.x - q.x, o.z - q.z) + o.r < q.r));
+});
+
+test('máy cưa rơi ngẫu nhiên khắp map: trận nào cũng khác, ngoài trời, đi tới được, không trúng đầu ai', () => {
+  const spots = []; for (let seed = 1; seed <= 60; seed++) {
+    const g = humansGame(2, seed), d = g.randomDrop(); spots.push(d);
+    assert.ok(MAP.path(0, 7, d.x, d.z)); assert.ok(!MAP.indoors(d.x, d.z)); assert.deepStrictEqual(MAP.collide(d.x, d.z, 0.5), [d.x, d.z]);
+    for (const p of g.alive) assert.ok(Math.hypot(p.x - d.x, p.z - d.z) >= CONFIG.drop.minDist);
+  }
+  assert.strictEqual(new Set(spots.map((d) => d.x.toFixed(1) + ',' + d.z.toFixed(1))).size, 60);
+  const mid = (MAP.X0 + MAP.X1) / 2; for (const west of [true, false]) for (const north of [true, false]) assert.ok(spots.some((d) => (d.x < mid) === west && (d.z < 0) === north));
 });
 
 test('tro làm mù 3 giây, hết mù 5 giây sau mới mù lại được; ném lệch hướng hay quá xa thì trượt', () => {

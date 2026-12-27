@@ -8,7 +8,7 @@ const { thinkBot } = require('./bots');
 const M = CONFIG.move, SAW = CONFIG.saw, LK = CONFIG.locker, IT = CONFIG.items;
 const KINDS = Object.keys(IT).filter((k) => IT[k].count);
 /** Trạng thái vật phẩm của một người lúc đầu trận. */
-const freshItems = () => ({ inv: new Array(CONFIG.slots).fill(null), heal: null, boostT: 0, lightT: 0, lightCdT: 0, blindT: 0, immuneT: 0 });
+const freshItems = () => ({ inv: new Array(CONFIG.slots).fill(null), heal: null, boostT: 0, blindT: 0, immuneT: 0 });
 
 /** Bộ sinh số ngẫu nhiên có hạt giống, để kiểm thử luôn cho cùng kết quả. */
 function makeRng(seed) {
@@ -52,7 +52,7 @@ class Game {
   get survivors() { return this.alive.filter((p) => p.id !== this.killerId); }
 
   newPerson(id, name, color, bot) {
-    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, lastT: this.t, trail: [], pathT: 0, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
+    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, lastT: this.t, trail: [], pathT: 0, swim: false, pad: -1, padN: 0, airN: 0, airY: 0, airFall: false, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
   }
 
   /** Thêm người thật. Vào giữa trận thì xem tới trận sau. Trả về false nếu phòng đủ người. */
@@ -117,7 +117,7 @@ class Game {
   /** Máy chủ dời người chơi (xuất phát, vào/ra tủ); máy khách phải nhận vị trí này. */
   place(p, x, z, a) {
     p.x = x; p.z = z; p.y = 0; if (a !== undefined) p.a = a;
-    p.budget = 0.5; p.lastT = this.t; p.seq++; p.hist = []; p.trail = []; p.pathT = 0;
+    p.budget = 0.5; p.lastT = this.t; p.seq++; p.hist = []; p.trail = []; p.pathT = 0; p.swim = false; p.pad = -1; p.padN = p.airN = p.airY = 0; p.airFall = false;
     if (!p.bot) this.emit('fix', { to: p.id, x, z, a: p.a, seq: p.seq });
   }
 
@@ -134,7 +134,7 @@ class Game {
     if (!v.every(Number.isFinite)) return false;
     p.a = wrap(v[3]); p.p = Math.max(-1.5, Math.min(1.5, v[4])); p.c = m.c ? 1 : 0;
     p.y = Math.max(0, Math.min(1.2, v[1]));
-    p.trail.push([Math.max(MAP.X0, Math.min(MAP.X1, v[0])), Math.max(MAP.Z0, Math.min(MAP.Z1, v[2]))]);
+    p.trail.push([Math.max(MAP.X0, Math.min(MAP.X1, v[0])), Math.max(MAP.Z0, Math.min(MAP.Z1, v[2])), p.y]);
     if (p.trail.length > M.trailMax) p.trail.splice(0, p.trail.length - M.trailMax);
     this.follow(p);
     return true;
@@ -142,28 +142,61 @@ class Game {
 
   /** Đi theo đường người chơi đã báo, không nhanh hơn tốc độ cho phép và không xuyên tường. */
   follow(p) {
-    const max = M.run * (p.id === this.killerId ? M.killerK : 1) * this.boostK(p) * M.slack;
+    const max = M.run * (p.id === this.killerId ? M.killerK : 1) * this.boostK(p) * this.pondK(p) * M.slack;
     p.budget = Math.min(max * M.stallSec, p.budget + (this.t - p.lastT) * max); p.lastT = this.t;
     while (p.trail.length && p.budget > 1e-6) {
-      const [tx, tz] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), k = d > p.budget ? p.budget / d : 1;
+      const [tx, tz, ty] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), k = d > p.budget ? p.budget / d : 1;
       const r = M.radius - 0.05, full = MAP.slide(p.x, p.z, tx, tz, r);
       if (Math.hypot(full[0] - tx, full[1] - tz) > 0.5) { // vướng tường: tìm đường vòng tới chỗ người chơi đang đứng
         if (this.t < p.pathT) return;
         p.pathT = this.t + 0.5;
         const end = p.trail[p.trail.length - 1], way = MAP.path(p.x, p.z, end[0], end[1]);
-        p.trail = way ? way.slice(1).map((n) => [n.x, n.z]) : [];
+        p.trail = way ? way.slice(1).map((n) => [n.x, n.z, 0]) : [];
         continue;
       }
       p.budget = k < 1 ? 0 : p.budget - d; // gán thẳng 0: số lẻ làm tròn có thể lặp mãi không hết
       [p.x, p.z] = k === 1 ? full : MAP.slide(p.x, p.z, p.x + (tx - p.x) * k, p.z + (tz - p.z) * k, r);
-      if (k === 1) p.trail.shift();
+      if (k === 1) { p.trail.shift(); this.touchPond(p, ty); }
     }
+  }
+
+  /**
+   * Người thật tới một điểm đã báo, ở độ cao y: dưới nước, trên lá sen hay đang nhảy.
+   * Đếm theo gói tin (20 gói/giây) nên mạng giật không làm lá chìm sớm; nới 0,3 giây so với trình duyệt.
+   */
+  touchPond(p, y) {
+    if (!MAP.inPond(p.x, p.z)) { p.swim = false; p.pad = -1; p.padN = p.airN = p.airY = 0; p.airFall = false; return; }
+    if (p.swim) return;
+    if (y > 0.01) { // một cú nhảy chỉ dài khoảng 0,7 giây
+      const bounce = y > p.airY && p.airFall && MAP.padAt(p.x, p.z, M.padGrace + 0.45) >= 0; // vừa chạm lá vừa bật tiếp giữa hai gói tin
+      p.airFall = y < p.airY; p.airY = y; p.airN = bounce ? 1 : p.airN + 1;
+      if (p.airN > 20) p.swim = true;
+      return;
+    }
+    p.airN = 0; p.airY = 0; p.airFall = false;
+    const i = MAP.padAt(p.x, p.z, M.padGrace + 0.15);
+    if (i !== p.pad) { p.pad = i; p.padN = 0; }
+    if (i < 0 || ++p.padN > (M.padSec + 0.3) * 20) p.swim = true;
   }
 
   eye(p) { return { x: p.x, y: p.y + (p.c ? M.eyeCrouch : M.eye), z: p.z }; }
   canSee(a, b) { return b.locker < 0 && MAP.sees(this.eye(a), this.eye(b)); }
 
   // ---------- Máy cưa ----------
+  /** Chỗ rơi ngẫu nhiên khắp map: ngoài trời, trống trải, đi tới được, không rơi trúng đầu ai. */
+  randomDrop() {
+    const D = CONFIG.drop, c = MAP.pois[0], wet = this.rng() < D.pondChance; // rơi xuống ao thì ai giành cũng phải lội chậm
+    for (let i = 0; i < 300; i++) {
+      let x = MAP.X0 + D.edge + this.rng() * (MAP.X1 - MAP.X0 - 2 * D.edge), z = MAP.Z0 + D.edge + this.rng() * (MAP.Z1 - MAP.Z0 - 2 * D.edge);
+      if (wet) { const o = MAP.ponds[(this.rng() * MAP.ponds.length) | 0], a = this.rng() * Math.PI * 2, r = Math.sqrt(this.rng()) * (o.r - 1); x = o.x + Math.cos(a) * r; z = o.z + Math.sin(a) * r; }
+      const s = MAP.collide(x, z, D.clear);
+      if (Math.hypot(s[0] - x, s[1] - z) > 0.01 || MAP.indoors(x, z) || MAP.inPond(x, z) !== wet) continue;
+      if (this.alive.some((p) => Math.hypot(p.x - x, p.z - z) < D.minDist) || !MAP.path(c.x, c.z, x, z)) continue;
+      return { x, z };
+    }
+    return c;
+  }
+
   dropSaw(x, z, why) {
     if (this.killer) this.killer.inv = this.killer.inv.map((v) => (v === 'saw' ? null : v));
     this.killerId = null;
@@ -176,7 +209,7 @@ class Game {
   becomeKiller(p) {
     this.freeLocker(p, true);
     this.spill(p); // sát nhân không dùng vật phẩm, đồ đang cầm rơi lại cho người khác
-    this.killerId = p.id; this.saw = null; p.act = null; p.boostT = p.lightT = 0;
+    this.killerId = p.id; this.saw = null; p.act = null; p.boostT = 0;
     p.inv[0] = 'saw';
     p.readyT = this.t + SAW.startSec;
     if (this.phase === 'drop') { this.phase = 'hunt'; this.phaseEnd = this.t + CONFIG.huntSec; }
@@ -262,7 +295,7 @@ class Game {
     }
     if (this.t < p.noLockT) { if (isKiller) this.emit('wait', { to: id, s: Math.ceil(p.noLockT - this.t) }); return false; }
     const l = MAP.lockers[i];
-    this.lockerUser[i] = id; p.locker = i; p.lockT = this.t; p.creakT = this.t + LK.quietSec; p.c = 0; p.heal = null; this.lightOff(p);
+    this.lockerUser[i] = id; p.locker = i; p.lockT = this.t; p.creakT = this.t + LK.quietSec; p.c = 0; p.heal = null;
     this.place(p, l.x, l.z, Math.atan2(-l.dx, -l.dz));
     this.emit('door', { i, x: l.x, z: l.z });
     return true;
@@ -294,8 +327,10 @@ class Game {
   }
 
   // ---------- Vật phẩm ----------
+  /** Đang lội nước: máy không biết nhảy lá sen nên cứ vào ao là lội. */
+  wading(p) { return p.bot ? MAP.inPond(p.x, p.z) : p.swim; }
+  pondK(p) { return this.wading(p) ? M.pondK : 1; }
   boostK(p) { return this.t < p.boostT ? IT.nuoc.speedK : 1; }
-  lightOff(p) { if (this.t < p.lightT) { p.lightT = this.t; p.lightCdT = this.t + IT.den.cooldown; } }
 
   /** Rải vật phẩm đầu trận, mỗi món một chỗ khác nhau. */
   scatterItems() {
@@ -324,7 +359,6 @@ class Game {
     if (p.id === this.killerId || p.locker >= 0) return;
     for (const it of this.items) {
       if (Math.hypot(p.x - it.x, p.z - it.z) > IT.pickRange) continue;
-      if (it.kind === 'den' && (p.bot || p.inv.includes('den'))) continue;
       const slot = p.inv.indexOf(null);
       if (slot < 0 || (p.bot && p.inv.filter(Boolean).length >= CONFIG.bots.maxItems)) return;
       p.inv[slot] = it.kind; this.items = this.items.filter((q) => q !== it); this.version++;
@@ -346,12 +380,6 @@ class Game {
       return true;
     }
     if (p.locker >= 0 && kind !== 'nuoc') return no('Phải chui ra mới dùng được');
-    if (kind === 'den') {
-      if (this.t < p.lightT || this.t < p.lightCdT) return false;
-      p.lightT = this.t + IT.den.onSec; p.lightCdT = p.lightT + IT.den.cooldown;
-      this.emit('light', { id });
-      return true;
-    }
     if (kind === 'tro' && this.phase !== 'hunt') return no('Chưa có sát nhân để ném');
     p.inv[slot] = null;
     if (kind === 'nuoc') { p.boostT = this.t + IT.nuoc.sec; this.emit('drink', { id }); } else if (kind === 'phao') this.throwBang(p); else this.throwAsh(p);
@@ -437,7 +465,7 @@ class Game {
     this.stepBombs();
     if (this.phase === 'free' && this.t >= this.phaseEnd) {
       this.phase = 'drop'; this.phaseEnd = 0;
-      const d = MAP.drops[(this.rng() * MAP.drops.length) | 0];
+      const d = this.randomDrop();
       this.dropSaw(d.x, d.z, 'first');
     }
     if (this.saw && this.t >= this.saw.landT) {
@@ -466,7 +494,7 @@ class Game {
       t: Math.round(this.t * 1000) / 1000, ph: this.phase, left: this.phaseEnd ? Math.max(0, r(this.phaseEnd - this.t)) : 0,
       k: this.killerId, on: !!(k && k.locker < 0),
       saw: this.saw ? { x: r(this.saw.x), z: r(this.saw.z), fall: Math.max(0, r(this.saw.landT - this.t)) } : null,
-      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r(p.x), r(p.y), r(p.z), r(p.a), r(p.p), p.c, p.act || p.heal ? 1 : 0, this.t < p.lightT ? 1 : 0]),
+      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r(p.x), r(p.y), r(p.z), r(p.a), r(p.p), p.c, p.act || p.heal ? 1 : 0, p.locker < 0 && this.wading(p) ? 1 : 0]),
     };
   }
 
@@ -475,7 +503,7 @@ class Game {
     const p = this.people.get(id);
     if (!p) return { alive: false };
     const left = (t) => Math.max(0, t - this.t);
-    return { hp: p.hp, inv: p.inv, heal: p.heal ? left(p.heal.end) : 0, boost: left(p.boostT), light: left(p.lightT), lightCd: left(p.lightCdT), blind: left(p.blindT), alive: p.alive, locker: p.locker, lockT: p.locker >= 0 ? this.t - p.lockT : 0, act: p.act ? Math.max(0, p.act.end - this.t) : 0, ready: Math.max(0, p.readyT - this.t), cd: Math.max(0, p.swingT - this.t), seq: p.seq };
+    return { hp: p.hp, inv: p.inv, heal: p.heal ? left(p.heal.end) : 0, boost: left(p.boostT), blind: left(p.blindT), alive: p.alive, locker: p.locker, lockT: p.locker >= 0 ? this.t - p.lockT : 0, act: p.act ? Math.max(0, p.act.end - this.t) : 0, ready: Math.max(0, p.readyT - this.t), cd: Math.max(0, p.swingT - this.t), seq: p.seq };
   }
 }
 

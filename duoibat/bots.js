@@ -31,7 +31,7 @@ function speed(g, p, want, dt) {
   const run = want && p.ai.st > 0 && !p.ai.tired;
   p.ai.st = Math.max(0, Math.min(max, p.ai.st + (run ? -dt * (isK ? m.killerDrainK : 1) : dt * m.staminaRegen)));
   if (p.ai.st <= 0) p.ai.tired = true; else if (p.ai.st > max * 0.35) p.ai.tired = false;
-  return (run ? m.run : m.walk) * g.boostK(p) * (isK ? m.killerK * g.cfg.bots.killerK : 1);
+  return (run ? m.run : m.walk) * g.boostK(p) * g.pondK(p) * (isK ? m.killerK * g.cfg.bots.killerK : 1);
 }
 
 function wander(g, p, dt, run) {
@@ -116,7 +116,7 @@ function thinkKiller(g, p, dt) {
   for (const q of g.survivors) {
     const d = dist(p, q);
     const front = Math.abs(Math.atan2(Math.sin(Math.atan2(p.x - q.x, p.z - q.z) - p.a), Math.cos(Math.atan2(p.x - q.x, p.z - q.z) - p.a))) < B.fov;
-    if (d < bd && (front || d < 3 || g.t < q.lightT) && (!q.c || d < 8 || g.t < q.lightT) && g.canSee(p, q)) { bd = d; prey = q; }
+    if (d < bd && (front || d < 3) && (!q.c || d < 8) && g.canSee(p, q)) { bd = d; prey = q; }
   }
   if (g.t < p.readyT) { if (prey) face(p, Math.atan2(p.x - prey.x, p.z - prey.z), dt, 4); return; }
   if (prey) {

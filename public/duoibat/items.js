@@ -7,7 +7,6 @@ const svg = (s) => `<svg viewBox="0 0 48 48" aria-hidden="true">${s}</svg>`;
 export const ITEMS = {
   saw: { name: 'Máy cưa', use: '', svg: svg('<path d="M20 19 42 5l3 4-21 17z" fill="#9aa3a8"/><path d="m21 17 22-14M25 27l21-15" stroke="#5c1712" stroke-width="2" stroke-dasharray="2.5 2"/><path d="M5 28 18 18l9 11-13 11z" fill="#e2601f"/><path d="M9 25 5 17l10-6 5 6M6 31l-3 9 9 3 3-4" fill="none" stroke="#d8d2c0" stroke-width="3" stroke-linejoin="round"/>') },
   bang: { name: 'Băng gạc', use: 'đứng yên 6 giây để lành một nhát', svg: svg('<path d="M20 12h22v24H20z" fill="#cfc7b2"/><ellipse cx="20" cy="24" rx="9" ry="12" fill="#efe8d6"/><ellipse cx="20" cy="24" rx="3" ry="4.5" fill="#8a8373"/><path d="M31 18v12M25.5 24h11" stroke="#b3261a" stroke-width="4.5"/>') },
-  den: { name: 'Đèn pin', use: 'sáng 5 giây, coi chừng bị thấy', svg: svg('<path d="M4 12 18 19v10L4 36z" fill="#f2cf6a" opacity=".75"/><path d="M18 15h7l4 4v10l-4 4h-7z" fill="#d8d2c0"/><path d="M29 20h15v8H29z" fill="#5f6c74"/><path d="M34 17.5h5v3h-5z" fill="#b3261a"/>') },
   nuoc: { name: 'Nước tăng lực', use: 'chạy nhanh hơn 15% trong 10 giây', svg: svg('<path d="M15 9h18l2 4v26l-2 4H15l-2-4V13z" fill="#2f6f9f"/><path d="M15 9h18l2 4H13zM13 39h22l-2 4H15z" fill="#aeb8bc"/><path d="m27 15-9 12h6l-3 10 9-13h-6z" fill="#f2cf6a"/>') },
   phao: { name: 'Pháo', use: 'ném ra xa để đánh lạc hướng', svg: svg('<path d="M6 17h9v22H6zM19.5 17h9v22h-9zM33 17h9v22h-9z" fill="#b3261a"/><path d="M6 21h9M6 35h9M19.5 21h9M19.5 35h9M33 21h9M33 35h9" stroke="#f2cf6a" stroke-width="2.5"/><path d="M10.5 17c0-6 13.5-3 13.5-9M24 17V8M37.5 17c0-6-13.5-3-13.5-9" fill="none" stroke="#d8d2c0" stroke-width="2"/><circle cx="24" cy="6" r="3.5" fill="#ff8a35"/>') },
   tro: { name: 'Tro', use: 'ném vào mặt sát nhân, mù 3 giây', svg: svg('<path d="M12 20c-9 14-4 23 12 23s21-9 12-23z" fill="#8a6f4a"/><path d="M12 20h24l4-7-8 2-4-6-5 5-6-5-2 6-7-2z" fill="#a98a5e"/><path d="M13 20h22" stroke="#5a452b" stroke-width="3"/><path d="M17 31h3M24 35h3M28 28h3M22 27h2" stroke="#d6d6d0" stroke-width="3" stroke-linecap="round"/>') },
@@ -16,12 +15,11 @@ export const ITEMS = {
 const mat = solidMat();
 const BUILD = {
   bang: (b) => b.cyl(0.13, 0.13, 0.2, 10, '#efe8d6', 0, 0, 0, 0, 0, 1.57).box(0.205, 0.05, 0.02, '#b3261a', 0, 0, 0.13).box(0.06, 0.16, 0.02, '#b3261a', 0, 0, 0.13),
-  den: (b) => b.cyl(0.045, 0.045, 0.3, 8, '#5f6c74', 0.06, 0, 0, 0, 0, 1.57).cyl(0.1, 0.05, 0.1, 8, '#d8d2c0', -0.13, 0, 0, 0, 0, 1.57).cyl(0.08, 0.08, 0.01, 8, '#fff0b8', -0.185, 0, 0, 0, 0, 1.57),
   nuoc: (b) => b.cyl(0.08, 0.08, 0.26, 10, '#2f7fb8', 0, 0, 0).cyl(0.07, 0.08, 0.03, 10, '#c4cccf', 0, 0.145, 0).box(0.05, 0.14, 0.02, '#f2cf6a', 0, 0, 0.08),
   phao: (b) => { for (let i = 0; i < 5; i++) b.cyl(0.035, 0.035, 0.2, 6, '#c22f20', -0.16 + i * 0.08, 0, 0).cyl(0.037, 0.037, 0.03, 6, '#f2cf6a', -0.16 + i * 0.08, 0.06, 0); b.box(0.36, 0.015, 0.015, '#d8d2c0', 0, 0.12, 0); },
   tro: (b) => b.cyl(0.1, 0.15, 0.2, 7, '#8a6f4a', 0, 0, 0).cyl(0.13, 0.06, 0.08, 7, '#a98a5e', 0, 0.13, 0).cyl(0.105, 0.105, 0.03, 7, '#5a452b', 0, 0.09, 0),
 };
-const TINT = { bang: '#ffd9cf', den: '#ffe39a', nuoc: '#7cc4ff', phao: '#ff7a5a', tro: '#d8d2c0' };
+const TINT = { bang: '#ffd9cf', nuoc: '#7cc4ff', phao: '#ff7a5a', tro: '#d8d2c0' };
 
 /** Vật phẩm nằm trên map và mọi hiệu ứng dùng đồ. */
 export class ItemView {

@@ -64,7 +64,13 @@
   circle(0, 0, 1.5, 9, 'banyan');
   [[2.6, 1.4], [-2.4, 1.9], [-2, -2.3], [2.2, -2.1]].forEach(([x, z]) => circle(x, z, 0.2, 5, 'root'));
   circle(-9, 8, 1.1, 0.9, 'well');
-  circle(8, 22, 4, 0, 'pond'); circle(12, 22, 5, 0, 'pond'); circle(16, 22, 4, 0, 'pond');
+  /** Ao sen: lội qua được nhưng chậm. */
+  const ponds = [[8, 22, 4], [12, 22, 5], [16, 22, 4]].map(([x, z, r]) => ({ x, z, r }));
+  const inPond = (x, z) => ponds.some((o) => Math.hypot(x - o.x, z - o.z) < o.r);
+  /** Lá sen đứng được, xếp thành đường nhảy: một đường tây sang đông, hai nhánh ra bờ bắc và bờ nam. */
+  const pads = [[6.3, 22.6], [9.2, 21.2], [11.9, 22.8], [14.6, 21.3], [17.6, 22.5], [11.6, 19.4], [12.9, 25.3]].map(([x, z]) => ({ x, z, r: 0.75 }));
+  /** Số thứ tự lá sen dưới chân, -1 nếu không có. grace = phần châm chước ngoài mép lá. */
+  const padAt = (x, z, grace) => pads.findIndex((o) => Math.hypot(x - o.x, z - o.z) < o.r + grace);
   box(5, 5.5, 1.8, 1.1, 0.45, 'table'); box(-5.5, 3.5, 1.8, 0.6, 0.45, 'bench');
 
   // ---- Đình làng (mở mặt nam, có cửa hai bên) ----
@@ -143,8 +149,9 @@
   const facing = (x, z) => Math.atan2(x - 30, z); // nhìn về phía bìa rừng
   /** Sáu điểm xuất phát: ba trong xóm, ba trong rừng. */
   const spawns = [[-27, -8], [0, -11.5], [3, 29], [48, -17], [59, 17], [84, 12.6]].map(([x, z]) => ({ x, z, a: facing(x, z) }));
-  /** Chỗ máy cưa có thể rơi: quanh giữa bản đồ để ai cũng có cơ hội. */
-  const drops = [[8.5, 0.5], [10, -13], [30.8, -5.5], [36, 13.4], [40, -3], [45, 14], [55, -2], [0, 5]].map(([x, z]) => ({ x, z }));
+  /** Dưới mái nhà, đình hay chuồng trâu: máy cưa từ trời không rơi vào đây. */
+  const ROOFS = [...houses.map((h) => [h.x, h.z, h.w / 2 + 0.8, h.d / 2 + 0.8]), [0, -20, 9.2, 6], [28, -1.8, 3.6, 3.6]];
+  const indoors = (x, z) => ROOFS.some(([hx, hz, w, d]) => Math.abs(x - hx) < w && Math.abs(z - hz) < d);
   /** Điểm đi dạo cho người chơi máy. */
   const pois = [[0, 7], [0, -9], [-9, 0], [9, 0], [0, -18], [-21, -12.5], [-22, 9], [21, -13], [23, 9], [-6, 24], [-24, -26], [16, -27], [26, 24], [-25, 27], [-20, 18.8], [2, 18], [27, -2], [-23, -1.5], [-10, -14], [0, -28], [-29, -18], [29.5, -20],
     [40, -3], [45, 14], [55, -2], [66, -10], [77, -10.5], [90, -14], [63, 6], [77, 11], [92, 14], [59, 17], [61, 29], [48, -17], [45, 23], [86, 29], [52, -29], [74, -29], [77, -15], [36, 28], [36, -19]].map(([x, z]) => ({ x, z }));
@@ -208,7 +215,7 @@
 
   // ---------- Tìm đường (A* trên lưới 0,5 m) ----------
   const CELL = 0.5, N = (X1 - X0) / CELL, NZ = (Z1 - Z0) / CELL, PAD = 0.4;
-  const free = new Uint8Array(N * NZ);
+  const free = new Uint8Array(N * NZ), wet = new Uint8Array(N * NZ), WET = 1 / 0.7; // lội nước lâu hơn nên máy cân nhắc đi vòng bờ
   const wx = (i) => X0 + (i + 0.5) * CELL, wz = (j) => Z0 + (j + 0.5) * CELL;
   const ix = (v) => Math.max(0, Math.min(N - 1, Math.floor((v - X0) / CELL))), iz = (v) => Math.max(0, Math.min(NZ - 1, Math.floor((v - Z0) / CELL)));
   for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) {
@@ -216,7 +223,7 @@
     let ok = 1;
     for (const b of boxes) if (Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2), Math.max(0, Math.abs(z - b.z) - b.d / 2)) < PAD) { ok = 0; break; }
     if (ok) for (const c of circles) if (Math.hypot(x - c.x, z - c.z) < c.r + PAD) { ok = 0; break; }
-    free[j * N + i] = ok;
+    free[j * N + i] = ok; wet[j * N + i] = inPond(x, z) ? 1 : 0;
   }
   function nearestFree(x, z) {
     const ci = ix(x), cj = iz(z);
@@ -238,6 +245,14 @@
   }
   const G = new Float32Array(N * NZ), FROM = new Int32Array(N * NZ);
   /** Đường đi [{x,z},...] từ (x0,z0) tới (x1,z1), hoặc null nếu không tới được. */
+  /** Đoạn thẳng giữa hai điểm trên bờ không được cắt ngang ao. */
+  function dryLine(a, b) {
+    if (inPond(a.x, a.z) || inPond(b.x, b.z)) return true;
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.5);
+    for (let i = 1; i < n; i++) if (inPond(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false;
+    return true;
+  }
+
   function path(x0, z0, x1, z1) {
     const s = nearestFree(x0, z0), e = nearestFree(x1, z1);
     if (s < 0 || e < 0) return null;
@@ -258,7 +273,7 @@
         const a = i + di, b = j + dj;
         if (a < 0 || b < 0 || a >= N || b >= NZ || !free[b * N + a]) continue;
         if (di && dj && (!free[j * N + a] || !free[b * N + i])) continue;
-        const g = G[k] + (di && dj ? 1.414 : 1), n = b * N + a;
+        const n = b * N + a, g = G[k] + (di && dj ? 1.414 : 1) * (wet[n] ? WET : 1);
         if (g < G[n]) { G[n] = g; FROM[n] = k; push([g + H(n), n]); }
       }
     }
@@ -270,13 +285,13 @@
     const out = [pts[0]]; let a = 0;
     while (a < pts.length - 1) {
       let b = Math.min(pts.length - 1, a + 40);
-      while (b > a + 1 && !clearLine(pts[a].x, pts[a].z, pts[b].x, pts[b].z)) b--;
+      while (b > a + 1 && !(clearLine(pts[a].x, pts[a].z, pts[b].x, pts[b].z) && dryLine(pts[a], pts[b]))) b--;
       out.push(pts[b]); a = b;
     }
     return out;
   }
 
-  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, drops, pois, lampSpots, collide, slide, sees, path, nearestFree };
+  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, collide, slide, sees, path, nearestFree, indoors, ponds, inPond, pads, padAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
   else root.DB_MAP = MAP;
 })(typeof window !== 'undefined' ? window : this);

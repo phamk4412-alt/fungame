@@ -50,6 +50,8 @@ export class Sound {
   }
   at(x, z, max = 26) { return this.ctx ? this.panner(x, 1, z, 2, max) : null; }
   step(x, z, run, self) { if (!this.ctx) return; const d = self ? this.out : this.at(x, z, run ? 20 : 10), v = (run ? 0.3 : 0.16) * (self ? 0.45 : 1.3); this.noise(run ? 330 : 260, 1, 0.09, v, 'lowpass', d); this.noise(1900, 1.2, 0.05, v * 0.25, 'bandpass', d, 0.012); }
+  splash(x, z, run, self) { if (!this.ctx) return; const d = self ? this.out : this.at(x, z, 22), v = (run ? 0.4 : 0.24) * (self ? 0.5 : 1.3); this.noise(700, 0.8, 0.2, v, 'bandpass', d); this.noise(2600, 0.9, 0.28, v * 0.5, 'bandpass', d, 0.05); this.tone(320, 140, 0.12, v * 0.35, 'sine', d, 0.08); }
+  leaf(x, z, self) { if (!this.ctx) return; const d = self ? this.out : this.at(x, z, 14); this.noise(480, 1, 0.1, self ? 0.2 : 0.4, 'lowpass', d); this.tone(210, 150, 0.09, 0.12, 'sine', d); }
   door(x, z) { const d = this.at(x, z); this.tone(190, 330, 0.24, 0.13, 'sawtooth', d); this.noise(420, 1, 0.12, 0.5, 'lowpass', d, 0.24); }
   creak(x, z) { const d = this.at(x, z, 20); this.tone(240, 390, 0.4, 0.13, 'sawtooth', d); this.tone(400, 210, 0.35, 0.1, 'sawtooth', d, 0.45); }
   rustle(x, z) { const d = this.at(x, z, 22); for (let i = 0; i < 6; i++) this.noise(2200 + Math.random() * 2600, 0.8, 0.12, 0.32, 'bandpass', d, i * 0.07 + Math.random() * 0.03); }
@@ -58,12 +60,12 @@ export class Sound {
   scream(x, z) { const d = this.at(x, z, 60); this.tone(720, 1250, 0.18, 0.28, 'sawtooth', d); this.tone(1250, 380, 0.85, 0.28, 'sawtooth', d, 0.17); this.noise(1700, 2, 0.9, 0.4, 'bandpass', d, 0.05); }
   thud() { this.tone(110, 32, 0.9, 0.7); this.noise(180, 0.7, 0.5, 0.6, 'lowpass'); }
   crash(x, z) { const d = this.at(x, z, 90); this.tone(120, 35, 0.7, 0.9, 'sine', d); [523, 811, 1290, 1777].forEach((f, i) => this.tone(f, f * 0.97, 0.8 - i * 0.1, 0.14, 'triangle', d, i * 0.015)); }
+  plunge(x, z) { const d = this.at(x, z, 90); this.tone(160, 40, 0.6, 0.8, 'sine', d); this.noise(900, 0.6, 0.7, 0.9, 'bandpass', d); this.noise(2800, 0.7, 0.9, 0.5, 'bandpass', d, 0.12); }
   whistle() { this.tone(1500, 260, 1.5, 0.1); }
   sting() { [98, 104, 139, 147].forEach((f) => this.tone(f, f * 0.94, 2.4, 0.11, 'sawtooth')); this.tone(60, 30, 1.8, 0.6); }
   drum(n = 1) { for (let i = 0; i < n; i++) { this.tone(130, 55, 0.5, 0.55, 'sine', null, i * 0.26); this.noise(300, 0.8, 0.08, 0.25, 'lowpass', null, i * 0.26); } }
   pick() { this.tone(520, 780, 0.12, 0.14, 'triangle'); this.noise(2600, 1, 0.08, 0.12); }
   heal() { this.tone(440, 660, 0.3, 0.13, 'triangle'); this.tone(660, 880, 0.35, 0.11, 'triangle', null, 0.15); }
-  click() { this.noise(3200, 2, 0.03, 0.3); }
   drink(x, z) { const d = this.at(x, z, 12); this.noise(4200, 0.7, 0.3, 0.3, 'highpass', d); for (let i = 0; i < 3; i++) this.tone(210, 150, 0.1, 0.2, 'sine', d, 0.35 + i * 0.2); }
   whoosh(x, z) { this.noise(900, 0.7, 0.35, 0.5, 'bandpass', this.at(x, z)); }
   fuse(x, z, sec) { this.noise(5200, 1, sec, 0.16, 'highpass', this.at(x, z, 20)); }
