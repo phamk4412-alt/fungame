@@ -67,6 +67,10 @@
   /** Ao sen: lội qua được nhưng chậm. */
   const ponds = [[8, 22, 4], [12, 22, 5], [16, 22, 4]].map(([x, z, r]) => ({ x, z, r }));
   const inPond = (x, z) => ponds.some((o) => Math.hypot(x - o.x, z - o.z) < o.r);
+  /** Lá sen đứng được, xếp thành đường nhảy: một đường tây sang đông, hai nhánh ra bờ bắc và bờ nam. */
+  const pads = [[6.3, 22.6], [9.2, 21.2], [11.9, 22.8], [14.6, 21.3], [17.6, 22.5], [11.6, 19.4], [12.9, 25.3]].map(([x, z]) => ({ x, z, r: 0.75 }));
+  /** Số thứ tự lá sen dưới chân, -1 nếu không có. grace = phần châm chước ngoài mép lá. */
+  const padAt = (x, z, grace) => pads.findIndex((o) => Math.hypot(x - o.x, z - o.z) < o.r + grace);
   box(5, 5.5, 1.8, 1.1, 0.45, 'table'); box(-5.5, 3.5, 1.8, 0.6, 0.45, 'bench');
 
   // ---- Đình làng (mở mặt nam, có cửa hai bên) ----
@@ -287,7 +291,7 @@
     return out;
   }
 
-  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, collide, slide, sees, path, nearestFree, indoors, ponds, inPond };
+  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, collide, slide, sees, path, nearestFree, indoors, ponds, inPond, pads, padAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
   else root.DB_MAP = MAP;
 })(typeof window !== 'undefined' ? window : this);

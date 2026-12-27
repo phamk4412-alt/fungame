@@ -52,7 +52,7 @@ class Game {
   get survivors() { return this.alive.filter((p) => p.id !== this.killerId); }
 
   newPerson(id, name, color, bot) {
-    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, lastT: this.t, trail: [], pathT: 0, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
+    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, lastT: this.t, trail: [], pathT: 0, swim: false, pad: -1, padN: 0, airN: 0, airY: 0, airFall: false, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
   }
 
   /** Thêm người thật. Vào giữa trận thì xem tới trận sau. Trả về false nếu phòng đủ người. */
@@ -117,7 +117,7 @@ class Game {
   /** Máy chủ dời người chơi (xuất phát, vào/ra tủ); máy khách phải nhận vị trí này. */
   place(p, x, z, a) {
     p.x = x; p.z = z; p.y = 0; if (a !== undefined) p.a = a;
-    p.budget = 0.5; p.lastT = this.t; p.seq++; p.hist = []; p.trail = []; p.pathT = 0;
+    p.budget = 0.5; p.lastT = this.t; p.seq++; p.hist = []; p.trail = []; p.pathT = 0; p.swim = false; p.pad = -1; p.padN = p.airN = p.airY = 0; p.airFall = false;
     if (!p.bot) this.emit('fix', { to: p.id, x, z, a: p.a, seq: p.seq });
   }
 
@@ -134,7 +134,7 @@ class Game {
     if (!v.every(Number.isFinite)) return false;
     p.a = wrap(v[3]); p.p = Math.max(-1.5, Math.min(1.5, v[4])); p.c = m.c ? 1 : 0;
     p.y = Math.max(0, Math.min(1.2, v[1]));
-    p.trail.push([Math.max(MAP.X0, Math.min(MAP.X1, v[0])), Math.max(MAP.Z0, Math.min(MAP.Z1, v[2]))]);
+    p.trail.push([Math.max(MAP.X0, Math.min(MAP.X1, v[0])), Math.max(MAP.Z0, Math.min(MAP.Z1, v[2])), p.y]);
     if (p.trail.length > M.trailMax) p.trail.splice(0, p.trail.length - M.trailMax);
     this.follow(p);
     return true;
@@ -145,19 +145,38 @@ class Game {
     const max = M.run * (p.id === this.killerId ? M.killerK : 1) * this.boostK(p) * this.pondK(p) * M.slack;
     p.budget = Math.min(max * M.stallSec, p.budget + (this.t - p.lastT) * max); p.lastT = this.t;
     while (p.trail.length && p.budget > 1e-6) {
-      const [tx, tz] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), k = d > p.budget ? p.budget / d : 1;
+      const [tx, tz, ty] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), k = d > p.budget ? p.budget / d : 1;
       const r = M.radius - 0.05, full = MAP.slide(p.x, p.z, tx, tz, r);
       if (Math.hypot(full[0] - tx, full[1] - tz) > 0.5) { // vướng tường: tìm đường vòng tới chỗ người chơi đang đứng
         if (this.t < p.pathT) return;
         p.pathT = this.t + 0.5;
         const end = p.trail[p.trail.length - 1], way = MAP.path(p.x, p.z, end[0], end[1]);
-        p.trail = way ? way.slice(1).map((n) => [n.x, n.z]) : [];
+        p.trail = way ? way.slice(1).map((n) => [n.x, n.z, 0]) : [];
         continue;
       }
       p.budget = k < 1 ? 0 : p.budget - d; // gán thẳng 0: số lẻ làm tròn có thể lặp mãi không hết
       [p.x, p.z] = k === 1 ? full : MAP.slide(p.x, p.z, p.x + (tx - p.x) * k, p.z + (tz - p.z) * k, r);
-      if (k === 1) p.trail.shift();
+      if (k === 1) { p.trail.shift(); this.touchPond(p, ty); }
     }
+  }
+
+  /**
+   * Người thật tới một điểm đã báo, ở độ cao y: dưới nước, trên lá sen hay đang nhảy.
+   * Đếm theo gói tin (20 gói/giây) nên mạng giật không làm lá chìm sớm; nới 0,3 giây so với trình duyệt.
+   */
+  touchPond(p, y) {
+    if (!MAP.inPond(p.x, p.z)) { p.swim = false; p.pad = -1; p.padN = p.airN = p.airY = 0; p.airFall = false; return; }
+    if (p.swim) return;
+    if (y > 0.01) { // một cú nhảy chỉ dài khoảng 0,7 giây
+      const bounce = y > p.airY && p.airFall && MAP.padAt(p.x, p.z, M.padGrace + 0.45) >= 0; // vừa chạm lá vừa bật tiếp giữa hai gói tin
+      p.airFall = y < p.airY; p.airY = y; p.airN = bounce ? 1 : p.airN + 1;
+      if (p.airN > 20) p.swim = true;
+      return;
+    }
+    p.airN = 0; p.airY = 0; p.airFall = false;
+    const i = MAP.padAt(p.x, p.z, M.padGrace + 0.15);
+    if (i !== p.pad) { p.pad = i; p.padN = 0; }
+    if (i < 0 || ++p.padN > (M.padSec + 0.3) * 20) p.swim = true;
   }
 
   eye(p) { return { x: p.x, y: p.y + (p.c ? M.eyeCrouch : M.eye), z: p.z }; }
@@ -308,7 +327,9 @@ class Game {
   }
 
   // ---------- Vật phẩm ----------
-  pondK(p) { return MAP.inPond(p.x, p.z) ? M.pondK : 1; }
+  /** Đang lội nước: máy không biết nhảy lá sen nên cứ vào ao là lội. */
+  wading(p) { return p.bot ? MAP.inPond(p.x, p.z) : p.swim; }
+  pondK(p) { return this.wading(p) ? M.pondK : 1; }
   boostK(p) { return this.t < p.boostT ? IT.nuoc.speedK : 1; }
 
   /** Rải vật phẩm đầu trận, mỗi món một chỗ khác nhau. */
@@ -473,7 +494,7 @@ class Game {
       t: Math.round(this.t * 1000) / 1000, ph: this.phase, left: this.phaseEnd ? Math.max(0, r(this.phaseEnd - this.t)) : 0,
       k: this.killerId, on: !!(k && k.locker < 0),
       saw: this.saw ? { x: r(this.saw.x), z: r(this.saw.z), fall: Math.max(0, r(this.saw.landT - this.t)) } : null,
-      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r(p.x), r(p.y), r(p.z), r(p.a), r(p.p), p.c, p.act || p.heal ? 1 : 0]),
+      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r(p.x), r(p.y), r(p.z), r(p.a), r(p.p), p.c, p.act || p.heal ? 1 : 0, p.locker < 0 && this.wading(p) ? 1 : 0]),
     };
   }
 

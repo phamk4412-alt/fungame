@@ -191,11 +191,28 @@ test('nước tăng lực nhanh hơn 15% trong 10 giây; đèn pin không còn t
 
 test('ao: lội qua được, chậm 30% cho cả hai phe; máy cưa có tỉ lệ rơi xuống ao và nhặt được dưới nước', () => {
   const [x, z] = MAP.slide(12, 16.5, 12, 27, 0.35); assert.ok(Math.abs(x - 12) < 0.01 && Math.abs(z - 27) < 0.01);
-  const g = hunting(), M = CONFIG.move, top = (id) => { const p = g.people.get(id); g.place(p, 12, 18.5, 0); p.budget = 0; p.trail = [[12, 26]]; const z0 = p.z; g.step(DT); return (p.z - z0) / DT / M.slack / M.run; };
+  const g = hunting(), M = CONFIG.move, top = (id) => { const p = g.people.get(id); g.place(p, 12, 18.5, 0); p.budget = 0; p.swim = true; p.trail = [[12, 26, 0]]; const z0 = p.z; g.step(DT); return (p.z - z0) / DT / M.slack / M.run; };
   assert.ok(Math.abs(top('p1') - 0.7) < 0.01); assert.ok(Math.abs(top('p0') - 0.7 * M.killerK) < 0.01);
   let n = 0; for (let seed = 1; seed <= 400; seed++) { const d = humansGame(2, seed).randomDrop(); if (MAP.inPond(d.x, d.z)) n++; }
   assert.ok(Math.abs(n / 400 - CONFIG.drop.pondChance) < 0.03, 'rơi xuống ao ' + n);
   const h = humansGame(3); run(h, CONFIG.freeSec + 0.1); h.dropSaw(12, 22, 'first'); at(h, 'p1', 12, 20.6); run(h, CONFIG.dropFallSec + 0.2); assert.strictEqual(h.killerId, 'p1');
+});
+
+test('lá sen: đứng dưới 1 giây thì khô, quá thì rơi; rơi rồi phải lên bờ mới đứng lại được; đi bộ xuống ao là lội', () => {
+  const g = humansGame(2), p = g.people.get('p0'), [a, b] = MAP.pads, on = (o, y = 0) => { p.budget = 9; g.setPos('p0', { x: o.x, y, z: o.z, a: 0, p: 0, c: 0, q: p.seq }); }, stay = (o, n) => { for (let i = 0; i < n; i++) on(o); };
+  const bank = { x: 3, z: 22 }; g.place(p, bank.x, bank.z, 0);
+  on({ x: 5, z: 22 }, 0.7); stay(a, 19); assert.ok(!p.swim); on({ x: 7.7, z: 22 }, 0.7); stay(b, 19); assert.ok(!p.swim); assert.strictEqual(g.pondK(p), 1);
+  stay(b, 10); assert.ok(p.swim); assert.strictEqual(g.pondK(p), CONFIG.move.pondK);
+  on({ x: 7.7, z: 22 }, 0.7); stay(a, 2); assert.ok(p.swim); on(bank); assert.ok(!p.swim); on({ x: 5, z: 22 }, 0.7); stay(a, 2); assert.ok(!p.swim);
+  on(bank); on({ x: 4.8, z: 22 }); assert.ok(p.swim);
+  on(bank); for (let i = 0; i < 25; i++) on(a, 0.5); assert.ok(p.swim); // giả vờ bay mãi trên mặt nước
+  // nhảy liền năm lá không nghỉ, gói tin 20 lần/giây lọt mất lúc chạm lá: máy chủ vẫn hiểu là không rơi, với mọi độ lệch nhịp
+  for (let off = 0; off < 3; off++) {
+    g.place(p, 2.6, 22.4, 0); const M = CONFIG.move, stops = [...MAP.pads.slice(0, 5), { x: 20.8, z: 22.6 }]; let x = 4.2, z = 22.4, y = 0, f = off;
+    on({ x: 3.9, z }); for (const o of stops) { let vy = M.jump; y = 0.001; const T = 2 * M.jump / M.gravity, x0 = x, z0 = z; for (let t = 0; y > 0;) { t += 1 / 60; vy -= M.gravity / 60; y = Math.max(0, y + vy / 60); const k = Math.min(1, t / T); x = x0 + (o.x - x0) * k; z = z0 + (o.z - z0) * k; if (++f % 3 === 0) on({ x, z }, +y.toFixed(2)); } }
+    assert.ok(!p.swim, 'lệch nhịp ' + off);
+  }
+  for (const o of MAP.pads) assert.ok(MAP.ponds.some((q) => Math.hypot(o.x - q.x, o.z - q.z) + o.r < q.r));
 });
 
 test('máy cưa rơi ngẫu nhiên khắp map: trận nào cũng khác, ngoài trời, đi tới được, không trúng đầu ai', () => {

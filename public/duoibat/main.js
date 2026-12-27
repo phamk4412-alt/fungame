@@ -36,7 +36,7 @@ const snd = new Sound(); snd.setVolume(opt.vol);
 
 // ---------- Trạng thái ----------
 const S = { ws: null, id: null, room: '', list: [], host: null, bots: true, result: null, joined: false, wantOpen: false, phase: 'lobby', left: 0, killer: null, on: false, saw: null, est: 0, snaps: [], me: { alive: false, locker: -1, act: 0, ready: 0, cd: 0 }, actors: new Map(), corpses: [], watch: null };
-const P = { x: 0, y: 0, z: 9, vy: 0, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0 };
+const P = { x: 0, y: 0, z: 9, vy: 0, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, swim: false, pad: -1, padT: 0, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0 };
 const keys = {}; let locked = false, paused = false, chatting = false, sendT = 0, bannerT = 0, heartT = 0, lastTick = -1, ambT = 3;
 const isKiller = () => S.killer === S.id;
 const nameOf = (id) => S.list.find((p) => p.id === id)?.name || '?';
@@ -71,7 +71,7 @@ const on = {
 function event(e) {
   const l = e.i !== undefined ? MAP.lockers[e.i] : null;
   switch (e.type) {
-    case 'fix': P.x = e.x; P.z = e.z; P.y = 0; P.vy = 0; P.seq = e.seq; if (e.a !== undefined) { P.a = P.baseA = e.a; P.p = 0; } break;
+    case 'fix': P.x = e.x; P.z = e.z; P.y = 0; P.vy = 0; P.swim = false; P.pad = -1; P.seq = e.seq; if (e.a !== undefined) { P.a = P.baseA = e.a; P.p = 0; } break;
     case 'start': S.result = null; $('blood').style.opacity = 0; snd.drum(3); banner('Chạy đi!', 'Tìm chỗ nấp có viền sáng. 30 giây nữa máy cưa sẽ rơi xuống.'); break;
     case 'drop': snd.whistle(); setTimeout(() => { if (MAP.inPond(e.x, e.z)) snd.plunge(e.x, e.z); else snd.crash(e.x, e.z); }, CFG.dropFallSec * 1000); banner(MAP.inPond(e.x, e.z) ? 'Máy cưa đang rơi xuống ao!' : 'Máy cưa đang rơi xuống', e.why === 'left' ? 'Sát nhân đã rời trận. Ai nhặt sẽ thay chỗ.' : 'Ai nhặt được sẽ thành sát nhân.', true); break;
     case 'killer': {
@@ -232,8 +232,21 @@ function nearLocker() { let b = null, bd = CFG.locker.range; for (const l of MAP
 
 function push(now) { if (!now && sendT > 0) return; sendT = 0.05; send({ type: 'db:s', x: +P.x.toFixed(3), y: +P.y.toFixed(2), z: +P.z.toFixed(3), a: +P.a.toFixed(3), p: +P.p.toFixed(2), c: P.crouch ? 1 : 0, q: P.seq }); }
 
+/** Đang ở trên lá sen hay dưới nước. Rơi xuống nước thì phải lên bờ mới đứng được trên lá lần nữa. */
+function updatePond(dt) {
+  if (!MAP.inPond(P.x, P.z)) { P.swim = false; P.pad = -1; P.padT = 0; return; }
+  if (P.swim || P.y > 0) return;
+  const i = MAP.padAt(P.x, P.z, MV.padGrace);
+  if (i >= 0) {
+    if (i !== P.pad) { P.pad = i; P.padT = 0; snd.leaf(P.x, P.z, true); } // nhảy tại chỗ trên cùng một lá thì vẫn tính giờ tiếp
+    P.padT += dt; if (P.padT <= MV.padSec) return;
+    note('Lá sen chìm rồi, lên bờ mới nhảy lại được');
+  }
+  P.swim = true; P.pad = -1; snd.splash(P.x, P.z, true, true);
+}
+
 function moveMe(dt) {
-  const k = isKiller(), max = MV.stamina, wet = MAP.inPond(P.x, P.z);
+  const k = isKiller(), max = MV.stamina, wet = P.swim;
   let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + T.mx, mz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + T.my;
   const l = Math.hypot(mx, mz), frozen = S.me.locker >= 0 || S.me.act > 0; if (l > 1) { mx /= l; mz /= l; } if (frozen) mx = mz = 0;
   const want = (keys.ShiftLeft || keys.ShiftRight || T.run) && l > 0.3 && !P.crouch && !frozen, run = want && !P.tired;
@@ -241,7 +254,8 @@ function moveMe(dt) {
   const sp = (P.crouch ? MV.crouch : run ? MV.run : MV.walk) * (k ? MV.killerK : 1) * (S.me.boost > 0 ? CFG.items.nuoc.speedK : 1) * (wet ? MV.pondK : 1) * (k && P.swing > 0.2 ? 0.7 : 1), s = Math.sin(P.a), c = Math.cos(P.a);
   const ox = P.x, oz = P.z; if (mx || mz) [P.x, P.z] = MAP.slide(P.x, P.z, P.x + (mx * c + mz * s) * sp * dt, P.z + (mz * c - mx * s) * sp * dt, MV.radius);
   P.speed = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3);
-  if (keys.Space) jump(); if (P.y > 0 || P.vy > 0) { P.vy -= MV.gravity * dt; P.y = Math.max(0, P.y + P.vy * dt); if (P.y === 0) { P.vy = 0; if (wet) snd.splash(P.x, P.z, true, true); else snd.step(P.x, P.z, true, true); } }
+  if (keys.Space) jump(); if (P.y > 0 || P.vy > 0) { P.vy -= MV.gravity * dt; P.y = Math.max(0, P.y + P.vy * dt); if (P.y === 0) { P.vy = 0; if (wet) snd.splash(P.x, P.z, true, true); else if (!MAP.inPond(P.x, P.z)) snd.step(P.x, P.z, true, true); } }
+  updatePond(dt);
   P.eye += ((P.crouch ? MV.eyeCrouch : MV.eye) - (wet ? MV.pondSink : 0) - P.eye) * Math.min(1, dt * 10); P.bob += P.speed * dt * 1.75;
   if (P.y === 0) { P.stepD += P.speed * dt; if (P.stepD > (run ? 2.1 : 1.5)) { P.stepD = 0; if (wet) snd.splash(P.x, P.z, run, true); else if (!P.crouch) snd.step(P.x, P.z, run, true); } }
   $('stam').className = (P.st < max - 0.05 ? 'on' : '') + (P.tired ? ' low' : ''); $('stam').firstElementChild.style.width = P.st / max * 100 + '%';
@@ -261,7 +275,7 @@ function updateActors(dt, t) {
       if (!o) { o = { m: new Actor(inf.name, inf.color), x: q[1], y: q[2], z: q[3], a: q[4], p: q[5], c: 0, sd: 0, v: 0 }; S.actors.set(id, o); scene.add(o.m.g); }
       const w = a && a.pl.find((r) => r[0] === id) || q, far = Math.hypot(q[1] - w[1], q[3] - w[3]) > 3;
       const x = far ? q[1] : w[1] + (q[1] - w[1]) * k, z = far ? q[3] : w[3] + (q[3] - w[3]) * k, v = Math.hypot(x - o.x, z - o.z) / Math.max(dt, 1e-3);
-      const wet = MAP.inPond(x, z); o.sink = (o.sink || 0) + ((wet ? MV.pondSink : 0) - (o.sink || 0)) * Math.min(1, dt * 8);
+      const wet = !!q[8]; o.sink = (o.sink || 0) + ((wet ? MV.pondSink : 0) - (o.sink || 0)) * Math.min(1, dt * 8);
       o.v += (Math.min(v, 8) - o.v) * Math.min(1, dt * 10); o.sd += Math.min(v, 8) * dt; if (o.sd > (o.v > 4 ? 2.1 : 1.5) && (wet || !q[6])) { o.sd = 0; if (o.v > 1) { if (wet) snd.splash(x, z, o.v > 3, false); else snd.step(x, z, o.v > 4.2, false); } }
       o.x = x; o.z = z; o.y = w[2] + (q[2] - w[2]) * k; o.a = w[4] + wrap(q[4] - w[4]) * k; o.p = q[5]; o.c = q[6];
       o.m.setKiller(id === S.killer); o.m.g.position.set(o.x, o.y - o.sink, o.z); o.m.g.rotation.y = o.a; o.m.update(dt, o.v, o.p, o.c, q[7], t);
@@ -270,6 +284,15 @@ function updateActors(dt, t) {
   }
   for (const [id, o] of S.actors) if (!seen.has(id)) { o.m.dispose(scene); S.actors.delete(id); }
   for (const c of S.corpses) c.update(dt, 0, 0, 0, 0, t);
+}
+
+// lá sen lún dần dưới chân người đứng, kể cả người khác
+const padK = MAP.pads.map(() => 0);
+function updatePads(dt) {
+  MAP.pads.forEach((o, i) => {
+    let on = S.me.alive && P.pad === i && P.y <= 0 && !P.swim; for (const a of S.actors.values()) if (a.y < 0.05 && a.sink < 0.1 && Math.hypot(a.x - o.x, a.z - o.z) < o.r) on = true;
+    padK[i] = clamp(padK[i] + (on ? dt / MV.padSec : -dt * 1.2), 0, 1); world.sinkPad(i, padK[i]);
+  });
 }
 
 function updateCamera(dt, t) {
@@ -346,7 +369,7 @@ function frame(now) { requestAnimationFrame(frame); if (S.manual) return; tick(M
 /** Một khung hình (tách riêng để kiểm thử gọi được). */
 function tick(dt) {
   T0 += dt; S.est += dt;
-  if (playing()) { if (S.me.alive) moveMe(dt); updateActors(dt, T0); }
+  if (playing()) { if (S.me.alive) moveMe(dt); updateActors(dt, T0); updatePads(dt); }
   updateCamera(dt, T0); world.update(T0, dt, camera); updateSaw(dt, T0); items.update(dt, T0); if (playing()) updateHud(dt, T0);
   snd.listen(camera.position, S.me.alive ? P.a : camera.rotation.y);
   ambT -= dt; if (ambT <= 0 && snd.ctx) { ambT = 0.7 + Math.random() * 1.6; const a = Math.random() * 6.28; if (Math.random() < 0.8) snd.cricket(camera.position.x + Math.cos(a) * 22, camera.position.z + Math.sin(a) * 22); else snd.frog(12, 22); }

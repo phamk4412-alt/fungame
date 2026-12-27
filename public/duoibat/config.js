@@ -24,6 +24,8 @@
       staminaRegen: 0.8, // hồi mỗi giây khi không chạy
       pondK: 0.7, // lội dưới ao thì chậm 30%, cả sát nhân lẫn người trốn
       pondSink: 0.35, // người chìm xuống nước chừng này
+      padSec: 1, // đứng trên lá sen quá chừng này thì lá chìm
+      padGrace: 0.15, // chân lệch ra mép lá chừng này vẫn tính là đứng được
       jump: 4.6,
       gravity: 13,
       eye: 1.6,

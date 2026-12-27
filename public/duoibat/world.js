@@ -326,7 +326,13 @@ export function buildWorld(scene) {
   // ao sen
   const wmat = new THREE.MeshPhongMaterial({ color: '#0e2230', specular: '#9db4c8', shininess: 60, flatShading: true });
   MAP.ponds.forEach((o, i) => { const w = new THREE.Mesh(new THREE.CircleGeometry(o.r, 26), wmat); w.rotation.x = -Math.PI / 2; w.position.set(o.x, 0.03 + i * 0.002, o.z); scene.add(w); });
-  const lotus = new Builder(); for (let i = 0; i < 34; i++) { const o = [[8, 3.4], [12, 4.4], [16, 3.4]][i % 3], a = rnd() * 6.28, r = rnd() * o[1], x = o[0] + Math.cos(a) * r, z = 22 + Math.sin(a) * r; lotus.cyl(0.38, 0.34, 0.03, 8, i % 2 ? '#3f6b45' : '#2f5538', x, 0.09, z); if (i % 5 === 0) { lotus.cyl(0.015, 0.015, 0.4, 3, COL.leaf, x, 0.28, z); lotus.add(new THREE.IcosahedronGeometry(0.13, 0), '#c98a9c', x, 0.52, z); } }
+  const lotus = new Builder(); // hoa sen lẻ, không có lá để khỏi nhầm với lá nhảy được
+  for (const [x, z] of [[7.6, 24.6], [9.6, 18.9], [14.9, 24.3], [16.8, 19.6], [13.2, 18.6]]) { lotus.cyl(0.015, 0.015, 0.5, 3, COL.leaf, x, 0.22, z); lotus.add(new THREE.IcosahedronGeometry(0.15, 0), '#c98a9c', x, 0.52, z); }
+  const pads = MAP.pads.map((o, i) => {
+    const b = new Builder(), cut = i * 2.1; b.add(new THREE.CylinderGeometry(o.r, o.r * 0.9, 0.06, 14, 1, false, cut, 5.85), i % 2 ? '#5c9458' : '#4c8450', 0, 0, 0, 0, 0, 0, 0.08);
+    for (let k = 0; k < 5; k++) { const a = cut + 0.6 + k * 1.1; b.box(0.03, 0.012, o.r * 0.8, '#7fb26c', Math.sin(a) * o.r * 0.45, 0.034, Math.cos(a) * o.r * 0.45, 0, a, 0); }
+    const m = b.mesh(mat); m.castShadow = false; m.position.set(o.x, 0.08, o.z); scene.add(m); return m;
+  });
   scene.add(lotus.mesh(mat));
 
   // đèn dầu trong nhà
@@ -346,6 +352,8 @@ export function buildWorld(scene) {
   return {
     lockers, moon,
     openLocker(i) { lockers[i].openT = 0.75; },
+    /** Lá sen thứ i lún xuống: k từ 0 (nổi) tới 1 (chìm). */
+    sinkPad(i, k) { pads[i].position.y = 0.08 - k * 0.13; pads[i].rotation.z = k * 0.12; },
     /** Viền sáng quanh chỗ nấp: người trốn thấy, sát nhân không. */
     highlight(on, t) { for (const k of lockers) { k.out.visible = k.halo.visible = on; k.halo.material.opacity = 0.2 + 0.1 * Math.sin(t * 2.6 + k.g.position.x); } },
     update(t, dt, cam) {
