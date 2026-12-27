@@ -64,7 +64,9 @@
   circle(0, 0, 1.5, 9, 'banyan');
   [[2.6, 1.4], [-2.4, 1.9], [-2, -2.3], [2.2, -2.1]].forEach(([x, z]) => circle(x, z, 0.2, 5, 'root'));
   circle(-9, 8, 1.1, 0.9, 'well');
-  circle(8, 22, 4, 0, 'pond'); circle(12, 22, 5, 0, 'pond'); circle(16, 22, 4, 0, 'pond');
+  /** Ao sen: lội qua được nhưng chậm. */
+  const ponds = [[8, 22, 4], [12, 22, 5], [16, 22, 4]].map(([x, z, r]) => ({ x, z, r }));
+  const inPond = (x, z) => ponds.some((o) => Math.hypot(x - o.x, z - o.z) < o.r);
   box(5, 5.5, 1.8, 1.1, 0.45, 'table'); box(-5.5, 3.5, 1.8, 0.6, 0.45, 'bench');
 
   // ---- Đình làng (mở mặt nam, có cửa hai bên) ----
@@ -209,7 +211,7 @@
 
   // ---------- Tìm đường (A* trên lưới 0,5 m) ----------
   const CELL = 0.5, N = (X1 - X0) / CELL, NZ = (Z1 - Z0) / CELL, PAD = 0.4;
-  const free = new Uint8Array(N * NZ);
+  const free = new Uint8Array(N * NZ), wet = new Uint8Array(N * NZ), WET = 1 / 0.7; // lội nước lâu hơn nên máy cân nhắc đi vòng bờ
   const wx = (i) => X0 + (i + 0.5) * CELL, wz = (j) => Z0 + (j + 0.5) * CELL;
   const ix = (v) => Math.max(0, Math.min(N - 1, Math.floor((v - X0) / CELL))), iz = (v) => Math.max(0, Math.min(NZ - 1, Math.floor((v - Z0) / CELL)));
   for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) {
@@ -217,7 +219,7 @@
     let ok = 1;
     for (const b of boxes) if (Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2), Math.max(0, Math.abs(z - b.z) - b.d / 2)) < PAD) { ok = 0; break; }
     if (ok) for (const c of circles) if (Math.hypot(x - c.x, z - c.z) < c.r + PAD) { ok = 0; break; }
-    free[j * N + i] = ok;
+    free[j * N + i] = ok; wet[j * N + i] = inPond(x, z) ? 1 : 0;
   }
   function nearestFree(x, z) {
     const ci = ix(x), cj = iz(z);
@@ -239,6 +241,14 @@
   }
   const G = new Float32Array(N * NZ), FROM = new Int32Array(N * NZ);
   /** Đường đi [{x,z},...] từ (x0,z0) tới (x1,z1), hoặc null nếu không tới được. */
+  /** Đoạn thẳng giữa hai điểm trên bờ không được cắt ngang ao. */
+  function dryLine(a, b) {
+    if (inPond(a.x, a.z) || inPond(b.x, b.z)) return true;
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.5);
+    for (let i = 1; i < n; i++) if (inPond(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false;
+    return true;
+  }
+
   function path(x0, z0, x1, z1) {
     const s = nearestFree(x0, z0), e = nearestFree(x1, z1);
     if (s < 0 || e < 0) return null;
@@ -259,7 +269,7 @@
         const a = i + di, b = j + dj;
         if (a < 0 || b < 0 || a >= N || b >= NZ || !free[b * N + a]) continue;
         if (di && dj && (!free[j * N + a] || !free[b * N + i])) continue;
-        const g = G[k] + (di && dj ? 1.414 : 1), n = b * N + a;
+        const n = b * N + a, g = G[k] + (di && dj ? 1.414 : 1) * (wet[n] ? WET : 1);
         if (g < G[n]) { G[n] = g; FROM[n] = k; push([g + H(n), n]); }
       }
     }
@@ -271,13 +281,13 @@
     const out = [pts[0]]; let a = 0;
     while (a < pts.length - 1) {
       let b = Math.min(pts.length - 1, a + 40);
-      while (b > a + 1 && !clearLine(pts[a].x, pts[a].z, pts[b].x, pts[b].z)) b--;
+      while (b > a + 1 && !(clearLine(pts[a].x, pts[a].z, pts[b].x, pts[b].z) && dryLine(pts[a], pts[b]))) b--;
       out.push(pts[b]); a = b;
     }
     return out;
   }
 
-  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, collide, slide, sees, path, nearestFree, indoors };
+  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, collide, slide, sees, path, nearestFree, indoors, ponds, inPond };
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
   else root.DB_MAP = MAP;
 })(typeof window !== 'undefined' ? window : this);

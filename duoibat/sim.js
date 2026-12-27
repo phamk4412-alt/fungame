@@ -142,7 +142,7 @@ class Game {
 
   /** Đi theo đường người chơi đã báo, không nhanh hơn tốc độ cho phép và không xuyên tường. */
   follow(p) {
-    const max = M.run * (p.id === this.killerId ? M.killerK : 1) * this.boostK(p) * M.slack;
+    const max = M.run * (p.id === this.killerId ? M.killerK : 1) * this.boostK(p) * this.pondK(p) * M.slack;
     p.budget = Math.min(max * M.stallSec, p.budget + (this.t - p.lastT) * max); p.lastT = this.t;
     while (p.trail.length && p.budget > 1e-6) {
       const [tx, tz] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), k = d > p.budget ? p.budget / d : 1;
@@ -170,7 +170,7 @@ class Game {
     for (let i = 0; i < 300; i++) {
       const x = MAP.X0 + D.edge + this.rng() * (MAP.X1 - MAP.X0 - 2 * D.edge), z = MAP.Z0 + D.edge + this.rng() * (MAP.Z1 - MAP.Z0 - 2 * D.edge);
       const s = MAP.collide(x, z, D.clear);
-      if (Math.hypot(s[0] - x, s[1] - z) > 0.01 || MAP.indoors(x, z)) continue;
+      if (Math.hypot(s[0] - x, s[1] - z) > 0.01 || MAP.indoors(x, z) || MAP.inPond(x, z)) continue;
       if (this.alive.some((p) => Math.hypot(p.x - x, p.z - z) < D.minDist) || !MAP.path(c.x, c.z, x, z)) continue;
       return { x, z };
     }
@@ -307,6 +307,7 @@ class Game {
   }
 
   // ---------- Vật phẩm ----------
+  pondK(p) { return MAP.inPond(p.x, p.z) ? M.pondK : 1; }
   boostK(p) { return this.t < p.boostT ? IT.nuoc.speedK : 1; }
 
   /** Rải vật phẩm đầu trận, mỗi món một chỗ khác nhau. */

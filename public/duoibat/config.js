@@ -22,6 +22,8 @@
       stamina: 6, // chạy hết sức được bao lâu
       killerDrainK: 1.25, // sát nhân tuột sức nhanh hơn người chơi 25%
       staminaRegen: 0.8, // hồi mỗi giây khi không chạy
+      pondK: 0.7, // lội dưới ao thì chậm 30%, cả sát nhân lẫn người trốn
+      pondSink: 0.35, // người chìm xuống nước chừng này
       jump: 4.6,
       gravity: 13,
       eye: 1.6,

@@ -325,7 +325,7 @@ export function buildWorld(scene) {
 
   // ao sen
   const wmat = new THREE.MeshPhongMaterial({ color: '#0e2230', specular: '#9db4c8', shininess: 60, flatShading: true });
-  MAP.circles.filter((o) => o.kind === 'pond').forEach((o, i) => { const w = new THREE.Mesh(new THREE.CircleGeometry(o.r, 26), wmat); w.rotation.x = -Math.PI / 2; w.position.set(o.x, 0.03 + i * 0.002, o.z); scene.add(w); });
+  MAP.ponds.forEach((o, i) => { const w = new THREE.Mesh(new THREE.CircleGeometry(o.r, 26), wmat); w.rotation.x = -Math.PI / 2; w.position.set(o.x, 0.03 + i * 0.002, o.z); scene.add(w); });
   const lotus = new Builder(); for (let i = 0; i < 34; i++) { const o = [[8, 3.4], [12, 4.4], [16, 3.4]][i % 3], a = rnd() * 6.28, r = rnd() * o[1], x = o[0] + Math.cos(a) * r, z = 22 + Math.sin(a) * r; lotus.cyl(0.38, 0.34, 0.03, 8, i % 2 ? '#3f6b45' : '#2f5538', x, 0.09, z); if (i % 5 === 0) { lotus.cyl(0.015, 0.015, 0.4, 3, COL.leaf, x, 0.28, z); lotus.add(new THREE.IcosahedronGeometry(0.13, 0), '#c98a9c', x, 0.52, z); } }
   scene.add(lotus.mesh(mat));
 
