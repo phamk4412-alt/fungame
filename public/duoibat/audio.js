@@ -59,6 +59,7 @@ export class Sound {
   scream(x, z) { const d = this.at(x, z, 60); this.tone(720, 1250, 0.18, 0.28, 'sawtooth', d); this.tone(1250, 380, 0.85, 0.28, 'sawtooth', d, 0.17); this.noise(1700, 2, 0.9, 0.4, 'bandpass', d, 0.05); }
   thud() { this.tone(110, 32, 0.9, 0.7); this.noise(180, 0.7, 0.5, 0.6, 'lowpass'); }
   crash(x, z) { const d = this.at(x, z, 90); this.tone(120, 35, 0.7, 0.9, 'sine', d); [523, 811, 1290, 1777].forEach((f, i) => this.tone(f, f * 0.97, 0.8 - i * 0.1, 0.14, 'triangle', d, i * 0.015)); }
+  plunge(x, z) { const d = this.at(x, z, 90); this.tone(160, 40, 0.6, 0.8, 'sine', d); this.noise(900, 0.6, 0.7, 0.9, 'bandpass', d); this.noise(2800, 0.7, 0.9, 0.5, 'bandpass', d, 0.12); }
   whistle() { this.tone(1500, 260, 1.5, 0.1); }
   sting() { [98, 104, 139, 147].forEach((f) => this.tone(f, f * 0.94, 2.4, 0.11, 'sawtooth')); this.tone(60, 30, 1.8, 0.6); }
   drum(n = 1) { for (let i = 0; i < n; i++) { this.tone(130, 55, 0.5, 0.55, 'sine', null, i * 0.26); this.noise(300, 0.8, 0.08, 0.25, 'lowpass', null, i * 0.26); } }

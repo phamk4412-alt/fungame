@@ -189,11 +189,13 @@ test('nước tăng lực nhanh hơn 15% trong 10 giây; đèn pin không còn t
   run(g, 9.8); assert.strictEqual(g.boostK(p), 1.15); run(g, 0.3); assert.strictEqual(g.boostK(p), 1); assert.strictEqual(IT.den, undefined);
 });
 
-test('ao: lội qua được, chậm 30% cho cả hai phe; máy cưa không rơi xuống nước', () => {
+test('ao: lội qua được, chậm 30% cho cả hai phe; máy cưa có tỉ lệ rơi xuống ao và nhặt được dưới nước', () => {
   const [x, z] = MAP.slide(12, 16.5, 12, 27, 0.35); assert.ok(Math.abs(x - 12) < 0.01 && Math.abs(z - 27) < 0.01);
   const g = hunting(), M = CONFIG.move, top = (id) => { const p = g.people.get(id); g.place(p, 12, 18.5, 0); p.budget = 0; p.trail = [[12, 26]]; const z0 = p.z; g.step(DT); return (p.z - z0) / DT / M.slack / M.run; };
   assert.ok(Math.abs(top('p1') - 0.7) < 0.01); assert.ok(Math.abs(top('p0') - 0.7 * M.killerK) < 0.01);
-  for (let seed = 1; seed <= 200; seed++) { const d = humansGame(2, seed).randomDrop(); assert.ok(!MAP.inPond(d.x, d.z)); }
+  let n = 0; for (let seed = 1; seed <= 400; seed++) { const d = humansGame(2, seed).randomDrop(); if (MAP.inPond(d.x, d.z)) n++; }
+  assert.ok(Math.abs(n / 400 - CONFIG.drop.pondChance) < 0.05, 'rơi xuống ao ' + n);
+  const h = humansGame(3); run(h, CONFIG.freeSec + 0.1); h.dropSaw(12, 22, 'first'); at(h, 'p1', 12, 20.6); run(h, CONFIG.dropFallSec + 0.2); assert.strictEqual(h.killerId, 'p1');
 });
 
 test('máy cưa rơi ngẫu nhiên khắp map: trận nào cũng khác, ngoài trời, đi tới được, không trúng đầu ai', () => {

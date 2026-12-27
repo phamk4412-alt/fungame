@@ -8,7 +8,7 @@
     freeSec: 30, // chạy tự do đầu trận
     dropMaxSec: 25, // máy cưa nằm đất quá lâu thì tự về tay người đứng gần nhất
     dropFallSec: 1.6, // thời gian máy cưa rơi từ trời xuống
-    drop: { edge: 3, clear: 0.9, minDist: 6 }, // chỗ rơi ngẫu nhiên: cách mép map, khoảng trống quanh máy cưa, cách người gần nhất
+    drop: { edge: 3, clear: 0.9, minDist: 6, pondChance: 0.15 }, // chỗ rơi ngẫu nhiên: cách mép map, khoảng trống quanh máy cưa, cách người gần nhất, tỉ lệ rơi xuống ao
     huntSec: 180, // thời gian truy sát; hết giờ mà còn người sống thì phe chạy trốn thắng
     endSec: 12, // bảng kết quả, xong tự vào trận mới
     pickRange: 1.6, // lại gần từng này là nhặt được máy cưa

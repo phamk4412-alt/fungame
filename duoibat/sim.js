@@ -166,11 +166,12 @@ class Game {
   // ---------- Máy cưa ----------
   /** Chỗ rơi ngẫu nhiên khắp map: ngoài trời, trống trải, đi tới được, không rơi trúng đầu ai. */
   randomDrop() {
-    const D = CONFIG.drop, c = MAP.pois[0];
+    const D = CONFIG.drop, c = MAP.pois[0], wet = this.rng() < D.pondChance; // rơi xuống ao thì ai giành cũng phải lội chậm
     for (let i = 0; i < 300; i++) {
-      const x = MAP.X0 + D.edge + this.rng() * (MAP.X1 - MAP.X0 - 2 * D.edge), z = MAP.Z0 + D.edge + this.rng() * (MAP.Z1 - MAP.Z0 - 2 * D.edge);
+      let x = MAP.X0 + D.edge + this.rng() * (MAP.X1 - MAP.X0 - 2 * D.edge), z = MAP.Z0 + D.edge + this.rng() * (MAP.Z1 - MAP.Z0 - 2 * D.edge);
+      if (wet) { const o = MAP.ponds[(this.rng() * MAP.ponds.length) | 0], a = this.rng() * Math.PI * 2, r = Math.sqrt(this.rng()) * (o.r - 1); x = o.x + Math.cos(a) * r; z = o.z + Math.sin(a) * r; }
       const s = MAP.collide(x, z, D.clear);
-      if (Math.hypot(s[0] - x, s[1] - z) > 0.01 || MAP.indoors(x, z) || MAP.inPond(x, z)) continue;
+      if (Math.hypot(s[0] - x, s[1] - z) > 0.01 || MAP.indoors(x, z) || MAP.inPond(x, z) !== wet) continue;
       if (this.alive.some((p) => Math.hypot(p.x - x, p.z - z) < D.minDist) || !MAP.path(c.x, c.z, x, z)) continue;
       return { x, z };
     }
