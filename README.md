@@ -352,8 +352,9 @@ Trốn sát nhân ban đêm trên map 128 × 64 m gồm một xóm nhỏ kế b�
 3. **3 phút truy sát:** sát nhân cần chém trúng 2 nhát mới hạ được một người (nhát đầu làm bị thương). Mỗi lần dùng, trúng hay trượt, máy cưa phải hồi 5 giây. Sát nhân chạy thì tuột sức nhanh hơn 25%. Hạ hết thì sát nhân thắng, hết giờ còn ai sống thì phe trốn thắng. Người bị hạ xem người khác chơi tiếp.
 4. **10 chỗ nấp** rải khắp map (tủ gỗ, đống rơm, gốc cây rỗng, bụi rậm, hang đá), mỗi chỗ một người. Người trốn thấy chỗ nấp có viền sáng, sát nhân thì không. Sát nhân lục chỗ nấp mất 0,9 giây, có người trong đó thì lôi ra và tính một nhát (máy cưa chưa hồi thì chỉ lôi ra). Nấp quá 20 giây thì phát ra tiếng. Sát nhân cũng tự nấp được, tối đa 10 giây rồi tự chui ra, khi đó máy cưa im tiếng.
 5. **Ao sen** trong xóm lội qua được nhưng chậm đi 30%, và tiếng lội nước vang khá xa. Có 7 lá sen để nhảy qua mà không bị chậm: đứng trên một lá quá 1 giây thì rơi xuống nước, rơi rồi phải lên bờ mới nhảy lại được.
-6. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
-7. **Rớt mạng:** nhân vật được giữ 15 giây, nối lại kịp thì chơi tiếp đúng chỗ cũ.
+6. **Dò tìm:** sát nhân bấm `Q` (điện thoại: nút khói đỏ), một luồng khói đỏ chỉ về phía người trốn gần nhất trong bán kính 30 m suốt 10 giây, kể cả người đang nấp. Càng gần khói càng đậm. Hồi chiêu 30 giây.
+7. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
+8. **Rớt mạng:** nhân vật được giữ 15 giây, nối lại kịp thì chơi tiếp đúng chỗ cũ.
 
 Dưới màn hình có thanh kho đồ 5 ô. Người trốn đi ngang vật phẩm thì tự nhặt, bấm phím `1` đến `5` (điện thoại: chạm vào ô) để dùng. Sát nhân chỉ có máy cưa; ai thành sát nhân hoặc bị hạ thì đồ đang cầm rơi lại.
 
@@ -364,7 +365,7 @@ Dưới màn hình có thanh kho đồ 5 ô. Người trốn đi ngang vật ph�
 | Pháo | 4 | Ném tới 16 m, nổ sau 1,5 giây để đánh lạc hướng |
 | Tro | 4 | Ném trong 5,5 m, sát nhân mù 3 giây; hết mù thì 5 giây không mù lại được |
 
-Phím: `W A S D` đi, `Shift` chạy (tốn sức), `Space` nhảy, `C` ngồi (đi không ra tiếng), `F` ra vào chỗ nấp, `1`–`5` dùng vật phẩm, sát nhân: chuột trái chém, `E` lục chỗ nấp, `Enter` nhắn tin. Điện thoại có cần gạt và nút bấm. Đổi thời gian, tốc độ, tầm chém, độ giỏi của máy trong `public/duoibat/config.js`. Kiểm thử: `tests/duoibat.test.js`.
+Phím: `W A S D` đi, `Shift` chạy (tốn sức), `Space` nhảy, `C` ngồi (đi không ra tiếng), `F` ra vào chỗ nấp, `1`–`5` dùng vật phẩm, sát nhân: chuột trái chém, `E` lục chỗ nấp, `Q` dò tìm, `Enter` nhắn tin. Điện thoại có cần gạt và nút bấm. Đổi thời gian, tốc độ, tầm chém, độ giỏi của máy trong `public/duoibat/config.js`. Kiểm thử: `tests/duoibat.test.js`.
 
 ## Thao Trường Kỹ Năng (`public/thaotruong/`)
 

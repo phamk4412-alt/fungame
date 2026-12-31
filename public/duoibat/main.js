@@ -3,7 +3,7 @@ import * as THREE from '../lachan/vendor/three.module.min.js';
 import { buildWorld, glow } from './world.js';
 import { Actor, makeSaw } from './actors.js';
 import { Sound } from './audio.js';
-import { ITEMS, ItemView } from './items.js';
+import { ITEMS, ItemView, ScentTrail } from './items.js';
 
 const { Playback, glide } = window.DB_PLAYBACK;
 const CFG = window.DB_CONFIG, MAP = window.DB_MAP, MV = CFG.move;
@@ -22,7 +22,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(74, 1, 0.0
 camera.rotation.order = 'YXZ'; scene.add(camera);
 const world = buildWorld(scene);
 const hand = new THREE.PointLight('#a9c0d8', 3.4, 13, 1.35); camera.add(hand); // chút sáng quanh mình để không tối đen
-const items = new ItemView(scene);
+const items = new ItemView(scene), scent = new ScentTrail(scene);
 function resize() { renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
@@ -106,6 +106,7 @@ function event(e) {
     case 'wait': note(`Chờ ${e.s} giây nữa mới nấp lại được`); break;
     case 'pulled': snd.sting(); banner('Bạn bị lôi ra!', 'Máy cưa của hắn chưa hồi, chạy mau!', true); break;
     case 'no': note(e.why); break;
+    case 'scan': snd.scan(); break;
     case 'pick': snd.pick(); note(`Nhặt được ${ITEMS[e.kind].name.toLowerCase()}: ${ITEMS[e.kind].use}`); break;
     case 'healed': snd.heal(); note('Đã băng xong, bạn lành lại rồi'); break;
     case 'drink': { const a = S.actors.get(e.id); if (e.id === S.id) snd.drink(P.x, P.z); else if (a) snd.drink(a.x, a.z); break; }
@@ -148,6 +149,13 @@ function renderInv() {
     if (sp.textContent !== txt) sp.textContent = txt; li.classList.toggle('wait', cd > 0); li.classList.toggle('use', kind === 'bang' && me.heal > 0);
   }
 }
+/** Nút dò tìm của sát nhân: số giây hồi chiêu nằm giữa nút. */
+function renderScan() {
+  const b = $('scan'), s = S.me.scan; b.hidden = !(s && isKiller() && S.me.alive && S.phase === 'hunt'); if (b.hidden) return;
+  const txt = s.cd > 0 && s.left <= 0 ? String(Math.ceil(s.cd)) : '', sp = b.querySelector('span'); if (sp.textContent !== txt) sp.textContent = txt;
+  b.classList.toggle('wait', !!txt); b.classList.toggle('use', s.left > 0);
+}
+function scan() { if (isKiller() && S.me.alive && S.me.scan && S.me.scan.cd <= 0) { push(true); send({ type: 'db:scan' }); } }
 /** Dùng món ở ô i theo hướng đang nhìn. */
 function useSlot(i) {
   const kind = S.me.inv && S.me.inv[i]; if (!kind || !S.me.alive) return;
@@ -215,7 +223,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (e.repeat || paused) return; keys[e.code] = true;
   { const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (n) useSlot(n[1] - 1); }
-  if (e.code === 'KeyF') act(isKiller() ? 'hide' : 'use'); if (e.code === 'KeyE' && isKiller() && S.me.locker < 0) act('use'); if (e.code === 'KeyC') P.crouch = !P.crouch;
+  if (e.code === 'KeyQ') scan(); if (e.code === 'KeyF') act(isKiller() ? 'hide' : 'use'); if (e.code === 'KeyE' && isKiller() && S.me.locker < 0) act('use'); if (e.code === 'KeyC') P.crouch = !P.crouch;
   if (!S.me.alive) { if (e.code === 'ArrowRight' || e.code === 'KeyD') cycleWatch(1); if (e.code === 'ArrowLeft' || e.code === 'KeyA') cycleWatch(-1); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -232,13 +240,13 @@ const T = { mx: 0, my: 0, sid: null, lid: null, lx: 0, ly: 0, run: false };
 if (TOUCH) {
   document.body.classList.add('touch');
   const st = $('stick'), kn = st.firstElementChild;
-  addEventListener('touchstart', (e) => { if (!playing() || paused || e.target.closest('button,input,section,#inv')) return; snd.start(); for (const t of e.changedTouches) { if (t.clientX < innerWidth * 0.42 && T.sid === null) { T.sid = t.identifier; stick(t); } else if (T.lid === null) { T.lid = t.identifier; T.lx = t.clientX; T.ly = t.clientY; if (!S.me.alive) cycleWatch(1); } } }, { passive: true });
+  addEventListener('touchstart', (e) => { if (!playing() || paused || e.target.closest('button,input,section,#inv,#scan')) return; snd.start(); for (const t of e.changedTouches) { if (t.clientX < innerWidth * 0.42 && T.sid === null) { T.sid = t.identifier; stick(t); } else if (T.lid === null) { T.lid = t.identifier; T.lx = t.clientX; T.ly = t.clientY; if (!S.me.alive) cycleWatch(1); } } }, { passive: true });
   const stick = (t) => { const r = st.getBoundingClientRect(); let dx = (t.clientX - r.left - r.width / 2) / 48, dy = (t.clientY - r.top - r.height / 2) / 48; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } T.mx = dx; T.my = dy; kn.style.transform = `translate(${dx * 38}px,${dy * 38}px)`; };
   addEventListener('touchmove', (e) => { for (const t of e.changedTouches) { if (t.identifier === T.sid) stick(t); if (t.identifier === T.lid) { look(t.clientX - T.lx, t.clientY - T.ly, 0.006); T.lx = t.clientX; T.ly = t.clientY; } } }, { passive: true });
   const end = (e) => { for (const t of e.changedTouches) { if (t.identifier === T.sid) { T.sid = null; T.mx = T.my = 0; kn.style.transform = ''; } if (t.identifier === T.lid) T.lid = null; } }; addEventListener('touchend', end); addEventListener('touchcancel', end);
   const tap = (id, f) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); snd.start(); f(e.currentTarget); });
   $('inv').addEventListener('pointerdown', (e) => { const li = e.target.closest('li'); if (!li) return; e.preventDefault(); snd.start(); useSlot(+li.dataset.i); });
-  tap('tAct', () => { if (isKiller() && !nearLocker()) swing(); else act('use'); }); tap('tHide', () => act('hide')); tap('tRun', (b) => { T.run = !T.run; b.classList.toggle('on', T.run); }); tap('tJump', () => jump()); tap('tCrouch', (b) => { P.crouch = !P.crouch; b.classList.toggle('on', P.crouch); }); tap('tMenu', () => setPause(true));
+  tap('scan', scan); tap('tAct', () => { if (isKiller() && !nearLocker()) swing(); else act('use'); }); tap('tHide', () => act('hide')); tap('tRun', (b) => { T.run = !T.run; b.classList.toggle('on', T.run); }); tap('tJump', () => jump()); tap('tCrouch', (b) => { P.crouch = !P.crouch; b.classList.toggle('on', P.crouch); }); tap('tMenu', () => setPause(true));
 }
 function jump() { if (P.y <= 0 && S.me.alive && S.me.locker < 0) { P.vy = MV.jump; P.y = 0.001; P.crouch = false; } }
 function nearLocker() { let b = null, bd = CFG.locker.range; for (const l of MAP.lockers) { const d = Math.hypot(P.x - l.sx, P.z - l.sz); if (d < bd) { bd = d; b = l; } } return b; }
@@ -348,12 +356,12 @@ function updateHud(dt, t) {
     v3.set(S.saw.x, 1.6, S.saw.z); const d = Math.round(Math.hypot(S.saw.x - camera.position.x, S.saw.z - camera.position.z)); v3.project(camera); let x = v3.x, y = v3.y; if (v3.z > 1) { x = -x; y = -1; } const e = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.72, 1); x /= e; y /= e;
     mk.style.display = 'block'; mk.style.transform = `translate(${(x * 0.5 + 0.5) * innerWidth}px,${(-y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%)`; mk.lastElementChild.textContent = `Máy cưa, ${d} m`;
   } else mk.style.display = 'none';
-  renderInv(); { const b = S.me.alive ? S.me.blind || 0 : 0; $('ash').style.opacity = Math.min(1, b * 2.5); }
+  renderInv(); renderScan(); { const b = S.me.alive ? S.me.blind || 0 : 0; $('ash').style.opacity = Math.min(1, b * 2.5); }
   $('hurt').style.opacity = S.me.alive && S.me.hp < CFG.saw.hits ? 1 : 0;
   // nhắc phím
   let html = ''; const key = (k) => (TOUCH ? '' : `<kbd>${k}</kbd>`); noteT -= dt;
   if (noteT > 0) html = noteTxt; else if (S.me.alive && S.phase !== 'end') {
-    const l = nearLocker(); if (S.me.locker >= 0) html = key('F') + 'Chui ra' + (isKiller() ? `, còn ${Math.max(0, Math.ceil(CFG.locker.killerMaxSec - S.me.lockT))} giây` : ''); else if (S.me.act > 0) html = 'Đang lục tìm…'; else if (l) html = isKiller() ? key('E') + 'Lục tìm' + (TOUCH ? '' : ' &nbsp; ' + key('F') + 'Tự nấp') : key('F') + 'Chui vào nấp'; else if (isKiller() && S.me.ready > 0) html = 'Máy cưa đang nổ máy ' + S.me.ready.toFixed(1);
+    const l = nearLocker(); if (S.me.locker >= 0) html = key('F') + 'Chui ra' + (isKiller() ? `, còn ${Math.max(0, Math.ceil(CFG.locker.killerMaxSec - S.me.lockT))} giây` : ''); else if (S.me.act > 0) html = 'Đang lục tìm…'; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && S.me.scan.d < 0) html = `Không có ai trong ${CFG.scan.range} m`; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && Math.abs(wrap(S.me.scan.a - P.a)) > 0.7) { const w = wrap(S.me.scan.a - P.a); html = 'Khói đỏ ở ' + (Math.abs(w) > 2.3 ? 'sau lưng' : w > 0 ? 'bên trái' : 'bên phải'); } else if (l) html = isKiller() ? key('E') + 'Lục tìm' + (TOUCH ? '' : ' &nbsp; ' + key('F') + 'Tự nấp') : key('F') + 'Chui vào nấp'; else if (isKiller() && S.me.ready > 0) html = 'Máy cưa đang nổ máy ' + S.me.ready.toFixed(1);
     else if (S.me.heal > 0) html = `Đang băng bó, đứng yên ${Math.ceil(S.me.heal)} giây`; else if (S.me.boost > 0) html = `Tăng tốc ${Math.ceil(S.me.boost)} giây`;
   }
   if ($('prompt').innerHTML !== html) $('prompt').innerHTML = html;
@@ -382,10 +390,10 @@ function frame(now) { requestAnimationFrame(frame); if (S.manual) return; tick(M
 function tick(dt) {
   T0 += dt;
   if (playing()) { if (S.me.alive) moveMe(dt); updateActors(dt, T0); updatePads(dt); }
-  updateCamera(dt, T0); world.update(T0, dt, camera); updateSaw(dt, T0); items.update(dt, T0); if (playing()) updateHud(dt, T0);
+  updateCamera(dt, T0); world.update(T0, dt, camera); updateSaw(dt, T0); items.update(dt, T0); { const s = S.me.scan; scent.update(dt, T0, !!s && s.left > 0 && s.d >= 0 && playing() && S.me.alive && S.me.locker < 0, P.x, P.z, s ? s.a : 0, s ? s.d : 0, CFG.scan.range); } if (playing()) updateHud(dt, T0);
   snd.listen(camera.position, S.me.alive ? P.a : camera.rotation.y);
   ambT -= dt; if (ambT <= 0 && snd.ctx) { ambT = 0.7 + Math.random() * 1.6; const a = Math.random() * 6.28; if (Math.random() < 0.8) snd.cricket(camera.position.x + Math.cos(a) * 22, camera.position.z + Math.sin(a) * 22); else snd.frog(12, 22); }
 }
-if (/[?&]debug=1/.test(location.search)) window.__db = { S, P, keys, camera, renderer, scene, tick, look, send, view, swing, act, useSlot, items, render: () => renderer.render(scene, camera) };
+if (/[?&]debug=1/.test(location.search)) window.__db = { S, P, keys, camera, renderer, scene, tick, look, send, view, swing, act, scan, scent, useSlot, items, render: () => renderer.render(scene, camera) };
 if (TOUCH) document.body.classList.add('touch');
 refreshScreens(); requestAnimationFrame(frame);

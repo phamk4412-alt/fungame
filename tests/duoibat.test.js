@@ -235,7 +235,7 @@ test('tro làm mù 3 giây, hết mù 5 giây sau mới mù lại được; ném
 test('pháo bay tới chỗ trống rồi nổ sau 1,5 giây, sát nhân máy bị dụ tới', () => {
   const { g, k } = holding('phao'); at(g, 'p1', 0, 7); at(g, 'p0', 0, 4); g.useItem('p1', 0, Math.PI); g.events.length = 0;
   const b = g.bombs[0]; assert.ok(b.z > 9); assert.deepStrictEqual(MAP.collide(b.x, b.z, 0.1), [b.x, b.z]);
-  run(g, 1.4); assert.ok(!g.events.some((e) => e.type === 'boom')); k.bot = true; k.ai = {}; k.a = 0; at(g, 'p1', 27, 26); at(g, 'p2', -25, 20); run(g, 0.2); k.bot = false;
+  run(g, 1.4); assert.ok(!g.events.some((e) => e.type === 'boom')); k.bot = true; k.scanCd = Infinity; k.ai = {}; k.a = 0; at(g, 'p1', 27, 26); at(g, 'p2', -25, 20); run(g, 0.2); k.bot = false;
   assert.ok(g.events.some((e) => e.type === 'boom')); assert.deepStrictEqual(k.ai.last, { x: b.x, z: b.z });
 });
 
@@ -289,6 +289,19 @@ test('máy tự chơi trọn 12 trận: luôn có sát nhân, không ai kẹt tr
     assert.strictEqual(g.phase, 'end'); assert.ok(g.result.killer); sides.add(g.result.side);
   }
   assert.strictEqual(sides.size, 2);
+});
+
+test('dò tìm: chỉ sát nhân dùng được, chỉ người gần nhất trong tầm, kể cả đang nấp, rồi hồi chiêu', () => {
+  const g = hunting(3), C = CONFIG.scan, k = at(g, 'p0', 0, 9), info = () => g.private('p0').scan;
+  at(g, 'p1', 0, 9 + C.range + 1); at(g, 'p2', 0, 9 + C.range + 2);
+  assert.ok(!g.scan('p1')); assert.strictEqual(g.private('p1').scan, undefined);
+  assert.ok(g.scan('p0')); assert.strictEqual(info().d, -1); // không ai trong tầm
+  at(g, 'p1', 0, 9 - 12); at(g, 'p2', 7, 9);
+  assert.strictEqual(info().d, 7); assert.ok(Math.abs(info().a + Math.PI / 2) < 0.01); // hướng +x
+  const p2 = g.people.get('p2'); p2.locker = 0; assert.strictEqual(info().d, 7); p2.locker = -1;
+  assert.ok(!g.scan('p0')); run(g, C.sec + 0.1); assert.strictEqual(info().left, 0); assert.strictEqual(info().d, -1);
+  run(g, C.cooldown - C.sec - 0.3); assert.ok(!g.scan('p0')); run(g, 0.3); assert.ok(g.scan('p0'));
+  assert.ok(k.alive);
 });
 
 test('phòng mạng: vào phòng, chủ phòng bắt đầu, thoát hết thì xoá phòng', () => {

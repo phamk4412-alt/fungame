@@ -48,6 +48,14 @@
       rewindMaxSec: 0.4, // bù trễ mạng tối đa khi tính cú chém
     },
 
+    // Kỹ năng dò tìm của sát nhân: luồng khói đỏ chỉ về phía người trốn gần nhất.
+    scan: {
+      cooldown: 30, // hồi chiêu, tính từ lúc bấm
+      range: 30, // chỉ dò được người trong bán kính này
+      sec: 10, // khói hiện chừng này
+      hidden: true, // chỉ cả người đang nấp trong tủ, bụi, hang…
+    },
+
     locker: {
       range: 1.7, // đứng gần từng này thì chui vào được
       checkSec: 0.9, // sát nhân lục chỗ nấp mất chừng này
