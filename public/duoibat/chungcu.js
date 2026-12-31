@@ -63,11 +63,11 @@
     }
     // buồng thang trên sân thượng
     const y = 3 * H, a = Math.min(s * SX, s * BX), b = Math.max(s * SX, s * BX);
-    wall('x', mz(-C), a, b, y, [[s * 23.9, 1.5]], 'hut', 2.6); wall('x', mz(-4.7), a, b, y, [], 'hut', 2.6);
-    box(s * (R0 + R1) / 2, mz(-2.95), 5, 0.2, 2.6, 'hut', y);
-    for (const x of [SX, BX - 0.1]) wall('z', s * x, Math.min(mz(-4.7), mz(-C)), Math.max(mz(-4.7), mz(-C)), y, [], 'hut', 2.6);
+    wall('x', mz(-C), a, b, y, [[s * 23.9, 1.5]], 'hut', 2.8); wall('x', mz(-4.7), a, b, y, [], 'hut', 2.8);
+    box(s * (R0 + R1) / 2, mz(-2.95), 5, 0.2, 2.8, 'hut', y);
+    for (const x of [SX, BX - 0.1]) wall('z', s * x, Math.min(mz(-4.7), mz(-C)), Math.max(mz(-4.7), mz(-C)), y, [], 'hut', 2.8);
     box(s * R0, mz((LA[0] + LA[1]) / 2), 0.1, LA[1] - LA[0], 1, 'rail', y);
-    slabs.push({ x: s * 20.75, z: mz(-2.95), w: 8.9, d: 3.9, y: y + 2.8, roof: true }); lamp(s * 24, y + 2.3, mz(-2.9), 'bulb');
+    slabs.push({ x: s * 20.75, z: mz(-2.95), w: 8.9, d: 3.9, y: y + 3, roof: true }); lamp(s * 24, y + 2.5, mz(-2.9), 'bulb');
   }
 
   // ---- Tường ngoài và hành lang ----
@@ -184,7 +184,7 @@
     [0, 1.8, 3], [-16, 5, 3], [15, -5.6, 3], [9, 3, 3], [-6, -3.4, 3], [21, 1.6, 3], [-21, -1, 3]].map(([x, z, l]) => ({ x, y: l * H, z }));
 
   /** Vật leo lên đứng được. Vật không có trong bảng thì không leo được. */
-  const tops = { sofa: 0.45, low: 0.45, tv: 0.6, bed: 0.6, counter: (o) => o.h, dinner: (o) => o.h, desk: 0.75, washer: 0.9, altar: 1.1, mat: 0.5, crate: (o) => o.h, rubble: 0.6, sill: 1, balcony: 1, moto: 0.95, ac: 0.95, solar: 0.9, planter: 0.55, car: 1.4, fountain: 0.6, bench: 0.48, slide: 1.5, seesaw: 0.5, sand: 0.25, lowwall: 1.3, machine: (o) => o.h, tires: 1.1 };
+  const tops = { sofa: 0.45, low: 0.45, tv: 0.6, bed: 0.6, counter: (o) => o.h, dinner: (o) => o.h, desk: 0.75, washer: 0.9, altar: 1.1, mat: 0.5, crate: (o) => o.h, rubble: 0.6, sill: 1, balcony: 1, rail: 1, moto: 0.95, ac: 0.95, solar: 0.9, planter: 0.55, car: 1.4, fountain: 0.6, bench: 0.48, slide: 1.5, seesaw: 0.5, sand: 0.25, lowwall: 1.3, machine: (o) => o.h, tires: 1.1 };
   const clear = ['rail', 'balcony', 'cage'];
   const floors = ['tầng trệt', 'tầng 2', 'tầng 3', 'sân thượng'];
   /** Trong nhà, dưới mái: tiếng bước vang khác và đèn trần. */

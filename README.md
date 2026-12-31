@@ -350,7 +350,7 @@ Trốn sát nhân ban đêm, góc nhìn thứ nhất, low-poly, tối đa 6 ngư
 Có 2 bản đồ, chủ phòng chọn ở phòng chờ, hoặc trong màn Tạm dừng để đổi cho trận sau:
 
 - **Xóm và rừng:** 128 × 64 m, một xóm nhỏ kế bên rừng rậm.
-- **Chung cư:** toà nhà cũ 3 tầng và sân thượng, hai cầu thang ở hai đầu, có sân trước và ngõ sau. Căn hộ thông nhau nên không có ngõ cụt. Người trốn trèo qua lan can ban công tầng 2 nhảy xuống sân được, sát nhân thì phải đi cầu thang. 10 chỗ nấp: 6 tủ gỗ, 2 thùng rác lớn, 1 bụi rậm, 1 bồn nước rỗng trên sân thượng. Máy cưa có thể rơi ở bất kỳ tầng nào, màn hình báo tên tầng.
+- **Chung cư:** toà nhà cũ 3 tầng và sân thượng, hai cầu thang ở hai đầu, có sân trước và ngõ sau. Căn hộ thông nhau nên không có ngõ cụt. Người trốn trèo qua lan can ban công tầng 2 nhảy xuống sân được, và trèo qua lan can cầu thang để nhảy xuống tầng dưới; sát nhân thì phải đi cầu thang. 10 chỗ nấp: 6 tủ gỗ, 2 thùng rác lớn, 1 bụi rậm, 1 bồn nước rỗng trên sân thượng. Máy cưa có thể rơi ở bất kỳ tầng nào, màn hình báo tên tầng.
 
 1. **30 giây đầu:** 6 người xuất phát rải rác trên map và chạy tự do.
 2. **Máy cưa rơi xuống:** rơi ở một chỗ ngẫu nhiên trên map (ở xóm thì 7% là rơi xuống ao, phải lội ra giành), cột sáng cam báo chỗ rơi. Ai chạm vào trước sẽ thành sát nhân, cả phòng được báo tên. Sau 25 giây không ai nhặt thì nó về tay người đứng gần nhất.

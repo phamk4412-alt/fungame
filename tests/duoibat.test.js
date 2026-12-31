@@ -394,6 +394,16 @@ test('chung cư: máy chủ theo người đi cầu thang lên sân thượng; b
   put(g, 'p1', 0, 0, 0); for (let i = 0; i < 80; i++) { g.setPos('p1', { x: 0, y: i * 0.2, z: 0, a: 0, p: 0, c: 0, q: p.seq }); g.step(DT); assert.ok(p.y <= 1.21); }
 });
 
+test('chung cư: người trốn trèo qua được mọi lan can cầu thang để nhảy xuống tầng dưới, sát nhân thì không', () => {
+  const M = CONFIG.move, rails = CC.boxes.filter((b) => b.kind === 'rail'); assert.strictEqual(rails.length, 6);
+  for (const b of rails) {
+    const s = [1, -1].find((k) => Math.abs(CC.baseAt(b.x + k * 0.5, b.z, b.y0 + 0.2) - b.y0) < 0.05), x = b.x + s * 0.5, a = Math.atan2(s, 0); // đứng phía có sàn, nhìn vào lan can
+    const top = CC.climbAt(x, b.y0, b.z, a, M.climbReach, M.climbAhead); assert.ok(top, `lan can ở ${b.x}, cao ${b.y0}`);
+    assert.strictEqual(CC.climbAt(x, b.y0, b.z, a, M.killerStep, M.climbAhead), null);
+    const q = CC.slide(top.x, top.z, top.x - s * 0.8, top.z, M.radius, top.y); assert.ok((top.x - q[0]) * s > 0.7);
+    assert.ok(b.y0 - CC.baseAt(q[0], q[1], top.y) > 2.5);
+  }
+});
 test('chung cư: máy cưa rơi được ở mọi tầng, luôn có sàn và đi tới được; vật phẩm nằm trên sàn', () => {
   const seen = new Set();
   for (let seed = 1; seed <= 60; seed++) { const g = ccGame(2, seed), d = g.randomDrop(); seen.add(Math.round(d.y / H)); assert.ok(Math.abs(CC.baseAt(d.x, d.z, d.y) - d.y) < 0.01); assert.ok(CC.path(0, 19, d.x, d.z, 0, d.y)); if (seed < 12) for (const i of g.items) assert.ok(Math.abs(CC.baseAt(i.x, i.z, i.y) - i.y) < 0.02 && CC.path(0, 19, i.x, i.z, 0, i.y), JSON.stringify(i)); }
