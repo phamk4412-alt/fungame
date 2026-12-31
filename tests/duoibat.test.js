@@ -319,10 +319,11 @@ test('leo trèo: mọi vật leo được đều có chỗ đứng, tường nh�
   assert.ok(Math.hypot(...MAP.collide(rock.x, rock.z, 0.3).map((v, i) => v - [rock.x, rock.z][i])) > 1); assert.deepStrictEqual(MAP.collide(rock.x, rock.z, 0.3, rock.top), [rock.x, rock.z]);
 });
 
-test('người ở trên cao: cưa chỉ với tới 1,5 m, leo theo thì chém được; không ai bay lơ lửng được', () => {
+test('người ở trên cao: cưa chỉ với tới 1,5 m, ở lì quá giờ thì vẫn bị chém; không ai bay lơ lửng được', () => {
   const g = hunting(), rock = MAP.climbs.filter((o) => o.kind === 'rock').sort((a, b) => b.r - a.r)[0], R = rock.r + 0.35;
   const k = at(g, 'p0', rock.x, rock.z + R), v = at(g, 'p1', rock.x, rock.z + rock.r - 0.4); at(g, 'p2', 0, 7); v.y = rock.top;
-  assert.ok(!g.swing('p0', 0)); k.swingT = 0; k.y = rock.top; k.z = rock.z; assert.ok(g.swing('p0', Math.PI));
+  assert.ok(!g.swing('p0', 0)); k.swingT = 0;
+  v.highT = CONFIG.move.perchSec + 1; assert.ok(g.swing('p0', 0)); // cố ở lì trên đá quá giờ thì cưa vẫn chém tới
   const p = g.people.get('p2'); g.setPos('p2', { x: 0, y: 3, z: 7, a: 0, p: 0, c: 0, q: p.seq }); assert.ok(p.y <= 1.2);
   // máy chủ đi theo người leo lên rồi đi ngang trên mặt đá
   at(g, 'p2', rock.x, rock.z + R); p.y = 0; p.trail = [];
@@ -332,10 +333,28 @@ test('người ở trên cao: cưa chỉ với tới 1,5 m, leo theo thì chém 
   assert.ok(Math.hypot(p.x - rock.x, p.z - rock.z) < 0.4); assert.strictEqual(p.y, rock.top);
 });
 
-test('sát nhân máy leo lên tảng đá để bắt người đứng trên đó', () => {
+test('sát nhân không leo được: báo ở trên đá thì vẫn đứng dưới đất', () => {
+  const g = hunting(2), rock = MAP.climbs.find((o) => o.kind === 'rock'), k = at(g, 'p0', rock.x, rock.z + rock.r + 0.35); k.y = 0; k.trail = [];
+  for (let i = 0; i <= 40; i++) { const u = Math.min(1, i / 20); g.setPos('p0', { x: rock.x, y: rock.top * u, z: rock.z + (rock.r + 0.35) * (1 - Math.max(0, i - 20) / 20), a: 0, p: 0, c: 0, k: 1, q: k.seq }); g.step(DT); assert.ok(k.y <= 0.9 + 1e-6); }
+  assert.ok(Math.hypot(k.x - rock.x, k.z - rock.z) > rock.r);
+});
+
+test('trượt khỏi đá: mọi tảng đá đều có chỗ rơi xuống đất, không kẹt vật cản; máy chủ đi theo được', () => {
+  for (const o of MAP.climbs) for (let i = 0; i < 8; i++) {
+    const a = i * 0.785, R = (o.r || Math.min(o.w, o.d) / 2) * 0.6, x = o.x + Math.cos(a) * R, z = o.z + Math.sin(a) * R, s = MAP.slipSpot(x, o.top, z);
+    assert.ok(Math.hypot(s.x - x, s.z - z) > 0.2 && Math.hypot(s.x - x, s.z - z) < 5, o.kind); assert.ok(Math.hypot(...MAP.collide(s.x, s.z, 0.35).map((v, j) => v - [s.x, s.z][j])) < 0.02, o.kind);
+  }
+  const g = hunting(2), rock = MAP.climbs.find((o) => o.kind === 'rock'), p = at(g, 'p1', rock.x, rock.z); p.y = rock.top; p.trail = [];
+  const s = MAP.slipSpot(p.x, p.y, p.z), c = { x0: p.x, y0: p.y, z0: p.z, x1: s.x, y1: 0, z1: s.z };
+  for (let i = 0; i <= 24; i++) { g.setPos('p1', { ...MAP.climbPose(c, Math.min(1, i / 16)), a: 0, p: 0, c: 0, k: 1, q: p.seq }); g.step(DT); }
+  assert.ok(Math.hypot(p.x - s.x, p.z - s.z) < 0.1 && p.y < 0.01);
+});
+
+test('sát nhân máy đứng chờ dưới tảng đá, không chém phí, rồi bắt người vừa trượt xuống', () => {
   const g = hunting(2), rock = MAP.climbs.filter((o) => o.kind === 'rock').sort((a, b) => b.r - a.r)[0];
-  const k = at(g, 'p0', rock.x + 6, rock.z + 5, Math.atan2(6, 5)), v = at(g, 'p1', rock.x, rock.z); v.y = rock.top; k.bot = true; k.ai = { last: { x: v.x, z: v.z }, lastT: g.t }; let top = 0, side = null;
-  run(g, 25, () => { top = Math.max(top, k.y); if (g.result) side = g.result.side; }); assert.ok(top > 1); assert.strictEqual(side, 'killer');
+  const k = at(g, 'p0', rock.x + 6, rock.z + 5, Math.atan2(6, 5)), v = at(g, 'p1', rock.x, rock.z); v.y = rock.top; k.bot = true; k.ai = { last: { x: v.x, z: v.z }, lastT: g.t }; let swings = 0;
+  run(g, 4, () => { swings += g.events.filter((e) => e.type === 'swing').length; g.events.length = 0; assert.strictEqual(k.y, 0); }); assert.strictEqual(swings, 0);
+  const s = MAP.slipSpot(v.x, v.y, v.z); v.x = s.x; v.z = s.z; v.y = 0; let side = null; run(g, 12, () => { if (g.result) side = g.result.side; }); assert.strictEqual(side, 'killer');
 });
 
 test('phòng mạng: vào phòng, chủ phòng bắt đầu, thoát hết thì xoá phòng', () => {

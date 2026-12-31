@@ -185,8 +185,18 @@
     }
     return null;
   }
+  /** Chỗ đặt chân gần nhất dưới đất khi trượt khỏi vật đang đứng ở (x, y, z). */
+  function slipSpot(x, y, z) {
+    const o = climbs.find((q) => Math.abs(q.top - y) < 0.1 && over(q, x, z, 0.15)), a0 = o ? Math.atan2(z - o.z, x - o.x) : 0;
+    for (let d = 0.4; d < 5; d += 0.2) for (let i = 0; i < 16; i++) {
+      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 8, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, s = collide(px, pz, 0.36, 0);
+      if (px > X0 && px < X1 && pz > Z0 && pz < Z1 && Math.hypot(s[0] - px, s[1] - pz) < 0.01 && sees({ x, y: y + 0.3, z }, { x: px, y: y + 0.3, z: pz })) return { x: px, y: 0, z: pz };
+    }
+    return { x, y: 0, z };
+  }
   /** Tư thế lúc leo, k từ 0 tới 1: kéo người lên trước rồi mới bước vào. c = {x0,y0,z0,x1,y1,z1}. */
   function climbPose(c, k) {
+    if (c.y1 < c.y0) { const f = Math.min(1, k / 0.5), g = Math.max(0, (k - 0.5) / 0.5); return { x: c.x0 + (c.x1 - c.x0) * f, y: c.y0 + (c.y1 - c.y0) * g * g, z: c.z0 + (c.z1 - c.z0) * f }; } // trượt xuống: ra khỏi mép rồi mới rơi
     const u = Math.min(1, k / 0.7), f = Math.max(0, (k - 0.6) / 0.4), e = u * u * (3 - 2 * u);
     return { x: c.x0 + (c.x1 - c.x0) * f, y: c.y0 + (c.y1 - c.y0) * e, z: c.z0 + (c.z1 - c.z0) * f };
   }
@@ -327,7 +337,7 @@
     return out;
   }
 
-  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, climbs, floorAt, topNear, climbAt, climbPose, collide, slide, sees, path, nearestFree, indoors, ponds, inPond, pads, padAt };
+  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, climbs, floorAt, topNear, climbAt, climbPose, slipSpot, collide, slide, sees, path, nearestFree, indoors, ponds, inPond, pads, padAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
   else root.DB_MAP = MAP;
 })(typeof window !== 'undefined' ? window : this);

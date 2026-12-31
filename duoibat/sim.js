@@ -52,7 +52,7 @@ class Game {
   get survivors() { return this.alive.filter((p) => p.id !== this.killerId); }
 
   newPerson(id, name, color, bot) {
-    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, quota: 0, lastT: this.t, trail: [], pathT: 0, up: 0, pt: 0, off: null, swim: false, pad: -1, padN: 0, airN: 0, airY: 0, airFall: false, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
+    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, quota: 0, lastT: this.t, trail: [], pathT: 0, up: 0, highT: 0, pt: 0, off: null, swim: false, pad: -1, padN: 0, airN: 0, airY: 0, airFall: false, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
   }
 
   /** Thêm người thật. Vào giữa trận thì xem tới trận sau. Trả về false nếu phòng đủ người. */
@@ -147,7 +147,9 @@ class Game {
     const x = Math.max(MAP.X0, Math.min(MAP.X1, v[0])), z = Math.max(MAP.Z0, Math.min(MAP.Z1, v[2]));
     p.up = m.k ? 1 : 0;
     // chỉ cao được bằng vật leo được gần đó cộng một cú nhảy, để không ai bay lơ lửng ngoài tầm cưa
-    p.trail.push([x, z, Math.max(0, Math.min(MAP.topNear(x, z, 0.9) + 1.2, v[1])), this.sentAt(p, Number(m.t))]);
+    // sát nhân không leo được: chỉ cao bằng cú nhảy từ vật thấp, trừ khi vừa nhặt cưa lúc đang ở trên cao và còn đang trượt xuống
+    const top = id === this.killerId ? Math.max(p.y, MAP.floorAt(x, z, M.killerStep, 0.9) + 0.9) : MAP.topNear(x, z, 0.9) + 1.2;
+    p.trail.push([x, z, Math.max(0, Math.min(top, v[1])), this.sentAt(p, Number(m.t))]);
     if (p.trail.length > M.trailMax) p.trail.splice(0, p.trail.length - M.trailMax);
     this.follow(p);
     return true;
@@ -252,7 +254,7 @@ class Game {
     for (const q of this.survivors) {
       if (q.locker >= 0) continue;
       const h = this.posAt(q, seenAt(q)), dx = h.x - k.x, dz = h.z - k.z, d = Math.hypot(dx, dz), up = h.y - k.y;
-      if (up > SAW.reachUp || -up > SAW.reachDown) continue;
+      if ((up > SAW.reachUp && q.highT < M.perchSec + 1) || -up > SAW.reachDown) continue;
       if (d > bd || (d > 0.7 && Math.abs(wrap(Math.atan2(-dx, -dz) - k.a)) > SAW.arc)) continue;
       if (!MAP.sees(this.eye(k), { x: h.x, y: h.y + (h.c ? M.eyeCrouch : M.eye), z: h.z })) continue;
       best = q; bd = d;
@@ -496,6 +498,7 @@ class Game {
       if (p.trail.length && p.locker < 0 && !p.act) this.follow(p);
       { const t = this.sampleT(p), h = p.hist[p.hist.length - 1]; if (!h || t > h.t) p.hist.push({ t, x: p.x, y: p.y, z: p.z, c: p.c }); }
       if (p.hist.length > 16) p.hist.shift();
+      if (p.y > SAW.reachUp) p.highT += dt; else if (p.y < 0.05) p.highT = 0; // trình duyệt tự cho trượt xuống; ai cố ở lại thì cưa vẫn chém tới
       if (p.act && this.t >= p.act.end) this.finishCheck(p);
       if (this.phase !== 'end') this.stepItems(p);
       if (p.alive && p.locker >= 0 && p.id === this.killerId && this.t - p.lockT >= LK.killerMaxSec) this.leaveLocker(p);

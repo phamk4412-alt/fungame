@@ -39,7 +39,7 @@ const snd = new Sound(); snd.setVolume(opt.vol);
 // ---------- Trạng thái ----------
 const S = { ws: null, id: null, room: '', list: [], host: null, bots: true, result: null, joined: false, wantOpen: false, phase: 'lobby', left: 0, killer: null, on: false, saw: null, me: { alive: false, locker: -1, act: 0, ready: 0, cd: 0 }, actors: new Map(), ghosts: new Map(), hid: null, corpses: [], watch: null };
 const view = new Playback(MAP.slide), nowS = () => performance.now() / 1000; let frameT = nowS(); // hình ảnh người khác, chiếu trễ một chút cho mượt
-const P = { x: 0, y: 0, z: 9, vy: 0, ground: true, climb: null, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, swim: false, pad: -1, padT: 0, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0 };
+const P = { x: 0, y: 0, z: 9, vy: 0, ground: true, climb: null, perch: 0, rest: 0, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, swim: false, pad: -1, padT: 0, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0 };
 const keys = {}; let locked = false, paused = false, chatting = false, sendT = 0, bannerT = 0, heartT = 0, lastTick = -1, ambT = 3;
 const isKiller = () => S.killer === S.id;
 const nameOf = (id) => S.list.find((p) => p.id === id)?.name || '?';
@@ -258,7 +258,22 @@ if (TOUCH) {
   tap('scan', scan); tap('tAct', () => { if (isKiller() && !nearLocker()) swing(); else act('use'); }); tap('tHide', () => act('hide')); tap('tRun', (b) => { T.run = !T.run; b.classList.toggle('on', T.run); }); tap('tJump', () => jump()); tap('tCrouch', (b) => { P.crouch = !P.crouch; b.classList.toggle('on', P.crouch); }); tap('tMenu', () => setPause(true));
 }
 /** Vật leo được ngay trước mặt, hoặc null. */
-const climbable = () => (P.ground && !P.climb && !P.swim && S.me.alive && S.me.locker < 0 && !(S.me.act > 0) ? MAP.climbAt(P.x, P.y, P.z, P.a, MV.climbReach, MV.climbAhead) : null);
+function climbable() {
+  if (!P.ground || P.climb || P.swim || !S.me.alive || isKiller() || S.me.locker >= 0 || S.me.act > 0) return null;
+  const to = MAP.climbAt(P.x, P.y, P.z, P.a, MV.climbReach, MV.climbAhead);
+  return to && to.y > CFG.saw.reachUp && P.rest > 0 ? null : to; // vừa trượt khỏi đá, chờ một lúc mới leo lại được
+}
+/** Độ cao dùng để xét va chạm và chỗ đứng: sát nhân không đứng được trên vật cao nên luôn bị chặn lại. */
+const footY = () => (isKiller() ? Math.min(P.y, MV.killerStep - 0.1) : P.y);
+/** Trượt khỏi chỗ đang đứng xuống đất. */
+function slip() { const to = MAP.slipSpot(P.x, P.y, P.z); P.climb = { x0: P.x, y0: P.y, z0: P.z, x1: to.x, y1: to.y, z1: to.z, t: 0, sec: MV.slipSec }; P.vy = 0; P.ground = false; P.perch = 0; snd.step(P.x, P.z, true, true); }
+/** Đứng ở chỗ cưa không với tới thì chỉ được một lúc; sát nhân thì không đứng trên cao được. */
+function updatePerch(dt) {
+  P.rest = Math.max(0, P.rest - dt); if (P.y < 0.05) P.perch = 0;
+  if (!P.ground || P.climb || !S.me.alive || S.me.locker >= 0) return;
+  if (isKiller()) { if (P.y > MV.killerStep) slip(); return; }
+  if (P.y > CFG.saw.reachUp && (P.perch += dt) > MV.perchSec) { slip(); P.rest = MV.perchRest; note('Trơn quá, bạn bị trượt xuống'); }
+}
 /** Phím nhảy: trước mặt có vật leo được thì leo, không thì nhảy. */
 function jump() {
   if (!P.ground || P.climb || !S.me.alive || S.me.locker >= 0 || S.me.act > 0) return;
@@ -274,7 +289,7 @@ function updateHeight(dt) {
     c.t += dt; const q = MAP.climbPose(c, Math.min(1, c.t / c.sec)); P.x = q.x; P.y = q.y; P.z = q.z;
     if (c.t >= c.sec) { P.climb = null; P.ground = true; snd.step(P.x, P.z, true, true); } return;
   }
-  const f = MAP.floorAt(P.x, P.z, P.y);
+  const f = MAP.floorAt(P.x, P.z, footY());
   if (P.ground && P.y - f < 0.05) { P.y = f; P.vy = 0; return; }
   P.ground = false; P.vy -= MV.gravity * dt; P.y += P.vy * dt;
   if (P.vy <= 0 && P.y <= f) { P.y = f; P.vy = 0; P.ground = true; if (P.swim) snd.splash(P.x, P.z, true, true); else if (f > 0 || !MAP.inPond(P.x, P.z)) snd.step(P.x, P.z, true, true); }
@@ -303,9 +318,9 @@ function moveMe(dt) {
   const want = (keys.ShiftLeft || keys.ShiftRight || T.run) && l > 0.3 && !P.crouch && !frozen, run = want && !P.tired;
   P.st = clamp(P.st + (run ? -dt * (k ? MV.killerDrainK : 1) : dt * MV.staminaRegen), 0, max); if (P.st <= 0) P.tired = true; else if (P.st > max * 0.3) P.tired = false;
   const sp = (P.crouch ? MV.crouch : run ? MV.run : MV.walk) * (k ? MV.killerK : 1) * (S.me.boost > 0 ? CFG.items.nuoc.speedK : 1) * (wet ? MV.pondK : 1) * (k && P.swing > 0.2 ? 0.7 : 1), s = Math.sin(P.a), c = Math.cos(P.a);
-  const ox = P.x, oz = P.z; if (mx || mz) [P.x, P.z] = MAP.slide(P.x, P.z, P.x + (mx * c + mz * s) * sp * dt, P.z + (mz * c - mx * s) * sp * dt, MV.radius, P.y);
+  const ox = P.x, oz = P.z; if (mx || mz) [P.x, P.z] = MAP.slide(P.x, P.z, P.x + (mx * c + mz * s) * sp * dt, P.z + (mz * c - mx * s) * sp * dt, MV.radius, footY());
   P.speed = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3);
-  if (keys.Space) jump(); updateHeight(dt);
+  updatePerch(dt); if (keys.Space) jump(); updateHeight(dt);
   updatePond(dt);
   P.eye += ((P.crouch ? MV.eyeCrouch : MV.eye) - (wet ? MV.pondSink : 0) - P.eye) * Math.min(1, dt * 10); P.bob += P.speed * dt * 1.75;
   if (P.ground) { P.stepD += P.speed * dt; if (P.stepD > (run ? 2.1 : 1.5)) { P.stepD = 0; if (wet) snd.splash(P.x, P.z, run, true); else if (!P.crouch) snd.step(P.x, P.z, run, true); } }
@@ -393,7 +408,7 @@ function updateHud(dt, t) {
   const canClimb = !!climbable(); if (TOUCH) $('tJump').textContent = canClimb ? 'Leo' : 'Nhảy';
   if (noteT > 0) html = noteTxt; else if (S.me.alive && S.phase !== 'end') {
     const l = nearLocker(); if (S.me.locker >= 0) html = key('F') + 'Chui ra' + (isKiller() ? `, còn ${Math.max(0, Math.ceil(CFG.locker.killerMaxSec - S.me.lockT))} giây` : ''); else if (S.me.act > 0) html = 'Đang lục tìm…'; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && S.me.scan.d < 0) html = `Không có ai trong ${CFG.scan.range} m`; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && Math.abs(wrap(S.me.scan.a - P.a)) > 0.7) { const w = wrap(S.me.scan.a - P.a); html = 'Khói đỏ ở ' + (Math.abs(w) > 2.3 ? 'sau lưng' : w > 0 ? 'bên trái' : 'bên phải'); } else if (l) html = isKiller() ? key('E') + 'Lục tìm' + (TOUCH ? '' : ' &nbsp; ' + key('F') + 'Tự nấp') : key('F') + 'Chui vào nấp'; else if (isKiller() && S.me.ready > 0) html = 'Máy cưa đang nổ máy ' + S.me.ready.toFixed(1);
-    else if (S.me.heal > 0) html = `Đang băng bó, đứng yên ${Math.ceil(S.me.heal)} giây`; else if (S.me.boost > 0) html = `Tăng tốc ${Math.ceil(S.me.boost)} giây`; else if (canClimb) html = key('Space') + 'Leo lên';
+    else if (S.me.heal > 0) html = `Đang băng bó, đứng yên ${Math.ceil(S.me.heal)} giây`; else if (S.me.boost > 0) html = `Tăng tốc ${Math.ceil(S.me.boost)} giây`; else if (P.perch > 0.5) html = `Chỗ này trơn, trượt xuống sau ${Math.max(1, Math.ceil(MV.perchSec - P.perch))} giây`; else if (canClimb) html = key('Space') + 'Leo lên';
   }
   if ($('prompt').innerHTML !== html) $('prompt').innerHTML = html;
   document.body.classList.toggle('dead', !S.me.alive);
