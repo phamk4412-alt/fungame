@@ -150,7 +150,7 @@ test('hạ hết thì sát nhân thắng, hết giờ còn người sống thì 
 });
 
 test('kho đồ 5 ô: máy cưa vào một ô của sát nhân; trận mới thì máu và kho đồ về như đầu', () => {
-  assert.strictEqual(CONFIG.slots, 5); assert.strictEqual(CONFIG.move.killerDrainK, 1.25); assert.strictEqual(CONFIG.move.hiderRegenK, 1.1);
+  assert.strictEqual(CONFIG.slots, 5); assert.strictEqual(CONFIG.move.killerDrainK, 1.25); assert.strictEqual(CONFIG.move.hiderRegenK, 1.2);
   const g = hunting(); assert.deepStrictEqual(g.private('p0').inv, ['saw', null, null, null, null]); assert.deepStrictEqual(g.private('p1').inv, [null, null, null, null, null]);
   g.hit(g.people.get('p1'), g.killer); assert.ok(g.roster().find((p) => p.id === 'p1').hurt);
   g.finish('survivors'); run(g, CONFIG.endSec + 0.1); assert.strictEqual(g.people.get('p1').hp, 2); assert.ok(!g.people.get('p0').inv.includes('saw'));

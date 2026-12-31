@@ -25,7 +25,7 @@
       stamina: 6, // chạy hết sức được bao lâu
       killerDrainK: 1.25, // sát nhân tuột sức nhanh hơn người chơi 25%
       staminaRegen: 0.8, // hồi mỗi giây khi không chạy
-      hiderRegenK: 1.1, // người trốn hồi sức nhanh hơn sát nhân 10%
+      hiderRegenK: 1.2, // người trốn hồi sức nhanh hơn sát nhân 20%
       pondK: 0.7, // lội dưới ao thì chậm 30%, cả sát nhân lẫn người trốn
       pondSink: 0.35, // người chìm xuống nước chừng này
       padSec: 1, // đứng trên lá sen quá chừng này thì lá chìm
@@ -96,7 +96,7 @@
       names: ['Tèo', 'Tí', 'Mận', 'Cuội', 'Nụ', 'Đào', 'Bưởi', 'Sửu'],
       seekSaw: 0.45, // khả năng một máy muốn đi giành máy cưa
       seekDelay: [1.5, 5],
-      killerK: 0.95, // hệ số tốc độ của máy khi làm sát nhân, 1 là bằng người thật
+      killerK: 0.98, // hệ số tốc độ của máy khi làm sát nhân, 1 là bằng người thật
       killerSight: 18, // sát nhân máy nhìn xa chừng này
       fov: 1.05, // nửa góc nhìn của sát nhân máy (radian)
       chaseMemory: 6, // mất dấu bao lâu thì thôi đuổi
