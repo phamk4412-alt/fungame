@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Bẻ Cua — Ôm cua xe máy trên đèo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,800&display=swap" rel="stylesheet">
+<script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="loading"><div><b>BẺ CUA</b><span id="loadTxt">Đang trải nhựa con đèo…</span></div></div>
+
+<!-- Menu -->
+<section id="menu" class="screen">
+  <div class="menuWrap">
+    <header class="brand">
+      <h1>BẺ <span>CUA</span></h1>
+      <p>Đổ xe, chạm gối, ôm trọn từng khúc cua trên những con đèo. Phanh trước cua, nghiêng vừa đủ, ra cua thì vặn ga.</p>
+    </header>
+    <h2>Chọn đèo</h2>
+    <div class="cards" id="trackCards"></div>
+    <h2>Chọn xe</h2>
+    <div class="cards bikes" id="bikeCards"></div>
+    <div class="go">
+      <button id="playBtn" class="big">VÀO ĐÈO ▸</button>
+      <button id="helpBtn" class="ghostBtn">Cách chơi</button>
+      <label class="opt"><input type="checkbox" id="optGhost" checked> Bóng mờ lượt tốt nhất</label>
+      <label class="opt"><input type="checkbox" id="optSound" checked> Âm thanh</label>
+    </div>
+  </div>
+</section>
+
+<!-- Cách chơi -->
+<section id="help" class="screen hidden">
+  <div class="panel">
+    <h2>Cách chơi</h2>
+    <ul class="help">
+      <li><b>W / ↑</b> vặn ga, <b>S / ↓</b> phanh.</li>
+      <li><b>A D / ← →</b> đổ xe sang trái, phải. Giữ phím thì xe nghiêng dần tới mức lốp còn bám. <b>Thả phím thì xe giữ gần nguyên góc nghiêng</b>, muốn dựng xe thì bấm phím bên kia. Giữ thêm <b>Shift</b> để ép cua sâu hơn nữa, dễ trượt bánh.</li>
+      <li>Xe càng nghiêng thì cua càng gắt. Vào cua quá nhanh thì dù nghiêng hết cỡ vẫn bị văng ra lề, đâm lan can hoặc rơi vực.</li>
+      <li>Đang nghiêng thì phanh ăn rất yếu vì lốp đã dùng gần hết độ bám để ôm cua. Phanh xong trước khi đổ xe, qua đỉnh cua thì dựng xe dần và vặn ga.</li>
+      <li>Thước nghiêng ở giữa màn hình: vạch đỏ là giới hạn bám lúc đó, qua vạch thì lốp rít, giữ lâu sẽ ngã.</li>
+      <li>Nghiêng từ 40° trở lên là <b>chạm gối</b>, tia lửa bắn và điểm nhân 1,6. Qua cua sạch liên tiếp thì chuỗi điểm tăng.</li>
+      <li><b>V</b> đổi góc nhìn, <b>R</b> chạy lại, <b>Esc</b> tạm dừng, <b>M</b> tắt tiếng. Có tay cầm: cần trái để nghiêng, cò phải ga, cò trái phanh.</li>
+      <li>Trên điện thoại: nút ◀ ▶ bên trái, GA và PHANH bên phải.</li>
+    </ul>
+    <button id="helpClose" class="big">Đã hiểu</button>
+  </div>
+</section>
+
+<!-- Giao diện khi lái -->
+<div id="hud" class="hidden">
+  <div class="tl">
+    <div class="trk" id="hTrack"></div>
+    <div class="time" id="hTime">0:00.0</div>
+    <div class="delta" id="hDelta"></div>
+    <div class="prog"><i id="hProg"></i><b id="hGhostMark"></b></div>
+  </div>
+  <div class="tr">
+    <div class="score"><span id="hScore">0</span><small>điểm bẻ cua</small></div>
+    <div class="combo" id="hCombo"></div>
+  </div>
+  <div id="cornerSign" class="cornerSign hidden"><b id="csArrow"></b><div><span id="csKind"></span><small id="csInfo"></small></div></div>
+  <div id="popups"></div>
+  <div id="banner" class="banner hidden"></div>
+  <canvas id="leanGauge" width="420" height="210"></canvas>
+  <div class="speedo">
+    <div class="spd"><span id="hSpd">0</span><small>km/h</small></div>
+    <div class="gear">SỐ <b id="hGear">1</b></div>
+    <div class="rpm"><i id="hRpm"></i></div>
+  </div>
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <div id="slideFx"></div>
+  <div class="touchPad" id="touchPad">
+    <div class="tLeft"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+    <div class="tRight"><button data-k="brake" class="br">PHANH</button><button data-k="gas" class="gs">GA</button></div>
+    <button class="tPause" data-k="pause">❚❚</button>
+  </div>
+  <div id="count" class="count hidden"></div>
+</div>
+
+<!-- Tạm dừng -->
+<section id="pause" class="screen hidden">
+  <div class="panel small">
+    <h2>Tạm dừng</h2>
+    <button id="resumeBtn" class="big">Chạy tiếp</button>
+    <button id="restartBtn" class="ghostBtn">Chạy lại từ đầu</button>
+    <button id="quitBtn" class="ghostBtn">Về menu</button>
+  </div>
+</section>
+
+<!-- Kết quả -->
+<section id="result" class="screen hidden">
+  <div class="panel">
+    <div class="medal" id="rMedal"></div>
+    <h2 id="rTitle"></h2>
+    <div class="stats" id="rStats"></div>
+    <div class="medals" id="rMedals"></div>
+    <div class="row">
+      <button id="againBtn" class="big">Chạy lại</button>
+      <button id="nextBtn" class="ghostBtn">Đèo tiếp theo</button>
+      <button id="menuBtn" class="ghostBtn">Về menu</button>
+    </div>
+  </div>
+</section>
+
+<a class="home" href="/">← Trang chủ</a>
+<script type="module" src="main.js"></script>
+</body>
+</html>
