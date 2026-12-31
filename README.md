@@ -356,6 +356,7 @@ Trốn sát nhân ban đêm trên map 128 × 64 m gồm một xóm nhỏ kế b�
 7. **Leo trèo:** đứng sát một vật rồi bấm `Space` để leo lên: tường gạch, rào tre, bàn ghế, giường, xe bò, đống củi, chồng gạch, chuồng gà, lưng trâu, chum nước, thân cây đổ, tảng đá. Sát nhân cũng leo được. Đứng dưới chém tới người ở cao khoảng 1,5 m, nên chỉ trên tảng đá lớn thì sát nhân mới phải leo theo.
 8. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
 9. **Rớt mạng:** nhân vật được giữ 15 giây, nối lại kịp thì chơi tiếp đúng chỗ cũ.
+10. **Số đo ở góc phải trên:** số hình mỗi giây, độ trễ mạng, và lần đứt đường truyền lâu nhất trong 10 giây qua. Dưới 40 hình/giây là máy vẽ không kịp (game tự giảm độ nét), hiện chữ "đứt" là do mạng.
 
 Dưới màn hình có thanh kho đồ 5 ô. Người trốn đi ngang vật phẩm thì tự nhặt, bấm phím `1` đến `5` (điện thoại: chạm vào ô) để dùng. Sát nhân chỉ có máy cưa; ai thành sát nhân hoặc bị hạ thì đồ đang cầm rơi lại.
 

@@ -23,7 +23,8 @@ camera.rotation.order = 'YXZ'; scene.add(camera);
 const world = buildWorld(scene);
 const hand = new THREE.PointLight('#a9c0d8', 3.4, 13, 1.35); camera.add(hand); // chút sáng quanh mình để không tối đen
 const items = new ItemView(scene), scent = new ScentTrail(scene);
-function resize() { renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); }
+let ratio = 1; // độ nét, tự hạ khi máy vẽ không kịp (xem autoRes)
+function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 // máy cưa nằm đất, cột sáng báo chỗ rơi, và máy cưa cầm tay của mình
@@ -37,7 +38,7 @@ const snd = new Sound(); snd.setVolume(opt.vol);
 
 // ---------- Trạng thái ----------
 const S = { ws: null, id: null, room: '', list: [], host: null, bots: true, result: null, joined: false, wantOpen: false, phase: 'lobby', left: 0, killer: null, on: false, saw: null, me: { alive: false, locker: -1, act: 0, ready: 0, cd: 0 }, actors: new Map(), ghosts: new Map(), hid: null, corpses: [], watch: null };
-const view = new Playback(), nowS = () => performance.now() / 1000; let frameT = nowS(); // hình ảnh người khác, chiếu trễ một chút cho mượt
+const view = new Playback(MAP.slide), nowS = () => performance.now() / 1000; let frameT = nowS(); // hình ảnh người khác, chiếu trễ một chút cho mượt
 const P = { x: 0, y: 0, z: 9, vy: 0, ground: true, climb: null, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, swim: false, pad: -1, padT: 0, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0 };
 const keys = {}; let locked = false, paused = false, chatting = false, sendT = 0, bannerT = 0, heartT = 0, lastTick = -1, ambT = 3;
 const isKiller = () => S.killer === S.id;
@@ -45,11 +46,13 @@ const nameOf = (id) => S.list.find((p) => p.id === id)?.name || '?';
 const playing = () => S.joined && S.phase !== 'lobby';
 
 // ---------- Mạng ----------
+const net = { ping: 0, gap: 0, gapT: 0, frames: 0, t: 0 }; // số đo hiện ở góc: hình mỗi giây, trễ mạng, lần đứt lâu nhất trong 10 giây qua
+setInterval(() => { if (S.joined && !document.hidden) send({ type: 'db:ping', c: performance.now() }); }, 2000);
 const send = (m) => { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(m)); };
 function connect() {
   S.heard = nowS();
   const ws = S.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => { $('lost').hidden = true; send({ type: 'db:join', room: S.room, name: store.get('name', ''), id: sessionId(), key: sessionKey(), q: P.seq, color: store.get('color', CFG.colors[0]) }); };
+  ws.onopen = () => { $('lost').hidden = true; send({ type: 'db:join', v: 2, room: S.room, name: store.get('name', ''), id: sessionId(), key: sessionKey(), q: P.seq, color: store.get('color', CFG.colors[0]) }); };
   ws.onmessage = (e) => { if (S.ws !== ws) return; const m = JSON.parse(e.data); const f = on[m.type]; if (f) f(m); };
   ws.onclose = () => { if (S.ws !== ws || !S.wantOpen) return; $('lost').hidden = false; setTimeout(() => { if (S.wantOpen && S.ws === ws) connect(); }, 700); };
 }
@@ -66,12 +69,13 @@ const on = {
   'db:error'(m) { if (S.joined) $('lobbyErr').textContent = m.message; else { S.wantOpen = false; S.ws.close(); $('err').textContent = m.message; } },
   'db:room'(m) { S.list = m.list; S.host = m.host; S.bots = m.bots; S.result = m.result; items.sync(m.items || []); renderRoster(); renderLobby(); },
   'db:snap'(m) {
-    view.push(m, nowS()); S.heard = nowS();
+    const n = nowS(); if (n - S.heard > net.gap) { net.gap = n - S.heard; net.gapT = n; } view.push(m, n); S.heard = n;
     const old = S.phase;
     const oldK = S.killer; S.phase = m.ph; S.left = m.left; S.killer = m.k; if (oldK !== m.k) renderRoster(); S.on = m.on; S.saw = m.saw; S.hid = m.hid || null;
     if (old !== m.ph) { refreshScreens(); if (m.ph === 'free') newRound(); }
+    const was = S.me.alive; S.me = m.me; if (was && !m.me.alive && playing()) S.watch = null;
   },
-  'db:me'(m) { const was = S.me.alive; S.me = m; if (was && !m.alive && playing()) S.watch = null; },
+  'db:pong'(m) { net.ping = Math.round(performance.now() - m.c); },
   'db:ev'(m) { for (const e of m.list) event(e); },
   'db:chat'(m) { const p = document.createElement('p'), b = document.createElement('b'); b.textContent = m.name + ': '; b.style.color = m.color; p.append(b, m.text); $('msgs').append(p); while ($('msgs').children.length > 6) $('msgs').firstChild.remove(); },
 };
@@ -196,7 +200,11 @@ $('resume').onclick = () => { setPause(false); if (!TOUCH) lock(); };
 function setPause(v) { paused = v; $('pause').hidden = !v; if (v) for (const k in keys) keys[k] = false; }
 
 // ---------- Điều khiển ----------
-function lock() { try { const r = $('gl').requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch { /* trình duyệt không cho */ } }
+// Lấy số đo thô của chuột: kiểu thường đi qua phần tăng tốc của hệ điều hành và đôi khi báo một cú nhảy lớn. Máy không hỗ trợ thì khoá kiểu thường.
+function lock() {
+  const el = $('gl'), plain = () => { try { const r = el.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch { /* trình duyệt không cho */ } };
+  try { const r = el.requestPointerLock({ unadjustedMovement: true }); if (r && r.catch) r.catch((e) => { if (e.name === 'NotSupportedError') plain(); }); } catch { plain(); }
+}
 document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === $('gl'); if (locked && !l && playing() && !chatting) setPause(true); locked = l; });
 // Chrome trên Windows thỉnh thoảng báo một cú chuột nhảy vài trăm điểm dù tay không động: bỏ cú lẻ đó để góc nhìn không quay loạn
 let lastMove = { t: 0, d: 0 };
@@ -415,8 +423,23 @@ function updateSaw(dt, t) {
   for (const [o, v] of was) o.visible = v; scene.remove(g);
 }
 
+/** Khung hình trung bình dài quá thì giảm độ nét một nấc. Giảm mà không nhanh hơn (nghẽn ở chỗ khác) thì trả lại và thôi. */
+const res = { t: 0, n: 0, prev: 0, stop: false };
+function autoRes(ms) {
+  if (res.stop || document.hidden || !playing() || ms > 250) { res.t = res.n = 0; return; }
+  res.t += ms; res.n++; if (res.t < 2000) return;
+  const avg = res.t / res.n; res.t = res.n = 0;
+  if (res.prev && avg > res.prev * 0.93) { ratio = Math.min(1, ratio / 0.8); res.stop = true; resize(); return; }
+  res.prev = 0; if (avg < 21 || ratio < 0.7) return;
+  res.prev = avg; ratio *= 0.8; resize();
+}
+function updateNet(now) {
+  net.frames++; if (now - net.t < 1000) return;
+  const fps = Math.round(net.frames * 1000 / (now - net.t)); net.t = now; net.frames = 0; if (now / 1000 - net.gapT > 10) net.gap = 0;
+  $('net').textContent = `${fps} hình/giây, mạng ${net.ping} ms` + (net.gap > 0.25 ? `, đứt ${net.gap.toFixed(1)} giây` : '');
+}
 let last = performance.now(), T0 = 0;
-function frame(now) { requestAnimationFrame(frame); if (S.manual) return; frameT = now / 1000; tick(Math.min(0.1, (now - last) / 1000)); last = now; renderer.render(scene, camera); }
+function frame(now) { requestAnimationFrame(frame); if (S.manual) return; frameT = now / 1000; tick(Math.min(0.1, (now - last) / 1000)); autoRes(now - last); updateNet(now); last = now; renderer.render(scene, camera); }
 /** Một khung hình (tách riêng để kiểm thử gọi được). */
 function tick(dt) {
   T0 += dt;

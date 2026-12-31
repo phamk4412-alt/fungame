@@ -153,8 +153,19 @@ function buildSky(scene) {
   return { dome, moonDir: dir };
 }
 
+/** Chia một lưới rải nhiều bản sao thành từng ô vuông 26 m, để ô nào sau lưng thì khỏi vẽ. */
+function tile(scene, im) {
+  const cells = new Map(), m = new THREE.Matrix4();
+  for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); const k = Math.floor(m.elements[12] / 26) + ',' + Math.floor(m.elements[14] / 26); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(m.clone()); }
+  for (const list of cells.values()) {
+    const c = new THREE.InstancedMesh(im.geometry, im.material, list.length); list.forEach((q, i) => c.setMatrixAt(i, q));
+    c.castShadow = im.castShadow; c.receiveShadow = im.receiveShadow; c.computeBoundingSphere(); scene.add(c);
+  }
+  im.dispose();
+}
+
 /** Rừng: ba dáng cây lớn, vẽ gộp. Vị trí lấy từ map.js. */
-function buildForest(scene, mat) {
+function buildForest(scene, mat, solid) {
   const trees = MAP.circles.filter((c) => c.kind === 'tree'), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0);
   for (let v = 0; v < 3; v++) {
     const b = new Builder(), H = [9, 11, 8][v], bark = ['#40352a', '#4a3f33', '#383126'][v];
@@ -163,18 +174,18 @@ function buildForest(scene, mat) {
     const n = [6, 5, 7][v];
     for (let i = 0; i < n; i++) { const a = i * 2.4 + v, d = i ? 2.2 + rnd() * 1.6 : 0; leafBlob(b, Math.cos(a) * d, H - 0.6 + rnd() * 2 - d * 0.35, Math.sin(a) * d, 2 + rnd() * 1.1, [COL.leafDark, COL.leaf, '#24432a', '#35552c'][(i + v) % 4]); }
     for (let i = 0; i < 5; i++) { const a = rnd() * 6.28, d = 1.2 + rnd() * 1.8, L = 1.5 + rnd() * 3; b.cyl(0.03, 0.03, L, 3, COL.moss, Math.cos(a) * d, H - 1.2 - L / 2, Math.sin(a) * d); }
-    const list = trees.filter((_, i) => i % 3 === v), im = new THREE.InstancedMesh(b.mesh(mat).geometry, mat, list.length);
+    const list = trees.filter((_, i) => i % 3 === v), im = new THREE.InstancedMesh(b.mesh(solid).geometry, solid, list.length);
     list.forEach((c, i) => { const s = 0.85 + (c.r - 0.3) * 0.9; q.setFromAxisAngle(up, c.x * 7 + c.z); im.setMatrixAt(i, m4.compose(V(c.x, 0, c.z), q, V(c.r * 1.15 + (s - c.r) * 0, s, c.r * 1.15))); });
     // tán phải rộng hơn gốc: thân co theo bán kính va chạm, tán giữ nguyên cỡ
     im.geometry = im.geometry.clone(); const p = im.geometry.attributes.position, y0 = H - 4.6;
     for (let i = 0; i < p.count; i++) { const k = p.getY(i) > y0 ? 1.75 : 1; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
-    im.geometry.computeVertexNormals(); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+    im.geometry.computeVertexNormals(); im.castShadow = true; im.receiveShadow = true; tile(scene, im);
   }
   // dương xỉ, lá khô
   const f = new Builder(); for (let i = 0; i < 7; i++) { const a = i * 0.9, c = Math.cos(a), s = Math.sin(a); f.tri([c * 0.05, 0.05, s * 0.05], [c * 0.4 - s * 0.12, 0.42, s * 0.4 + c * 0.12], [c * 0.85, 0.16, s * 0.85], i % 2 ? '#3d6a36' : '#2f5530', 0.15); f.tri([c * 0.05, 0.05, s * 0.05], [c * 0.85, 0.16, s * 0.85], [c * 0.4 + s * 0.12, 0.42, s * 0.4 - c * 0.12], '#35602f', 0.15); }
   const N = 160, fi = new THREE.InstancedMesh(f.mesh(mat).geometry, mat, N); let c = 0;
   for (let i = 0; i < N * 4 && c < N; i++) { const x = 35 + rnd() * 60, z = (rnd() - 0.5) * 62; if (MAP.trailDist(x, z) < 1.2 || MAP.houses.some((h) => Math.abs(x - h.x) < h.w / 2 + 0.8 && Math.abs(z - h.z) < h.d / 2 + 0.8) || MAP.lockers.some((l) => Math.hypot(x - l.sx, z - l.sz) < 1.1)) continue; const s = 0.7 + rnd() * 0.9; q.setFromAxisAngle(up, rnd() * 6); fi.setMatrixAt(c++, m4.compose(V(x, 0, z), q, V(s, s, s))); }
-  fi.count = c; fi.receiveShadow = true; fi.frustumCulled = false; scene.add(fi);
+  fi.count = c; fi.receiveShadow = true; tile(scene, fi);
 }
 
 /** Hình khối từng loại chỗ nấp, cửa quay về +z. */
@@ -310,15 +321,15 @@ export function buildWorld(scene) {
     eu.set((rnd() - 0.5) * 0.24, rnd() * 6, (rnd() - 0.5) * 0.24); q4.setFromEuler(eu); const s = 0.8 + rnd() * 0.45;
     bam.setMatrixAt(i, m4.compose(V(x, 0, z), q4, V(s, s, s)));
   }
-  bam.castShadow = false; bam.frustumCulled = false; scene.add(bam);
+  bam.castShadow = false; tile(scene, bam);
 
-  buildForest(scene, roofMat);
+  buildForest(scene, roofMat, mat);
 
   // cỏ
   const tuft = new Builder(); for (let i = 0; i < 4; i++) { const a = i * 1.6; tuft.tri([Math.cos(a) * 0.09, 0, Math.sin(a) * 0.09], [-Math.sin(a) * 0.07, 0, Math.cos(a) * 0.07], [Math.cos(a) * 0.2, 0.34, Math.sin(a) * 0.2], i % 2 ? '#4a6a38' : '#3b5a30', 0.1); }
   const ng = 900, gi = new THREE.InstancedMesh(tuft.mesh(roofMat).geometry, roofMat, ng); let c = 0;
   for (let i = 0; i < ng * 4 && c < ng; i++) { const x = 32 + (rnd() - 0.5) * 128, z = (rnd() - 0.5) * 64; if (!isGrass(x, z) || (Math.abs(x) < 8.8 && z < -14.6 && z > -25)) continue; const p = MAP.collide(x, z, 0.1); if (Math.hypot(p[0] - x, p[1] - z) > 0.01 || MAP.houses.some((h) => Math.abs(x - h.x) < h.w / 2 && Math.abs(z - h.z) < h.d / 2)) continue; const s = 0.6 + rnd() * 0.9; q4.setFromEuler(eu.set(0, rnd() * 6, 0)); gi.setMatrixAt(c++, m4.compose(V(x, 0, z), q4, V(s, s, s))); }
-  gi.count = c; gi.receiveShadow = true; gi.frustumCulled = false; scene.add(gi);
+  gi.count = c; gi.receiveShadow = true; tile(scene, gi);
 
   // nền nhà lát gạch tối
   const fl = new Builder(); for (const h of MAP.houses) fl.box(h.w - 0.2, 0.04, h.d - 0.2, '#4e382c', h.x, 0.02, h.z, 0, 0, 0, 0.12); fl.box(5.2, 0.05, 5.4, '#4d4226', 28, 0.02, -1.8); const fm = fl.mesh(mat); fm.castShadow = false; scene.add(fm);
@@ -337,12 +348,13 @@ export function buildWorld(scene) {
 
   // đèn dầu trong nhà
   const lamps = MAP.lampSpots.map(([x, y, z], i) => {
-    const l = new THREE.PointLight('#ff9a48', 9, 11, 1.7); l.position.set(x, y - 0.25, z); scene.add(l);
-    const g = glow('#ff9440', 1.5, 0.8); g.position.copy(l.position); scene.add(g);
+    const at = V(x, y - 0.25, z), g = glow('#ff9440', 1.5, 0.8); g.position.copy(at); scene.add(g);
     const h = new Builder(); h.cyl(0.09, 0.12, 0.2, 7, '#ffd08a', 0, 0, 0).cyl(0.16, 0.05, 0.08, 7, COL.woodDark, 0, 0.15, 0).cyl(0.01, 0.01, 0.6, 3, COL.woodDark, 0, 0.45, 0);
-    const m = h.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); m.castShadow = m.receiveShadow = false; m.position.copy(l.position); scene.add(m);
-    return { l, g, ph: i * 1.7 };
+    const m = h.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); m.castShadow = m.receiveShadow = false; m.position.copy(at); scene.add(m);
+    return { at, g, ph: i * 1.7, d: 0 };
   });
+  // Mỗi đèn thật làm mọi điểm ảnh phải tính thêm một lần, nên chỉ có 3 đèn, luôn đặt ở 3 nhà gần người xem nhất
+  const lights = Array.from({ length: 3 }, () => { const l = new THREE.PointLight('#ff9a48', 0, 11, 1.7); scene.add(l); return l; });
   // đom đóm
   const fp = []; for (let i = 0; i < 130; i++) fp.push(32 + (rnd() - 0.5) * 124, 0.5 + rnd() * 1.6, (rnd() - 0.5) * 60);
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
@@ -358,7 +370,9 @@ export function buildWorld(scene) {
     highlight(on, t) { for (const k of lockers) { k.out.visible = k.halo.visible = on; k.halo.material.opacity = 0.2 + 0.1 * Math.sin(t * 2.6 + k.g.position.x); } },
     update(t, dt, cam) {
       dome.position.copy(cam.position);
-      for (const o of lamps) { const f = 1 + Math.sin(t * 9 + o.ph) * 0.05 + Math.sin(t * 23 + o.ph) * 0.05; o.l.intensity = 9 * f; o.g.material.opacity = 0.7 * f; }
+      for (const o of lamps) { o.f = 1 + Math.sin(t * 9 + o.ph) * 0.05 + Math.sin(t * 23 + o.ph) * 0.05; o.g.material.opacity = 0.7 * o.f; o.d = Math.hypot(o.at.x - cam.position.x, o.at.z - cam.position.z); }
+      lamps.sort((a, b) => a.d - b.d); // nhà thứ 3 sắp bị nhà thứ 4 thay thì đèn tối dần, không tắt phụt
+      lights.forEach((l, i) => { const o = lamps[i]; l.position.copy(o.at); l.intensity = 9 * o.f * Math.max(0, Math.min(1, (lamps[3].d - o.d) / 4)); });
       flies.position.set(Math.sin(t * 0.3) * 0.8, Math.sin(t * 0.7) * 0.25, Math.cos(t * 0.23) * 0.8); flies.material.opacity = 0.55 + 0.35 * Math.sin(t * 1.7);
       for (const k of lockers) { k.openT = Math.max(0, k.openT - dt); const w = k.openT > 0 ? 1.5 : 0; for (const d of k.doors) d.rotation.y += (d.userData.s * w - d.rotation.y) * Math.min(1, dt * 12); k.shell.rotation.z = k.doors.length ? 0 : Math.sin(t * 38) * 0.02 * k.openT; }
     },

@@ -393,6 +393,40 @@ test('hình ảnh người khác: chạy đều thì hiện ra đều, mạng gi
   }
 });
 
+test('đường truyền xa mất gói: người khác vẫn chạy tiếp theo đà, không đứng khựng rồi vọt', () => {
+  const { Playback, glide } = require('../public/duoibat/playback'), v = CONFIG.move.run, R = 6, lat = 0.11, hold = 2 * lat + 0.2;
+  const pb = new Playback(), o = { x: 0, z: 0 }, dn = []; let r = 5, ld = 0, sd = 0, nt = 0, nf = 0, bad = 0, n = 0;
+  const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+  for (let ms = 0; ms < 60000; ms++) {
+    const now = ms / 1000;
+    if (now >= nt) { nt += DT; if (rnd() < 0.01) sd = now + hold; ld = Math.max(ld, Math.max(now, sd) + lat); const a = now * v / R; dn.push([ld, { t: now, pl: [['a', R * Math.cos(a), 0, R * Math.sin(a), 0, 0, 0, 0, 0, 0, 1]] }]); }
+    while (dn.length && dn[0][0] <= now) pb.push(dn.shift()[1], now);
+    if (now < nf || pb.off === null) continue; nf += 1 / 60; const q = pb.sample(now).get('a'), ox = o.x, oz = o.z; glide(o, q.x, q.z, 1 / 60); if (now < 3) continue;
+    const k = Math.hypot(o.x - ox, o.z - oz) * 60 / v; n++; if (k < 0.5 || k > 1.6) bad++;
+  }
+  assert.ok(bad / n < 0.01, `khựng ${bad}/${n} khung`);
+  const wall = new Playback(MAP.slide), b = MAP.boxes.find((q) => q.kind === 'house' && q.w > 2), z = b.z + b.d / 2 + 0.6; // chạy thẳng vào tường rồi mất mạng: đoán cũng không xuyên qua
+  for (let i = 0; i < 6; i++) wall.push({ t: i * DT, pl: [['a', b.x, 0, z + (5 - i) * 0.25, 0, 0, 0, 0, 0, 0, 1]] }, i * DT);
+  let q; for (let t = 0.25; t < 1.2; t += 1 / 60) q = wall.sample(t).get('a'); assert.ok(q.z > b.z + b.d / 2 + 0.25, 'xuyên tường');
+});
+
+test('người máy không đứng khựng một nhịp ở mỗi khúc cua', () => {
+  const g = new Game({ seed: 4 }); g.addHuman('h', 'H', '#ffffff'); g.start(); const L = new Map(); let halt = 0, sec = 0;
+  for (let i = 0; i < 20 * 28; i++) {
+    g.step(DT);
+    for (const p of g.people.values()) { if (!p.bot) continue; const o = L.get(p.id) || { x: p.x, z: p.z, still: 0, mv: 0 }, go = Math.hypot(p.x - o.x, p.z - o.z) > 0.05; sec += DT; if (go) { if (o.still && o.still <= 2 && o.mv > 5) halt++; o.mv = o.still ? 1 : o.mv + 1; o.still = 0; } else o.still++; o.x = p.x; o.z = p.z; L.set(p.id, o); }
+  }
+  assert.ok(halt / (sec / 60) < 2, `khựng ${halt} lần trong ${sec.toFixed(0)} giây`);
+});
+
+test('trạng thái riêng đi chung gói với ảnh chụp; trang mở từ bản cũ vẫn nhận gói riêng', () => {
+  const mk = () => ({ readyState: 1, OPEN: 1, out: [], send(s) { this.out.push(JSON.parse(s)); } }), a = mk(), b = mk();
+  net.handle(a, { type: 'db:join', room: 'THU3', name: 'A', id: 'a', v: 2 }); net.handle(b, { type: 'db:join', room: 'THU3', name: 'B', id: 'b' }); net.handle(a, { type: 'db:start' });
+  const room = net.rooms.get('THU3'); room.clock = 0; net.tick(room, 50);
+  assert.strictEqual(a.out.filter((m) => m.type === 'db:snap').pop().me.alive, true); assert.ok(!a.out.some((m) => m.type === 'db:me'));
+  assert.strictEqual(b.out.filter((m) => m.type === 'db:me').pop().alive, true); net.close(a, true); net.close(b, true);
+});
+
 test('30 giây cuối: báo một lần, lộ cả người đang nấp; trước đó thì không', () => {
   const g = hunting(3), l = MAP.lockers[0]; at(g, 'p1', l.sx, l.sz); assert.ok(g.locker('p1', 'use')); at(g, 'p0', 40, 0);
   const count = () => g.events.filter((e) => e.type === 'reveal').length;

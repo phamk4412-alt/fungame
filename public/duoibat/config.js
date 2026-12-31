@@ -39,7 +39,7 @@
       slack: 1.3, // máy chủ cho phép nhanh hơn chừng này vì mạng giật
       stallSec: 2, // mạng khựng tối đa chừng này rồi gửi dồn thì máy chủ theo kịp ngay
       catchUp: 2, // đuổi theo người vừa hết khựng thì nhanh nhất gấp chừng này, để người khác thấy lướt tới chứ không nhảy cóc
-      maxAge: 0.25, // vị trí trong ảnh chụp cũ nhất chừng này so với giờ máy chủ
+      maxAge: 0.6, // vị trí trong ảnh chụp cũ nhất chừng này so với giờ máy chủ
       trailMax: 400, // số vị trí chờ đi theo tối đa của một người
     },
 
@@ -53,7 +53,7 @@
       cooldown: 5, // hồi chiêu sau mỗi lần dùng cưa, trúng hay trượt đều tính
       hits: 2, // chém trúng mấy nhát thì hạ được một người
       hearRange: 34, // tiếng máy cưa vang xa
-      rewindMaxSec: 0.4, // bù trễ mạng tối đa khi tính cú chém
+      rewindMaxSec: 0.7, // bù trễ mạng tối đa khi tính cú chém
     },
 
     // Kỹ năng dò tìm của sát nhân: luồng khói đỏ chỉ về phía người trốn gần nhất.

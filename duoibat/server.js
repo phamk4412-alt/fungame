@@ -1,7 +1,7 @@
 // Mạng cho "Đuổi Bắt": tin nhắn WebSocket có type bắt đầu bằng "db:".
-//   Client gửi: db:join {room, name, id, color, key, q} (key = khoá riêng để nối lại); db:start; db:bots {on}; db:s {x,y,z,a,p,c,q,t,k} (20 lần/giây, q = số thứ tự lần dời chỗ, t = giờ trên máy người gửi, k = đang leo);
+//   Client gửi: db:join {room, name, id, color, key, q, v} (key = khoá riêng để nối lại, v = 2: nhận db:me gộp trong db:snap); db:start; db:bots {on}; db:s {x,y,z,a,p,c,q,t,k} (20 lần/giây, q = số thứ tự lần dời chỗ, t = giờ trên máy người gửi, k = đang leo);
 //               db:swing {a, t, ts}; db:scan; db:locker {mode}; db:use {i, a}; db:chat {text}; db:leave; db:ping {c}
-//   Server gửi: db:welcome {id, room}; db:room {list, host, bots, round, items}; db:snap {...}; db:me {...}; db:ev {list}; db:chat {name, text}; db:error {message}
+//   Server gửi: db:welcome {id, room}; db:room {list, host, bots, round, items}; db:snap {..., me: {...}}; db:ev {list}; db:chat {name, text}; db:error {message}
 'use strict';
 const crypto = require('crypto');
 const { Game } = require('./sim');
@@ -46,7 +46,11 @@ function tick(room, now = performance.now()) {
     }
   }
   const s = JSON.stringify({ type: 'db:snap', ...g.snapshot() });
-  for (const [id, ws] of room.clients) { send(ws, s); send(ws, { type: 'db:me', ...g.private(id) }); }
+  // chung một gói: đường truyền xa mất một gói là mọi gói sau phải chờ, nên càng ít gói càng ít khựng
+  for (const [id, ws] of room.clients) {
+    const me = JSON.stringify(g.private(id));
+    if (ws.db && ws.db.v >= 2) send(ws, `${s.slice(0, -1)},"me":${me}}`); else { send(ws, s); send(ws, `{"type":"db:me",${me.slice(1)}`); } // trang mở từ trước khi cập nhật
+  }
 }
 
 /** @param {import('ws').WebSocket} ws */
@@ -70,7 +74,7 @@ function handle(ws, msg) {
     }
     room.game.people.get(id).key = String(msg.key || '').slice(0, 60);
     room.clients.set(id, ws);
-    ws.db = { room, id, chatT: 0 };
+    ws.db = { room, id, chatT: 0, v: Number(msg.v) || 1 };
     send(ws, { type: 'db:welcome', id, room: code });
     sendRoom(room);
     return;
@@ -112,7 +116,7 @@ function resume(ws, room, msg) {
   if (!p || p.bot || !p.key || p.key !== msg.key) return false;
   const old = room.clients.get(id); // đường cũ có thể treo mà máy chủ chưa biết, ví dụ đổi từ wifi sang 4G
   if (old) { old.db = null; send(old, { type: 'db:replaced' }); if (old.close) old.close(); }
-  room.held.delete(id); room.clients.set(id, ws); ws.db = { room, id, chatT: 0 };
+  room.held.delete(id); room.clients.set(id, ws); ws.db = { room, id, chatT: 0, v: Number(msg.v) || 1 };
   send(ws, { type: 'db:welcome', id, room: room.code });
   if (Number(msg.q) !== p.seq) g.emit('fix', { to: id, x: p.x, z: p.z, a: p.a, seq: p.seq }); // bị dời chỗ trong lúc vắng mặt
   sendRoom(room);

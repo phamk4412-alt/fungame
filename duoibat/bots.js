@@ -10,10 +10,15 @@ function go(g, p, x, z, v, dt) {
   if (!ai.path || Math.hypot(ai.gx - x, ai.gz - z) > 1 || g.t > ai.repath) {
     ai.path = M.path(p.x, p.z, x, z) || []; ai.pi = 1; ai.gx = x; ai.gz = z; ai.repath = g.t + 1.2 + g.rng() * 0.6;
   }
-  const n = ai.path[ai.pi];
-  if (!n) return true;
-  const dx = n.x - p.x, dz = n.z - p.z, d = Math.hypot(dx, dz);
-  if (d < 0.35) { ai.pi++; return ai.pi >= ai.path.length; }
+  // tới góc rẽ thì đi tiếp ngay trong nhịp này: bỏ trống một nhịp là cả phòng thấy máy khựng lại ở mỗi khúc cua
+  let n, dx, dz, d;
+  for (;;) {
+    n = ai.path[ai.pi];
+    if (!n) return true;
+    dx = n.x - p.x; dz = n.z - p.z; d = Math.hypot(dx, dz);
+    if (d >= 0.35) break;
+    ai.pi++;
+  }
   const s = Math.min(d, v * dt);
   [p.x, p.z] = M.collide(p.x + dx / d * s, p.z + dz / d * s, 0.33, p.y);
   face(p, Math.atan2(-dx, -dz), dt, 9);
