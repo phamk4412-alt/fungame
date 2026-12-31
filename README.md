@@ -9,7 +9,7 @@ Hiện có 2 game, chọn khi tạo phòng mới:
 
 Vào phòng bằng link mời thì tự vào đúng game của phòng đó.
 
-Ngoài ra có **🐟 Câu Cá Pixel** (bản cho iPhone, mở ở `/caucapixel/`) **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🧑‍✈️ Cơ Trưởng** (lái máy bay chở khách, mở ở `/cotruong/`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) **🪚 Đuổi Bắt** (trốn sát nhân cầm máy cưa, tối đa 6 người, mở ở `/duoibat/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
+Ngoài ra có **🐟 Câu Cá Pixel** (bản cho iPhone, mở ở `/caucapixel/`) **🎣 Câu Cá 3D** (mở ở `/fish.html` hoặc bấm link ở sảnh) **✈️ Patrol** (mở ở `/patrol.html`) **🛩️ Sải Cánh** (mô phỏng bay chân thực, mở ở `/flight.html`) **🧑‍✈️ Cơ Trưởng** (lái máy bay chở khách, mở ở `/cotruong/`) **🏍️ Bẻ Cua** (ôm cua xe máy trên đèo, mở ở `/bachcua/`) **🏪 Đèn Khuya** (kinh dị ca đêm, mở ở `/cadem/`) **🪚 Đuổi Bắt** (trốn sát nhân cầm máy cưa, tối đa 6 người, mở ở `/duoibat/`) và **⚔️ Thao Trường Kỹ Năng** (6 thành viên, 18 chiêu hiệu ứng đánh hình nộm, mở ở `/thaotruong/`).
 
 ## Tính năng Poker
 
@@ -375,3 +375,16 @@ Trang thử chiêu cho đội 6 người (Khénh, Hoàng, N.Q.Nam, T.Q.Khải, L
 - `app.js`: cảnh, hiệu ứng, 18 chiêu; `anim.js`: điều khiển khung xương (tư thế, chạy, thở, bám sàn, giới hạn biên độ từng người trong `LIMS`).
 - `models/*.glb`: mô hình Tripo đã gắn xương. Áo khoác dính liền tay nên tay chỉ cử động nhẹ.
 - `lib/`: Three.js 0.160 chép sẵn (chỉ các file cần), chạy được không cần mạng.
+
+## 🏍️ Bẻ Cua
+
+Game ôm cua xe máy trên đèo, chơi một mình ngay trong trình duyệt, mở ở `/bachcua/`. Mã ở `public/bachcua/`.
+
+- **4 con đèo**: Đèo Mây Trắng (sáng, cua thoải), Đèo Chín Khúc (9 cua tay áo chồng nhau trên sườn núi thông), Đèo Gió Biển (hoàng hôn sát biển), Đèo Sương Đêm (ban đêm, mưa, đường trơn, chỉ có đèn pha). Có huy chương ở đèo trước mới mở đèo sau.
+- **3 xe**: Xe số 110, Côn tay 150, Phân khối lớn 600, khác nhau tốc độ, độ bám và góc nghiêng tối đa.
+- **Lái**: W/↑ ga, S/↓ phanh, A D/← → đổ xe (thả phím thì xe giữ góc, bấm phím bên kia để dựng xe), Shift ép cua sâu hơn, V đổi góc nhìn, R chạy lại, Esc tạm dừng. Có tay cầm và nút cảm ứng trên điện thoại.
+- **Vật lý**: góc nghiêng quyết định độ gắt của cua (tan góc nghiêng = gia tốc ngang / g). Lốp có giới hạn bám, phanh hoặc ga khi đang nghiêng sẽ ăn vào phần bám đó. Vào cua quá nhanh thì văng ra lề, đâm lan can, vách núi hoặc lao xuống vực, rồi dựng xe lại lùi 30 m.
+- **Điểm bẻ cua**: tính theo góc nghiêng và tốc độ trong mỗi khúc cua, chạm gối (từ khoảng 40°) nhân 1,6, qua cua sạch liên tiếp thì chuỗi điểm tăng. Huy chương tính theo thời gian, mốc lấy từ người lái tự động chạy thử.
+- **Bóng mờ**: lượt nhanh nhất mỗi đèo được lưu trong trình duyệt và chạy cùng lượt sau.
+
+Mã: `data.js` (xe, đèo, luật — mọi con số cân bằng), `track.js` (dựng đường từ danh sách đoạn, độ cao, cua, lan can, địa hình san theo đường), `physics.js` (mô hình xe và người lái tự động, không cần Three.js), `world.js` + `models.js` (cảnh 3D, xe và người lái), `audio.js`, `main.js`. Kiểm thử `tests/bachcua.test.js` cho người lái tự động chạy hết 4 đèo với cả 3 xe.
