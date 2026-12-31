@@ -359,11 +359,12 @@ Có 2 bản đồ, chủ phòng chọn ở phòng chờ, hoặc trong màn Tạm
 5. **Ao sen** (chỉ có ở Xóm và rừng) lội qua được nhưng chậm đi 30%, và tiếng lội nước vang khá xa. Có 7 lá sen để nhảy qua mà không bị chậm: đứng trên một lá quá 1 giây thì rơi xuống nước, rơi rồi phải lên bờ mới nhảy lại được.
 6. **Dò tìm:** sát nhân bấm `Q` (điện thoại: nút khói đỏ), một luồng khói đỏ chỉ về phía người trốn gần nhất trong bán kính 30 m suốt 7 giây, kể cả người đang nấp. Càng gần khói càng đậm. Hồi chiêu 40 giây.
 7. **Leo trèo:** chỉ người trốn leo được. Đứng sát một vật rồi bấm `Space` để leo lên: tường gạch, rào tre, bàn ghế, giường, xe bò, đống củi, chồng gạch, chuồng gà, lưng trâu, chum nước, thân cây đổ, tảng đá, ở chung cư còn có xe hơi, xe máy, máy giặt, thùng hàng. Sát nhân đứng dưới chém tới người ở cao khoảng 1,5 m. Tảng đá cao hơn thế nên cưa không với tới, nhưng đứng đó 4 giây là trượt xuống, và phải chờ 5 giây mới leo lại đá được.
-8. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
-9. **Rớt mạng:** nhân vật được giữ 15 giây, nối lại kịp thì chơi tiếp đúng chỗ cũ.
-10. **Góc phải trên:** số phiên bản (`version` trong `public/duoibat/config.js`, tăng mỗi lần đưa bản mới lên web; trang đang mở bản cũ thì hiện lời nhắc tải lại), số hình mỗi giây, độ trễ mạng, và lần đứt đường truyền lâu nhất trong 10 giây qua. Dưới 40 hình/giây là máy vẽ không kịp (game tự giảm độ nét), hiện chữ "đứt" là do mạng.
+8. **Dây bẫy:** 3 cuộn dây thép gai nằm ở chỗ ngẫu nhiên trên map, chỉ sát nhân thấy và nhặt được; nhặt một cuộn thì 20 giây sau cuộn khác rơi. Sát nhân đứng trước hai bề mặt đối diện cách nhau tối đa 2 m rồi bấm `R` (điện thoại: chạm cuộn dây trong kho đồ), đứng yên 1 giây là căng xong sợi dây cách sàn nửa mét. Hồi chiêu 25 giây, tối đa 3 bẫy cùng lúc, căng thêm thì bẫy cũ nhất mất. Người trốn vướng dây thì khựng 0,5 giây rồi đi chậm 30% trong 2 giây, không mất máu, sát nhân được báo chỗ. Sập một lần là dây mất. Người trốn thấy được sợi dây và nhảy qua được; sát nhân đi qua không sao.
+9. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
+10. **Rớt mạng:** nhân vật được giữ 15 giây, nối lại kịp thì chơi tiếp đúng chỗ cũ.
+11. **Góc phải trên:** số phiên bản (`version` trong `public/duoibat/config.js`, tăng mỗi lần đưa bản mới lên web; trang đang mở bản cũ thì hiện lời nhắc tải lại), số hình mỗi giây, độ trễ mạng, và lần đứt đường truyền lâu nhất trong 10 giây qua. Dưới 40 hình/giây là máy vẽ không kịp (game tự giảm độ nét), hiện chữ "đứt" là do mạng.
 
-Dưới màn hình có thanh kho đồ 5 ô. Người trốn đi ngang vật phẩm thì tự nhặt, bấm phím `1` đến `5` (điện thoại: chạm vào ô) để dùng. Sát nhân chỉ có máy cưa; ai thành sát nhân hoặc bị hạ thì đồ đang cầm rơi lại.
+Dưới màn hình có thanh kho đồ 5 ô. Người trốn đi ngang vật phẩm thì tự nhặt, bấm phím `1` đến `5` (điện thoại: chạm vào ô) để dùng. Sát nhân chỉ có máy cưa và dây thép gai; ai thành sát nhân hoặc bị hạ thì đồ đang cầm rơi lại.
 
 | Vật phẩm | Mỗi trận | Tác dụng |
 |---|---|---|
@@ -372,7 +373,7 @@ Dưới màn hình có thanh kho đồ 5 ô. Người trốn đi ngang vật ph�
 | Pháo | 4 | Ném tới 16 m, nổ sau 1,5 giây để đánh lạc hướng |
 | Tro | 4 | Ném trong 5,5 m, sát nhân mù 3 giây; hết mù thì 5 giây không mù lại được |
 
-Phím: `W A S D` đi, `Shift` chạy (tốn sức), `Space` nhảy hoặc leo, `C` ngồi (đi không ra tiếng), `F` ra vào chỗ nấp, `1`–`5` dùng vật phẩm, sát nhân: chuột trái chém, `E` lục chỗ nấp, `Q` dò tìm, `Enter` nhắn tin. Điện thoại có cần gạt và nút bấm. Đổi thời gian, tốc độ, tầm chém, độ giỏi của máy trong `public/duoibat/config.js`. Kiểm thử: `tests/duoibat.test.js`.
+Phím: `W A S D` đi, `Shift` chạy (tốn sức), `Space` nhảy hoặc leo, `C` ngồi (đi không ra tiếng), `F` ra vào chỗ nấp, `1`–`5` dùng vật phẩm, sát nhân: chuột trái chém, `E` lục chỗ nấp, `Q` dò tìm, `R` căng dây bẫy, `Enter` nhắn tin. Điện thoại có cần gạt và nút bấm. Đổi thời gian, tốc độ, tầm chém, độ giỏi của máy trong `public/duoibat/config.js`. Kiểm thử: `tests/duoibat.test.js`.
 
 ## Thao Trường Kỹ Năng (`public/thaotruong/`)
 

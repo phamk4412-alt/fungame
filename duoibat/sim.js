@@ -5,10 +5,10 @@ const CONFIG = require('../public/duoibat/config');
 const MAPS = { lang: require('../public/duoibat/map'), chungcu: require('../public/duoibat/chungcu') };
 const { thinkBot } = require('./bots');
 
-const M = CONFIG.move, SAW = CONFIG.saw, LK = CONFIG.locker, IT = CONFIG.items, SC = CONFIG.scan;
+const M = CONFIG.move, SAW = CONFIG.saw, LK = CONFIG.locker, IT = CONFIG.items, SC = CONFIG.scan, TR = CONFIG.trap;
 const KINDS = Object.keys(IT).filter((k) => IT[k].count);
 /** Trạng thái vật phẩm của một người lúc đầu trận. */
-const freshItems = () => ({ inv: new Array(CONFIG.slots).fill(null), heal: null, boostT: 0, blindT: 0, immuneT: 0, scanT: 0, scanCd: 0 });
+const freshItems = () => ({ inv: new Array(CONFIG.slots).fill(null), heal: null, boostT: 0, blindT: 0, immuneT: 0, scanT: 0, scanCd: 0, trapCd: 0, tripT: 0, slowT: 0, hopT: -9, knows: {} });
 
 /** Bộ sinh số ngẫu nhiên có hạt giống, để kiểm thử luôn cho cùng kết quả. */
 function makeRng(seed) {
@@ -38,6 +38,9 @@ class Game {
     this.items = []; // vật phẩm nằm đất: {id, kind, x, y, z}
     this.itemSeq = 0;
     this.bombs = []; // pháo đã ném, chờ nổ: {x, y, z, t}
+    this.traps = []; // dây bẫy đang căng, cũ nhất đứng đầu: {id, x0, z0, x1, z1, y}
+    this.coils = []; // cuộn dây thép gai nằm đất, chỉ báo cho sát nhân: {id, x, y, z}
+    this.coilT = 0; // giờ rơi cuộn tiếp theo
     this.result = null;
     this.events = [];
     this.version = 0; // tăng khi danh sách người chơi đổi
@@ -86,7 +89,7 @@ class Game {
 
   toLobby() {
     this.useMap(this.nextMap);
-    this.phase = 'lobby'; this.phaseEnd = 0; this.saw = null; this.killerId = null; this.result = null; this.items = []; this.bombs = [];
+    this.phase = 'lobby'; this.phaseEnd = 0; this.saw = null; this.killerId = null; this.result = null; this.items = []; this.bombs = []; this.clearTraps();
     for (const p of [...this.people.values()]) { if (p.bot) this.people.delete(p.id); p.alive = false; p.locker = -1; p.act = null; }
     this.version++;
   }
@@ -116,7 +119,7 @@ class Game {
       Object.assign(p, { alive: true, hp: SAW.hits, ...freshItems(), locker: -1, act: null, kills: 0, noLockT: 0, readyT: 0, swingT: 0, hist: [], c: 0, ai: {}, spectator: false });
       this.place(p, s.x, s.z, s.a, s.y);
     }
-    this.scatterItems();
+    this.scatterItems(); this.clearTraps();
     this.phase = 'free'; this.phaseEnd = this.t + CONFIG.freeSec;
     this.version++;
     this.emit('start', { round: this.round });
@@ -148,7 +151,7 @@ class Game {
    */
   setPos(id, m) {
     const p = this.people.get(id);
-    if (!p || !p.alive || p.locker >= 0 || p.act || this.phase === 'lobby') return true;
+    if (!p || !p.alive || p.locker >= 0 || p.act || this.tripped(p) || this.phase === 'lobby') return true;
     if (m.q !== p.seq) return true; // gói tin gửi trước lúc bị dời chỗ
     const v = [m.x, m.y, m.z, m.a, m.p].map(Number);
     if (!v.every(Number.isFinite)) return false;
@@ -167,7 +170,7 @@ class Game {
 
   /** Đi theo đường người chơi đã báo, không nhanh hơn tốc độ cho phép và không xuyên tường. */
   follow(p) {
-    const max = M.run * (p.id === this.killerId ? M.killerRunK : 1) * this.boostK(p) * this.pondK(p) * M.slack;
+    const max = M.run * (p.id === this.killerId ? M.killerRunK : 1) * this.boostK(p) * this.pondK(p) * this.slowK(p) * M.slack;
     const dt = this.t - p.lastT; p.lastT = this.t;
     p.budget = Math.min(max * M.stallSec, p.budget + dt * max);
     p.quota = Math.min(max * M.catchUp * 0.1, p.quota + dt * max * M.catchUp); // trong một khoảnh khắc chỉ đi được một đoạn ngắn
@@ -181,10 +184,12 @@ class Game {
         p.trail = way ? way.slice(1).map((n) => [n.x, n.z, n.y]) : [];
         continue;
       }
+      const from = { x: p.x, y: p.y, z: p.z };
       p.budget -= Math.min(d, can); p.quota = k < 1 ? 0 : p.quota - d; // gán thẳng 0: số lẻ làm tròn có thể lặp mãi không hết
       [p.x, p.z] = k === 1 ? full : this.map.slide(p.x, p.z, p.x + (tx - p.x) * k, p.z + (tz - p.z) * k, r, h);
       p.y += (ty - p.y) * k;
       p.pt = Math.max(p.pt, p.pt + (tt - p.pt) * k);
+      if (this.checkTrip(p, from)) return;
       if (k === 1) { p.trail.shift(); this.touchPond(p, ty); }
     }
   }
@@ -218,25 +223,25 @@ class Game {
 
   // ---------- Máy cưa ----------
   /** Chỗ rơi ngẫu nhiên khắp map: ngoài trời (nhà nhiều tầng thì tầng nào cũng được), trống trải, đi tới được, không rơi trúng đầu ai. */
-  randomDrop() {
+  randomDrop(near = CONFIG.drop.minDist, pond = CONFIG.drop.pondChance) {
     const D = CONFIG.drop, { map } = this, c = map.pois[0];
     const y = map.tall ? ((this.rng() * map.levels) | 0) * map.storey : 0; // chọn tầng trước để tầng nào cũng có phần như nhau
-    const wet = map.ponds.length > 0 && this.rng() < D.pondChance; // rơi xuống ao thì ai giành cũng phải lội chậm
+    const wet = map.ponds.length > 0 && this.rng() < pond; // rơi xuống ao thì ai giành cũng phải lội chậm
     for (let i = 0; i < 300; i++) {
       let x = map.X0 + D.edge + this.rng() * (map.X1 - map.X0 - 2 * D.edge), z = map.Z0 + D.edge + this.rng() * (map.Z1 - map.Z0 - 2 * D.edge);
       if (wet) { const o = map.ponds[(this.rng() * map.ponds.length) | 0], a = this.rng() * Math.PI * 2, r = Math.sqrt(this.rng()) * (o.r - 1); x = o.x + Math.cos(a) * r; z = o.z + Math.sin(a) * r; }
       const s = map.collide(x, z, D.clear, y);
       if (y && Math.abs(map.baseAt(x, z, y) - y) > 0.01) continue; // không có sàn ở đó
       if (Math.hypot(s[0] - x, s[1] - z) > 0.01 || (!map.dropIndoors && map.indoors(x, z)) || map.inPond(x, z) !== wet) continue;
-      if (this.alive.some((p) => map.dist(p, { x, y, z }) < D.minDist) || !map.path(c.x, c.z, x, z, 0, y)) continue;
+      if (this.alive.some((p) => map.dist(p, { x, y, z }) < near) || !map.path(c.x, c.z, x, z, 0, y)) continue;
       return { x, y, z };
     }
     return { x: c.x, y: 0, z: c.z };
   }
 
   dropSaw(x, z, why, y = 0) {
-    if (this.killer) this.killer.inv = this.killer.inv.map((v) => (v === 'saw' ? null : v));
-    this.killerId = null;
+    if (this.killer) this.killer.inv = this.killer.inv.map((v) => (v === 'saw' || v === 'thep' ? null : v));
+    this.killerId = null; this.clearTraps();
     const f = this.map.baseAt(x, z, y), s = this.map.collide(x, z, 0.5, f);
     this.saw = { x: s[0], y: f, z: s[1], landT: this.t + CONFIG.dropFallSec, autoT: this.t + CONFIG.dropMaxSec };
     for (const p of this.people.values()) p.ai = {};
@@ -246,8 +251,9 @@ class Game {
   becomeKiller(p) {
     this.freeLocker(p, true);
     this.spill(p); // sát nhân không dùng vật phẩm, đồ đang cầm rơi lại cho người khác
-    this.killerId = p.id; this.saw = null; p.act = null; p.boostT = 0; p.scanT = p.scanCd = 0;
+    this.killerId = p.id; this.saw = null; p.act = null; p.boostT = 0; p.scanT = p.scanCd = p.trapCd = p.tripT = p.slowT = 0;
     p.inv[0] = 'saw';
+    for (let i = 0; i < TR.coils; i++) this.dropCoil();
     p.readyT = this.t + SAW.startSec;
     if (this.phase === 'drop') { this.phase = 'hunt'; this.phaseEnd = this.t + CONFIG.huntSec; this.revealed = false; }
     for (const q of this.people.values()) q.ai = {};
@@ -337,7 +343,7 @@ class Game {
    */
   locker(id, mode) {
     const p = this.people.get(id);
-    if (!p || !p.alive || p.act || !['free', 'drop', 'hunt'].includes(this.phase)) return false;
+    if (!p || !p.alive || p.act || this.tripped(p) || !['free', 'drop', 'hunt'].includes(this.phase)) return false;
     if (p.locker >= 0) { this.leaveLocker(p); return true; }
     const i = this.lockerNear(p);
     if (i < 0) return false;
@@ -384,6 +390,70 @@ class Game {
     }
   }
 
+  // ---------- Dây bẫy ----------
+  clearTraps() { this.traps = []; this.coils = []; this.coilT = Infinity; this.version++; }
+  /** Vừa vướng dây, đang khựng lại. */
+  tripped(p) { return this.t < p.tripT; }
+  /** Hệ số tốc độ sau khi vướng dây. */
+  slowK(p) { return this.t < p.slowT ? TR.slowK : 1; }
+
+  /** Một cuộn dây rơi ở chỗ ngẫu nhiên. Chỉ sát nhân biết. */
+  dropCoil() {
+    const s = this.randomDrop(0, 0);
+    this.coils.push({ id: ++this.itemSeq, x: Math.round(s.x * 100) / 100, y: s.y, z: Math.round(s.z * 100) / 100 });
+    this.coilT = this.coils.length < TR.coils ? this.t + TR.coilSec : Infinity;
+  }
+
+  /** Sát nhân đi ngang cuộn dây thì tự nhặt nếu còn ô trống. */
+  pickCoil(k) {
+    const slot = k.inv.indexOf(null); if (slot < 0 || k.locker >= 0) return;
+    const c = this.coils.find((q) => Math.hypot(k.x - q.x, k.z - q.z) <= IT.pickRange && Math.abs(k.y - q.y) <= 1.6); if (!c) return;
+    k.inv[slot] = 'thep'; this.coils = this.coils.filter((q) => q !== c);
+    if (this.coilT === Infinity) this.coilT = this.t + TR.coilSec;
+    this.emit('pick', { to: k.id, kind: 'thep' });
+  }
+
+  /** Bắt đầu căng cuộn dây ở ô slot vào hai bề mặt ngay trước mặt; đứng yên TR.setSec giây mới xong. */
+  setTrap(k, slot) {
+    const no = (why) => { this.emit('no', { to: k.id, why }); return false; };
+    if (k.locker >= 0) return no('Phải chui ra mới căng dây được');
+    if (this.t < k.trapCd) return no(`Chờ ${Math.ceil(k.trapCd - this.t)} giây nữa mới căng dây được`);
+    const w = this.map.wireSpan(k.x, this.map.baseAt(k.x, k.z, k.y), k.z, k.a, TR);
+    if (!w) return no(`Cần hai bề mặt đối diện, cách nhau tối đa ${TR.gap} m`);
+    k.act = { set: slot, w, end: this.t + TR.setSec }; k.trail = [];
+    this.emit('set', { id: k.id, x: k.x, y: k.y, z: k.z });
+    return true;
+  }
+  finishTrap(k) {
+    const { set: slot, w } = k.act, r = (v) => Math.round(v * 1000) / 1000;
+    k.act = null; k.inv[slot] = null; k.trapCd = this.t + TR.cooldown;
+    this.traps.push({ id: ++this.itemSeq, x0: r(w.x0), z0: r(w.z0), x1: r(w.x1), z1: r(w.z1), y: r(w.y) });
+    if (this.traps.length > TR.max) this.traps.shift();
+    this.version++;
+    this.emit('wire', { id: k.id, x: r((w.x0 + w.x1) / 2), y: r(w.y - TR.height), z: r((w.z0 + w.z1) / 2), n: this.traps.length });
+  }
+
+  /** Máy sắp đi qua dây: để ý thấy thì nhảy qua, không thì vướng. Mỗi dây chỉ quyết định một lần. */
+  botHop(p, from) {
+    const dx = p.x - from.x, dz = p.z - from.z, d = Math.hypot(dx, dz); if (!this.traps.length || d < 1e-3 || p.id === this.killerId) return;
+    const to = { x: p.x + dx / d * 0.9, y: p.y, z: p.z + dz / d * 0.9 };
+    for (const w of this.traps) if (p.knows[w.id] !== false && this.t > p.hopT + 0.6 && this.map.crosses(w, p, to)) { if (p.knows[w.id] === undefined) p.knows[w.id] = this.rng() < TR.botSee; if (p.knows[w.id]) p.hopT = this.t; }
+  }
+  /** Độ cao đang nhảy của máy, chỉ để vẽ. */
+  hopY(p) { const u = (this.t - p.hopT) / 0.5; return u > 0 && u < 1 ? 3.2 * u * (1 - u) : 0; }
+
+  /** Người trốn vừa đi từ from tới chỗ đang đứng: vướng dây thì khựng lại rồi đi chậm một lúc. Trả về true nếu vướng. */
+  checkTrip(p, from) {
+    if (!this.traps.length || p.id === this.killerId || this.phase !== 'hunt' || this.tripped(p)) return false;
+    const w = this.traps.find((q) => this.map.crosses(q, from, p) && !(p.bot && p.knows[q.id])); if (!w) return false;
+    this.traps = this.traps.filter((q) => q !== w); this.version++;
+    p.tripT = this.t + TR.stopSec; p.slowT = p.tripT + TR.slowSec; p.trail = []; p.heal = null; p.y = this.map.baseAt(p.x, p.z, p.y); p.budget = p.quota = 0; p.lastT = p.tripT;
+    this.emit('trip', { id: p.id, name: p.name, x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100, z: Math.round(p.z * 100) / 100, w: w.id });
+    const k = this.killer;
+    if (k && k.bot && this.t >= k.blindT && !(k.ai.lastT > this.t - 0.5)) { k.ai.last = { x: p.x, y: p.y, z: p.z }; k.ai.lastT = this.t + 5; k.ai.checkI = undefined; }
+    return true;
+  }
+
   // ---------- Vật phẩm ----------
   /** Đang lội nước: máy không biết nhảy lá sen nên cứ vào ao là lội. */
   wading(p) { return p.bot ? this.map.inPond(p.x, p.z) : p.swim; }
@@ -408,15 +478,16 @@ class Game {
     this.version++;
   }
 
-  /** Mọi món đang cầm (trừ máy cưa) rơi xuống quanh chỗ đứng. */
+  /** Mọi món đang cầm (trừ đồ của sát nhân) rơi xuống quanh chỗ đứng. */
   spill(p) {
-    p.inv.forEach((kind, i) => { if (kind && kind !== 'saw') this.putItem(kind, p, Math.cos(i * 1.26) * 0.7, Math.sin(i * 1.26) * 0.7); });
+    p.inv.forEach((kind, i) => { if (kind && kind !== 'saw' && kind !== 'thep') this.putItem(kind, p, Math.cos(i * 1.26) * 0.7, Math.sin(i * 1.26) * 0.7); });
     p.inv = new Array(CONFIG.slots).fill(null); p.heal = null;
   }
 
   /** Người trốn đi ngang vật phẩm thì tự nhặt nếu còn ô trống. */
   pickItems(p) {
-    if (p.id === this.killerId || p.locker >= 0) return;
+    if (p.id === this.killerId) { this.pickCoil(p); return; }
+    if (p.locker >= 0) return;
     for (const it of this.items) {
       if (Math.hypot(p.x - it.x, p.z - it.z) > IT.pickRange || Math.abs(p.y - it.y) > 1.6) continue;
       const slot = p.inv.indexOf(null);
@@ -433,6 +504,7 @@ class Game {
     if (!kind || kind === 'saw' || !p.alive || p.act || !['free', 'drop', 'hunt'].includes(this.phase)) return false;
     const no = (why) => { this.emit('no', { to: id, why }); return false; };
     if (Number.isFinite(a)) p.a = wrap(a);
+    if (kind === 'thep') return this.phase === 'hunt' && id === this.killerId && this.setTrap(p, slot);
     if (kind === 'bang') {
       if (p.heal) { p.heal = null; return true; } // bấm lần nữa để thôi
       if (p.hp >= SAW.hits) return no('Bạn chưa bị thương');
@@ -498,7 +570,7 @@ class Game {
     winners.forEach((p) => { if (p) p.wins++; });
     this.result = { side, killer: k ? { id: k.id, name: k.name, kills: k.kills } : null, alive: this.survivors.map((p) => p.id) };
     for (const p of this.people.values()) { p.act = null; p.heal = null; }
-    this.saw = null; this.bombs = []; this.version++;
+    this.saw = null; this.bombs = []; this.clearTraps();
     this.emit('end', this.result);
   }
 
@@ -506,14 +578,14 @@ class Game {
   step(dt) {
     if (this.phase === 'lobby') { this.t += dt; return; }
     this.t += dt;
-    if (this.phase !== 'end') for (const p of this.people.values()) if (p.bot && p.alive) thinkBot(this, p, dt);
+    if (this.phase !== 'end') for (const p of this.people.values()) if (p.bot && p.alive && !this.tripped(p)) { const from = { x: p.x, y: p.y, z: p.z }; thinkBot(this, p, dt); if (p.alive && p.locker < 0) { this.checkTrip(p, from); this.botHop(p, from); } }
     for (const p of this.people.values()) {
       if (!p.alive) continue;
       if (p.trail.length && p.locker < 0 && !p.act) this.follow(p);
       { const t = this.sampleT(p), h = p.hist[p.hist.length - 1]; if (!h || t > h.t) p.hist.push({ t, x: p.x, y: p.y, z: p.z, c: p.c }); }
       if (p.hist.length > 16) p.hist.shift();
       { const up = p.y - this.map.baseAt(p.x, p.z, p.y); if (up > SAW.reachUp) p.highT += dt; else if (up < 0.05) p.highT = 0; } // trình duyệt tự cho trượt xuống; ai cố ở lại thì cưa vẫn chém tới
-      if (p.act && this.t >= p.act.end) this.finishCheck(p);
+      if (p.act && this.t >= p.act.end) { if (p.act.w) this.finishTrap(p); else this.finishCheck(p); }
       if (this.phase !== 'end') this.stepItems(p);
       if (p.alive && p.locker >= 0 && p.id === this.killerId && this.t - p.lockT >= LK.killerMaxSec) this.leaveLocker(p);
       if (p.alive && p.locker >= 0 && p.id !== this.killerId && this.phase === 'hunt' && this.t >= p.creakT) {
@@ -525,6 +597,7 @@ class Game {
       }
     }
     this.stepBombs();
+    if (this.phase === 'hunt' && this.t >= this.coilT) this.dropCoil();
     if (this.phase === 'free' && this.t >= this.phaseEnd) {
       this.phase = 'drop'; this.phaseEnd = 0;
       const d = this.randomDrop();
@@ -558,7 +631,7 @@ class Game {
       k: this.killerId, on: !!(k && k.locker < 0),
       saw: this.saw ? { x: r(this.saw.x), y: r(this.saw.y), z: r(this.saw.z), fall: Math.max(0, r(this.saw.landT - this.t)) } : null,
       hid: this.revealing ? this.alive.filter((p) => p.locker >= 0).map((p) => [p.id, p.locker]) : undefined,
-      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r3(p.x), r(p.y), r3(p.z), r3(p.a), r(p.p), p.c, p.act || p.heal ? 1 : p.up ? 2 : 0, p.locker < 0 && this.wading(p) ? 1 : 0, r3(this.t - this.sampleT(p)), p.seq]),
+      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r3(p.x), r(p.y + this.hopY(p)), r3(p.z), r3(p.a), r(p.p), p.c, this.tripped(p) ? 3 : p.act || p.heal ? 1 : p.up ? 2 : 0, p.locker < 0 && this.wading(p) ? 1 : 0, r3(this.t - this.sampleT(p)), p.seq]),
     };
   }
 
@@ -567,13 +640,14 @@ class Game {
     const p = this.people.get(id);
     if (!p) return { alive: false };
     const left = (t) => Math.max(0, t - this.t);
-    let scan;
+    let scan, trap;
     if (id === this.killerId) { // chỉ báo hướng và khoảng cách, chỉ cho sát nhân
       scan = { left: left(p.scanT), cd: left(p.scanCd), d: -1, a: 0 };
       const s = scan.left > 0 && this.scanTarget(p);
       if (s) { scan.v = Math.round((s.p.y - p.y) * 10) / 10; scan.d = Math.round(s.d * 10) / 10; scan.a = Math.round(Math.atan2(p.x - s.p.x, p.z - s.p.z) * 1000) / 1000; }
     }
-    return { scan, hp: p.hp, inv: p.inv, heal: p.heal ? left(p.heal.end) : 0, boost: left(p.boostT), blind: left(p.blindT), alive: p.alive, locker: p.locker, lockT: p.locker >= 0 ? this.t - p.lockT : 0, act: p.act ? Math.max(0, p.act.end - this.t) : 0, ready: Math.max(0, p.readyT - this.t), cd: Math.max(0, p.swingT - this.t), seq: p.seq };
+    if (id === this.killerId && this.phase === 'hunt') trap = { cd: Math.round(left(p.trapCd) * 10) / 10, coils: this.coils.map((c) => [c.id, c.x, c.y, c.z]) };
+    return { scan, trap, slow: left(p.slowT), hp: p.hp, inv: p.inv, heal: p.heal ? left(p.heal.end) : 0, boost: left(p.boostT), blind: left(p.blindT), alive: p.alive, locker: p.locker, lockT: p.locker >= 0 ? this.t - p.lockT : 0, act: p.act && !p.act.w ? Math.max(0, p.act.end - this.t) : 0, ready: Math.max(0, p.readyT - this.t), cd: Math.max(0, p.swingT - this.t), seq: p.seq };
   }
 }
 

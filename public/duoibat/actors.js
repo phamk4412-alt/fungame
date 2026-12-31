@@ -97,7 +97,7 @@ export class Actor {
       const w = Math.sin(this.swing * Math.PI);
       this.arms[0].rotation.set(1.15 + w * 0.5, 0, 0.5); this.arms[1].rotation.set(1.05 + w * 0.5, 0, -0.35);
       this.saw.rotation.set(0.12 + w * 0.5 + Math.sin(t * 70) * 0.012, w * 1.1 - 0.15, w * 0.8); this.saw.position.y = 1.08 + w * 0.25 + Math.sin(t * 90) * 0.004;
-    } else if (act === 2) { this.arms[0].rotation.set(2.7 + s * 0.25, 0, -0.1); this.arms[1].rotation.set(2.7 - s * 0.25, 0, 0.1); } else { this.arms[0].rotation.set(act ? 1.5 : -s * a * 1.1 + a * 0.3, 0, -0.08); this.arms[1].rotation.set(act ? 1.5 : s * a * 1.1 + a * 0.3, 0, 0.08); }
+    } else if (act === 3) { this.body.rotation.x = -0.6; this.arms[0].rotation.set(2, 0, -0.5); this.arms[1].rotation.set(1.8, 0, 0.5); this.legs[0].rotation.x = -0.5; } else if (act === 2) { this.arms[0].rotation.set(2.7 + s * 0.25, 0, -0.1); this.arms[1].rotation.set(2.7 - s * 0.25, 0, 0.1); } else { this.arms[0].rotation.set(act ? 1.5 : -s * a * 1.1 + a * 0.3, 0, -0.08); this.arms[1].rotation.set(act ? 1.5 : s * a * 1.1 + a * 0.3, 0, 0.08); }
   }
   dispose(scene) { scene.remove(this.g); this.g.traverse((o) => { if (o.geometry && !o.isSprite) o.geometry.dispose(); }); this.label.material.map.dispose(); }
 }

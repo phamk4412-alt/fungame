@@ -37,7 +37,7 @@ function speed(g, p, want, dt) {
   const run = want && p.ai.st > 0 && !p.ai.tired;
   p.ai.st = Math.max(0, Math.min(max, p.ai.st + (run ? -dt * (isK ? m.killerDrainK : 1) : dt * m.staminaRegen * (isK ? 1 : m.hiderRegenK))));
   if (p.ai.st <= 0) p.ai.tired = true; else if (p.ai.st > max * 0.35) p.ai.tired = false;
-  return (run ? m.run : m.walk) * g.boostK(p) * g.pondK(p) * (isK ? (run ? m.killerRunK : m.killerK) * g.botCfg.killerK : 1);
+  return (run ? m.run : m.walk) * g.boostK(p) * g.pondK(p) * g.slowK(p) * (isK ? (run ? m.killerRunK : m.killerK) * g.botCfg.killerK : 1);
 }
 
 function wander(g, p, dt, run) {
@@ -160,6 +160,13 @@ function thinkKiller(g, p, dt) {
     const s = g.scanTarget(p);
     if (s) { ai.last = { x: s.p.x, y: s.p.y, z: s.p.z }; ai.lastT = g.t; ai.goal = null; return; }
   }
+  // đang lùng mà đi ngang lối hẹp thì căng dây, trừ khi gần đó đã có bẫy
+  const coil = p.inv.indexOf('thep'), T = g.cfg.trap;
+  if (coil >= 0 && g.t >= p.trapCd && g.t > (ai.wireT || 0)) {
+    ai.wireT = g.t + 0.4;
+    if (g.traps.length < T.max && !g.traps.some((w) => dist(p, { x: w.x0, y: w.y, z: w.z0 }) < 10) && g.map.wireSpan(p.x, p.y, p.z, p.a, T) && g.useItem(p.id, coil, p.a)) return;
+  }
+  if (!ai.goal && g.coils.length && p.inv.filter((v) => v === 'thep').length < 2 && g.rng() < T.botTake) ai.goal = g.coils.reduce((a, b) => (dist(p, b) < dist(p, a) ? b : a));
   // lùng sục: hướng về phía có người nhưng không biết chính xác
   if (!ai.goal) {
     const s = g.survivors.length ? pick(g, g.survivors) : p;

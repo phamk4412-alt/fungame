@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const CONFIG = {
-    version: '1.7', // số phiên bản hiện ở góc phải trên. Mỗi lần đưa bản mới lên web thì tăng số này
+    version: '1.8', // số phiên bản hiện ở góc phải trên. Mỗi lần đưa bản mới lên web thì tăng số này
     players: 6, // số người trong một trận (thật + máy)
     minHumansNoBots: 2, // tắt người chơi máy thì cần ít nhất từng này người thật
     freeSec: 30, // chạy tự do đầu trận
@@ -69,6 +69,25 @@
       range: 30, // chỉ dò được người trong bán kính này
       sec: 7, // khói hiện chừng này
       hidden: true, // chỉ cả người đang nấp trong tủ, bụi, hang…
+    },
+
+    // Dây bẫy của sát nhân: căng cuộn dây thép gai giữa hai bề mặt đối diện nhau.
+    trap: {
+      cooldown: 25, // hồi chiêu sau mỗi lần căng
+      gap: 2, // hai bề mặt cách nhau tối đa chừng này
+      min: 0.72, // hẹp hơn thì không ai chui lọt, căng vô ích
+      height: 0.5, // dây cách mặt sàn
+      reach: 1.8, // với tay căng được tới chừng này trước mặt
+      max: 3, // số bẫy cùng lúc trên map; căng thêm thì bẫy cũ nhất mất
+      setSec: 1, // đứng yên chừng này để căng xong
+      stopSec: 0.5, // người vướng dây bị khựng chừng này, không mất máu, dây đứt luôn
+      slowSec: 2, // hết khựng thì đi chậm trong chừng này
+      slowK: 0.7, // chậm 30%
+      coils: 3, // số cuộn dây nằm trên map cùng lúc, chỉ sát nhân thấy và nhặt được
+      coilSec: 20, // nhặt một cuộn thì chừng này giây sau cuộn khác rơi ở chỗ ngẫu nhiên
+      hearRange: 40, // tiếng người vấp dây vang xa
+      botSee: 0.6, // khả năng một máy để ý thấy dây và nhảy qua
+      botTake: 0.5, // khả năng sát nhân máy đi nhặt cuộn dây lúc đang lùng
     },
 
     locker: {

@@ -22,7 +22,7 @@ const hostOf = (room) => room.clients.keys().next().value || null;
 function sendRoom(room) {
   const g = room.game;
   room.ver = g.version;
-  const s = JSON.stringify({ type: 'db:room', list: g.roster(), host: hostOf(room), bots: g.useBots, map: g.map.id, next: g.nextMap, round: g.round, result: g.result, items: g.items });
+  const s = JSON.stringify({ type: 'db:room', list: g.roster(), host: hostOf(room), bots: g.useBots, map: g.map.id, next: g.nextMap, round: g.round, result: g.result, items: g.items, traps: g.traps });
   for (const ws of room.clients.values()) send(ws, s);
 }
 

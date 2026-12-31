@@ -77,6 +77,9 @@ export class Sound {
   fuse(x, z, sec) { this.noise(5200, 1, sec, 0.16, 'highpass', this.at(x, z, 20)); }
   firecracker(x, z, sec) { if (!this.ctx) return; const d = this.at(x, z, 80); for (let t = 0; t < sec; t += 0.05 + Math.random() * 0.09) { this.noise(1200 + Math.random() * 1500, 0.6, 0.07, 1, 'bandpass', d, t); this.tone(170, 60, 0.06, 0.6, 'square', d, t); } }
   scan() { this.noise(500, 0.8, 1.1, 0.5, 'bandpass'); this.tone(70, 130, 0.9, 0.4, 'sine'); this.tone(196, 185, 1.3, 0.07, 'sawtooth', null, 0.15); }
+  wire(x, z) { const d = this.at(x, z, 14); [1900, 2850, 3700].forEach((f, i) => this.tone(f, f * 1.25, 0.35 - i * 0.07, 0.07, 'triangle', d, i * 0.02)); this.noise(5200, 2, 0.12, 0.16, 'bandpass', d); }
+  strain(x, z) { const d = this.at(x, z, 14); for (let i = 0; i < 5; i++) { this.noise(3400 + i * 260, 3, 0.09, 0.22, 'bandpass', d, i * 0.18); this.tone(320 + i * 60, 380 + i * 70, 0.1, 0.05, 'sawtooth', d, i * 0.18); } }
+  trip(x, z, self, range) { const d = self ? this.out : this.at(x, z, range); this.tone(2400, 500, 0.35, 0.16, 'triangle', d); this.noise(4300, 1.4, 0.3, 0.4, 'bandpass', d); this.tone(140, 45, 0.3, 0.5, 'sine', d, 0.06); for (let i = 0; i < 4; i++) this.tone(1500 + i * 370, 1400 + i * 350, 0.12, 0.07, 'triangle', d, 0.12 + i * 0.07); }
   tick() { this.tone(880, 860, 0.09, 0.1, 'triangle'); }
   heart(k) { this.tone(62, 40, 0.16, 0.6 * k); this.tone(54, 36, 0.18, 0.42 * k, 'sine', null, 0.17); }
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.7, 0.13, 'triangle', null, i * 0.15)); }

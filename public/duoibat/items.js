@@ -9,6 +9,7 @@ export const ITEMS = {
   bang: { name: 'Băng gạc', use: 'đứng yên 6 giây để lành một nhát', svg: svg('<path d="M20 12h22v24H20z" fill="#cfc7b2"/><ellipse cx="20" cy="24" rx="9" ry="12" fill="#efe8d6"/><ellipse cx="20" cy="24" rx="3" ry="4.5" fill="#8a8373"/><path d="M31 18v12M25.5 24h11" stroke="#b3261a" stroke-width="4.5"/>') },
   nuoc: { name: 'Nước tăng lực', use: 'chạy nhanh hơn 15% trong 10 giây', svg: svg('<path d="M15 9h18l2 4v26l-2 4H15l-2-4V13z" fill="#2f6f9f"/><path d="M15 9h18l2 4H13zM13 39h22l-2 4H15z" fill="#aeb8bc"/><path d="m27 15-9 12h6l-3 10 9-13h-6z" fill="#f2cf6a"/>') },
   phao: { name: 'Pháo', use: 'ném ra xa để đánh lạc hướng', svg: svg('<path d="M6 17h9v22H6zM19.5 17h9v22h-9zM33 17h9v22h-9z" fill="#b3261a"/><path d="M6 21h9M6 35h9M19.5 21h9M19.5 35h9M33 21h9M33 35h9" stroke="#f2cf6a" stroke-width="2.5"/><path d="M10.5 17c0-6 13.5-3 13.5-9M24 17V8M37.5 17c0-6-13.5-3-13.5-9" fill="none" stroke="#d8d2c0" stroke-width="2"/><circle cx="24" cy="6" r="3.5" fill="#ff8a35"/>') },
+  thep: { name: 'Dây thép gai', use: 'đứng trước lối hẹp để căng bẫy', svg: svg('<g fill="none" stroke="#aeb8bc" stroke-width="3"><ellipse cx="24" cy="25" rx="17" ry="14"/><ellipse cx="24" cy="25" rx="11" ry="8.5"/></g><path d="m5 15 7 6m0-7-6 8M36 9l3 8m3-6-9 3M37 34l7 4m-1-6-4 8M9 34l3 7m-6-1 8-4M22 7l3 8m2-7-6 5M22 35l4 8m1-7-6 6" stroke="#d8d2c0" stroke-width="2"/>') },
   tro: { name: 'Tro', use: 'ném vào mặt sát nhân, mù 3 giây', svg: svg('<path d="M12 20c-9 14-4 23 12 23s21-9 12-23z" fill="#8a6f4a"/><path d="M12 20h24l4-7-8 2-4-6-5 5-6-5-2 6-7-2z" fill="#a98a5e"/><path d="M13 20h22" stroke="#5a452b" stroke-width="3"/><path d="M17 31h3M24 35h3M28 28h3M22 27h2" stroke="#d6d6d0" stroke-width="3" stroke-linecap="round"/>') },
 };
 
@@ -17,9 +18,10 @@ const BUILD = {
   bang: (b) => b.cyl(0.13, 0.13, 0.2, 10, '#efe8d6', 0, 0, 0, 0, 0, 1.57).box(0.205, 0.05, 0.02, '#b3261a', 0, 0, 0.13).box(0.06, 0.16, 0.02, '#b3261a', 0, 0, 0.13),
   nuoc: (b) => b.cyl(0.08, 0.08, 0.26, 10, '#2f7fb8', 0, 0, 0).cyl(0.07, 0.08, 0.03, 10, '#c4cccf', 0, 0.145, 0).box(0.05, 0.14, 0.02, '#f2cf6a', 0, 0, 0.08),
   phao: (b) => { for (let i = 0; i < 5; i++) b.cyl(0.035, 0.035, 0.2, 6, '#c22f20', -0.16 + i * 0.08, 0, 0).cyl(0.037, 0.037, 0.03, 6, '#f2cf6a', -0.16 + i * 0.08, 0.06, 0); b.box(0.36, 0.015, 0.015, '#d8d2c0', 0, 0.12, 0); },
+  thep: (b) => { for (let k = 0; k < 3; k++) { b.add(new THREE.TorusGeometry(0.17 - k * 0.012, 0.012, 4, 14), '#8b9498', 0, 0, (k - 1) * 0.035, 0, 0, k); for (let i = 0; i < 7; i++) { const a = i * 0.9 + k * 0.3; b.box(0.07, 0.01, 0.01, '#b9c1c4', Math.cos(a) * 0.17, Math.sin(a) * 0.17, (k - 1) * 0.035, 0, 0, a + 0.8); } } },
   tro: (b) => b.cyl(0.1, 0.15, 0.2, 7, '#8a6f4a', 0, 0, 0).cyl(0.13, 0.06, 0.08, 7, '#a98a5e', 0, 0.13, 0).cyl(0.105, 0.105, 0.03, 7, '#5a452b', 0, 0.09, 0),
 };
-const TINT = { bang: '#ffd9cf', nuoc: '#7cc4ff', phao: '#ff7a5a', tro: '#d8d2c0' };
+const TINT = { thep: '#ff4a2a', bang: '#ffd9cf', nuoc: '#7cc4ff', phao: '#ff7a5a', tro: '#d8d2c0' };
 
 /** Luồng khói đỏ của kỹ năng dò tìm: tuôn từ trước mặt sát nhân về hướng người gần nhất. */
 export class ScentTrail {
@@ -44,6 +46,35 @@ export class ScentTrail {
       s.scale.setScalar(0.5 + u * 0.7 + near * 0.25); s.material.rotation = q.w + t * 0.5;
       s.material.color.lerpColors(this.far, this.near, near); s.material.opacity = this.k * Math.sin(Math.min(1, u * 1.15) * Math.PI) * (0.16 + near * near * 0.6);
     }
+  }
+}
+
+const WIRE_GLOW = new THREE.MeshBasicMaterial({ color: '#ff3a1c', transparent: true, opacity: 0.45, depthWrite: false, fog: false });
+/** Dây bẫy đang căng trên map. Ai cũng thấy sợi thép mảnh; riêng sát nhân thấy thêm vệt đỏ để nhớ chỗ. */
+export class TrapView {
+  constructor(scene) {
+    this.scene = scene; this.on = new Map(); this.list = [];
+    // chỗ sẽ căng nếu bấm bây giờ: vệt dây và hai vạch đứng ở hai bề mặt, để nhìn thẳng cũng thấy
+    this.ghost = new THREE.Group(); this.ghost.visible = false; scene.add(this.ghost);
+    this.bar = new THREE.Mesh(new THREE.BoxGeometry(1, 0.025, 0.025), WIRE_GLOW); this.posts = [-1, 1].map(() => new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.5, 0.03), WIRE_GLOW)); this.ghost.add(this.bar, ...this.posts);
+  }
+  lay(m, w) { m.position.set((w.x0 + w.x1) / 2, w.y, (w.z0 + w.z1) / 2); m.rotation.y = Math.atan2(w.z0 - w.z1, w.x1 - w.x0); }
+  sync(list) {
+    this.list = list; const ids = new Set(list.map((w) => w.id));
+    for (const id of [...this.on.keys()]) if (!ids.has(id)) this.cut(id);
+    for (const w of list) if (!this.on.has(w.id)) {
+      const L = Math.hypot(w.x1 - w.x0, w.z1 - w.z0), b = new Builder(), g = new THREE.Group();
+      for (const s of [-1, 1]) b.cyl(0.007, 0.007, L, 4, '#8b9498', 0, s * 0.007, 0, 0, 0, Math.PI / 2).cyl(0.025, 0.025, 0.05, 6, '#4a4f52', s * (L / 2 - 0.02), 0, 0, 0, 0, Math.PI / 2);
+      for (let x = -L / 2 + 0.1; x < L / 2 - 0.05; x += 0.13) b.box(0.012, 0.075, 0.008, '#aab3b6', x, 0, 0, 0.6, 0, 0.5).box(0.012, 0.075, 0.008, '#aab3b6', x + 0.01, 0, 0, -0.8, 0, -0.5);
+      const glowLine = new THREE.Mesh(new THREE.BoxGeometry(L, 0.03, 0.03), WIRE_GLOW); g.add(b.mesh(mat), glowLine); g.userData.glow = glowLine; this.lay(g, w); this.scene.add(g); this.on.set(w.id, g);
+    }
+  }
+  cut(id) { const g = this.on.get(id); if (!g) return; this.scene.remove(g); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.on.delete(id); this.list = this.list.filter((w) => w.id !== id); }
+  /** killer: mình là sát nhân; span: chỗ căng được ngay lúc này, hoặc null. */
+  update(killer, span, t) {
+    for (const g of this.on.values()) g.userData.glow.visible = killer;
+    this.ghost.visible = !!span; if (!span) return;
+    this.lay(this.ghost, span); const L = this.bar.scale.x = Math.hypot(span.x1 - span.x0, span.z1 - span.z0); this.posts.forEach((q, i) => q.position.set((i ? 1 : -1) * (L / 2 - 0.12), 0.25, 0)); WIRE_GLOW.opacity = 0.4 + 0.15 * Math.sin(t * 6);
   }
 }
 
