@@ -1,6 +1,7 @@
 // ĐUỔI BẮT — âm thanh tổng hợp bằng Web Audio, có hướng và khoảng cách: máy cưa, bước chân, cửa tủ, tim đập, dế kêu.
 export class Sound {
-  constructor() { this.ctx = null; this.vol = 0.8; }
+  /** y = độ cao mặt sàn nơi phát ra tiếng, đặt trước khi gọi các hàm tiếng động bên dưới. */
+  constructor() { this.ctx = null; this.vol = 0.8; this.y = 0; this.ear = 1.6; }
   /** Phải gọi sau một cú bấm của người chơi. */
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
@@ -22,7 +23,7 @@ export class Sound {
   }
   move(p, x, y, z) { if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); }
   listen(cam, yaw) {
-    if (!this.ctx) return; const l = this.ctx.listener, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    this.ear = cam.y; if (!this.ctx) return; const l = this.ctx.listener, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     if (l.positionX) { l.positionX.value = cam.x; l.positionY.value = cam.y; l.positionZ.value = cam.z; l.forwardX.value = fx; l.forwardY.value = 0; l.forwardZ.value = fz; l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0; } else { l.setPosition(cam.x, cam.y, cam.z); l.setOrientation(fx, 0, fz, 0, 1, 0); }
   }
   makeEngine() {
@@ -33,12 +34,12 @@ export class Sound {
     const am = c.createOscillator(), ag = c.createGain(); am.type = 'square'; am.frequency.value = 27; ag.gain.value = 0.12; am.connect(ag).connect(ng.gain); am.start(); e.am = am;
   }
   /** Mỗi khung hình: on = máy đang nổ, rev 0..1 = đang rồ ga. */
-  engine(on, x, z, rev, self) {
+  engine(on, x, z, rev, self, y = 0) {
     if (!this.ctx) return; const t = this.ctx.currentTime, e = this.eng;
-    e.g.gain.setTargetAtTime(on ? (self ? 0.2 : 0.62) : 0, t, on ? 0.12 : 0.06);
-    if (!on) return; this.move(e.p, x, 1.1, z);
+    e.g.gain.setTargetAtTime(on ? (self ? 0.2 : this.far(y) ? 0.3 : 0.62) : 0, t, on ? 0.12 : 0.06);
+    if (!on) return; this.move(e.p, x, y + 1.1, z);
     const f = 46 + rev * 70 + Math.sin(t * 7) * 2.5; for (const [o, k] of e.o) o.frequency.setTargetAtTime(f * k, t, 0.05);
-    e.am.frequency.setTargetAtTime(24 + rev * 34, t, 0.05); e.f.frequency.setTargetAtTime(1300 + rev * 3200, t, 0.05);
+    e.am.frequency.setTargetAtTime(24 + rev * 34, t, 0.05); e.f.frequency.setTargetAtTime(!self && this.far(y) ? 500 : 1300 + rev * 3200, t, 0.05);
   }
   tone(f0, f1, dur, vol, type = 'sine', dest, at = 0) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
@@ -48,7 +49,12 @@ export class Sound {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime + at, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.01, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl).connect(g).connect(dest || this.out); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
   }
-  at(x, z, max = 26) { return this.ctx ? this.panner(x, 1, z, 2, max) : null; }
+  /** Tiếng qua một lớp sàn thì nhỏ và đục hơn hẳn. */
+  far(y) { return Math.abs(y + 1.6 - this.ear) > 2.4; }
+  at(x, z, max = 26) {
+    if (!this.ctx) return null; const p = this.panner(x, this.y + 1, z, 2, max); if (!this.far(this.y)) return p;
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; f.connect(p); return f;
+  }
   step(x, z, run, self) { if (!this.ctx) return; const d = self ? this.out : this.at(x, z, run ? 20 : 10), v = (run ? 0.3 : 0.16) * (self ? 0.45 : 1.3); this.noise(run ? 330 : 260, 1, 0.09, v, 'lowpass', d); this.noise(1900, 1.2, 0.05, v * 0.25, 'bandpass', d, 0.012); }
   splash(x, z, run, self) { if (!this.ctx) return; const d = self ? this.out : this.at(x, z, 22), v = (run ? 0.4 : 0.24) * (self ? 0.5 : 1.3); this.noise(700, 0.8, 0.2, v, 'bandpass', d); this.noise(2600, 0.9, 0.28, v * 0.5, 'bandpass', d, 0.05); this.tone(320, 140, 0.12, v * 0.35, 'sine', d, 0.08); }
   leaf(x, z, self) { if (!this.ctx) return; const d = self ? this.out : this.at(x, z, 14); this.noise(480, 1, 0.1, self ? 0.2 : 0.4, 'lowpass', d); this.tone(210, 150, 0.09, 0.12, 'sine', d); }

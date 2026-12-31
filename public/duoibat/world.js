@@ -1,7 +1,7 @@
 // ĐUỔI BẮT — dựng làng quê ban đêm bằng khối low-poly. Vật cản lấy từ map.js nên thấy gì là va đúng cái đó.
 import * as THREE from '../lachan/vendor/three.module.min.js';
 
-const MAP = window.DB_MAP;
+const MAP = window.DB_MAPS.lang;
 let seed = 11;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -136,7 +136,7 @@ function groundColor(x, z) {
 }
 const isGrass = (x, z) => groundColor(x, z).match(/^#(33|2c|3a33)/) !== null;
 
-function buildSky(scene) {
+export function buildSky(scene) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(150, 24, 12), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
@@ -153,8 +153,19 @@ function buildSky(scene) {
   return { dome, moonDir: dir };
 }
 
+/** Chia một lưới rải nhiều bản sao thành từng ô vuông 26 m, để ô nào sau lưng thì khỏi vẽ. */
+function tile(scene, im) {
+  const cells = new Map(), m = new THREE.Matrix4();
+  for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); const k = Math.floor(m.elements[12] / 26) + ',' + Math.floor(m.elements[14] / 26); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(m.clone()); }
+  for (const list of cells.values()) {
+    const c = new THREE.InstancedMesh(im.geometry, im.material, list.length); list.forEach((q, i) => c.setMatrixAt(i, q));
+    c.castShadow = im.castShadow; c.receiveShadow = im.receiveShadow; c.computeBoundingSphere(); scene.add(c);
+  }
+  im.dispose();
+}
+
 /** Rừng: ba dáng cây lớn, vẽ gộp. Vị trí lấy từ map.js. */
-function buildForest(scene, mat) {
+function buildForest(scene, mat, solid) {
   const trees = MAP.circles.filter((c) => c.kind === 'tree'), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0);
   for (let v = 0; v < 3; v++) {
     const b = new Builder(), H = [9, 11, 8][v], bark = ['#40352a', '#4a3f33', '#383126'][v];
@@ -163,18 +174,18 @@ function buildForest(scene, mat) {
     const n = [6, 5, 7][v];
     for (let i = 0; i < n; i++) { const a = i * 2.4 + v, d = i ? 2.2 + rnd() * 1.6 : 0; leafBlob(b, Math.cos(a) * d, H - 0.6 + rnd() * 2 - d * 0.35, Math.sin(a) * d, 2 + rnd() * 1.1, [COL.leafDark, COL.leaf, '#24432a', '#35552c'][(i + v) % 4]); }
     for (let i = 0; i < 5; i++) { const a = rnd() * 6.28, d = 1.2 + rnd() * 1.8, L = 1.5 + rnd() * 3; b.cyl(0.03, 0.03, L, 3, COL.moss, Math.cos(a) * d, H - 1.2 - L / 2, Math.sin(a) * d); }
-    const list = trees.filter((_, i) => i % 3 === v), im = new THREE.InstancedMesh(b.mesh(mat).geometry, mat, list.length);
+    const list = trees.filter((_, i) => i % 3 === v), im = new THREE.InstancedMesh(b.mesh(solid).geometry, solid, list.length);
     list.forEach((c, i) => { const s = 0.85 + (c.r - 0.3) * 0.9; q.setFromAxisAngle(up, c.x * 7 + c.z); im.setMatrixAt(i, m4.compose(V(c.x, 0, c.z), q, V(c.r * 1.15 + (s - c.r) * 0, s, c.r * 1.15))); });
     // tán phải rộng hơn gốc: thân co theo bán kính va chạm, tán giữ nguyên cỡ
     im.geometry = im.geometry.clone(); const p = im.geometry.attributes.position, y0 = H - 4.6;
     for (let i = 0; i < p.count; i++) { const k = p.getY(i) > y0 ? 1.75 : 1; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
-    im.geometry.computeVertexNormals(); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+    im.geometry.computeVertexNormals(); im.castShadow = true; im.receiveShadow = true; tile(scene, im);
   }
   // dương xỉ, lá khô
   const f = new Builder(); for (let i = 0; i < 7; i++) { const a = i * 0.9, c = Math.cos(a), s = Math.sin(a); f.tri([c * 0.05, 0.05, s * 0.05], [c * 0.4 - s * 0.12, 0.42, s * 0.4 + c * 0.12], [c * 0.85, 0.16, s * 0.85], i % 2 ? '#3d6a36' : '#2f5530', 0.15); f.tri([c * 0.05, 0.05, s * 0.05], [c * 0.85, 0.16, s * 0.85], [c * 0.4 + s * 0.12, 0.42, s * 0.4 - c * 0.12], '#35602f', 0.15); }
   const N = 160, fi = new THREE.InstancedMesh(f.mesh(mat).geometry, mat, N); let c = 0;
   for (let i = 0; i < N * 4 && c < N; i++) { const x = 35 + rnd() * 60, z = (rnd() - 0.5) * 62; if (MAP.trailDist(x, z) < 1.2 || MAP.houses.some((h) => Math.abs(x - h.x) < h.w / 2 + 0.8 && Math.abs(z - h.z) < h.d / 2 + 0.8) || MAP.lockers.some((l) => Math.hypot(x - l.sx, z - l.sz) < 1.1)) continue; const s = 0.7 + rnd() * 0.9; q.setFromAxisAngle(up, rnd() * 6); fi.setMatrixAt(c++, m4.compose(V(x, 0, z), q, V(s, s, s))); }
-  fi.count = c; fi.receiveShadow = true; fi.frustumCulled = false; scene.add(fi);
+  fi.count = c; fi.receiveShadow = true; tile(scene, fi);
 }
 
 /** Hình khối từng loại chỗ nấp, cửa quay về +z. */
@@ -183,14 +194,16 @@ function hideShape(kind, b, holes = true) {
   if (kind === 'rom') { b.cyl(1.25, 1.55, 1.9, 10, COL.straw, 0, 0.95, 0, 0, 0, 0, 0.16); b.add(new THREE.ConeGeometry(1.6, 1.7, 10), COL.strawDark, 0, 2.7, 0, 0, 0.3, 0, 0.16); hole(0.58, 0.72, 1.43, -0.15); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28; b.box(0.05, 0.4, 0.05, COL.strawDark, Math.cos(a) * 0.6, 0.72 + Math.sin(a) * 0.6, 1.5, 0.3, 0, a); } }
   if (kind === 'goc') { b.cyl(0.8, 1.15, 6, 9, '#4a3b2c', 0, 3, 0, 0, 0, 0, 0.18); for (let i = 0; i < 6; i++) { const a = i + 0.5; b.cyl(0.12, 0.5, 1.7, 5, '#4a3b2c', Math.cos(a) * 1.05, 0.5, Math.sin(a) * 1.05, Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5, 0.18); } b.cyl(0.1, 0.3, 2.2, 5, '#4a3b2c', 0.9, 5.2, 0, 0, 0, -0.9); b.cyl(0.08, 0.26, 1.8, 5, '#4a3b2c', -0.7, 5.6, 0.2, 0, 0, 0.8); hole(0.52, 0.95, 1.08, -0.06); hole(0.36, 1.45, 1.04, -0.06); leafBlob(b, 0, 6, 0, 0.8, COL.moss); }
   if (kind === 'bui') { for (let i = 0; i < 9; i++) { const a = i * 0.72, d = i < 8 ? 0.72 : 0; leafBlob(b, Math.cos(a) * d, 0.7 + (i % 3) * 0.32, Math.sin(a) * d - 0.1, 0.72, i % 2 ? COL.leaf : COL.leafDark); } hole(0.48, 0.62, 1.32, -0.1); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28; b.tri([Math.cos(a) * 0.4, 0.62 + Math.sin(a) * 0.4, 1.38], [Math.cos(a + 0.4) * 0.8, 0.62 + Math.sin(a + 0.4) * 0.8, 1.3], [Math.cos(a - 0.4) * 0.8, 0.62 + Math.sin(a - 0.4) * 0.8, 1.3], COL.leaf, 0.2); } }
+  if (kind === 'thung') { b.box(1.7, 0.95, 1.1, '#2f5c45', 0, 0.62, 0, 0, 0, 0, 0.1).box(1.78, 0.08, 1.18, '#244838', 0, 1.1, 0); for (const s of [-1, 1]) { b.box(0.84, 0.07, 1.16, '#1f3d30', s * 0.43, 1.3, -0.12, -0.24); b.box(0.1, 0.8, 0.06, '#244838', s * 0.6, 0.6, 0.56); b.cyl(0.11, 0.11, 0.1, 8, '#15181a', s * 0.7, 0.11, 0.35, 0, 0, 1.57); b.cyl(0.11, 0.11, 0.1, 8, '#15181a', s * 0.7, 0.11, -0.35, 0, 0, 1.57); } if (holes) b.box(1.5, 0.13, 0.05, '#060706', 0, 1.2, 0.56); }
+  if (kind === 'bon') { b.cyl(1.08, 1.08, 1.9, 16, '#8f999f', 0, 1.25, 0, 0, 0, 0, 0.05); for (const y of [0.45, 0.9, 1.35, 1.8]) b.cyl(1.12, 1.12, 0.07, 16, '#a9b3b8', 0, y, 0); b.cyl(0.35, 1.05, 0.3, 16, '#7c868c', 0, 2.33, 0); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78; b.box(0.12, 0.4, 0.12, '#4c4f50', Math.cos(a) * 0.8, 0.2, Math.sin(a) * 0.8); } if (holes) { b.box(0.85, 1.15, 0.06, '#060706', 0, 1.15, 1.07); b.box(0.85, 0.06, 0.6, '#7c868c', 0, 0.55, 1.35, 0.3); } }
   if (kind === 'hang') { const R = (r, x, y, z, c) => b.add(new THREE.DodecahedronGeometry(r, 0), c, x, y, z, x + 1, z * 2, y, 0.14); R(1.35, 0, 1.0, -0.45, COL.stone); R(0.85, -1.05, 0.6, 0.45, '#5f655f'); R(0.85, 1.05, 0.62, 0.4, '#666b64'); R(0.8, 0, 1.95, 0.35, '#5f655f'); b.box(1.5, 1.5, 0.3, '#2c2f2c', 0, 0.75, 0.75); hole(0.62, 0.78, 0.95); leafBlob(b, 0.2, 2.5, 0, 0.6, COL.moss); }
 }
 
 /** Mười chỗ nấp, mỗi chỗ có viền sáng; chỗ mình đang nấp thì ẩn đi để nhìn ra ngoài. */
-function buildHides(scene, mat) {
+export function buildHides(scene, mat, list) {
   const line = new THREE.MeshBasicMaterial({ color: '#ffb52e', side: THREE.BackSide, fog: false, toneMapped: false });
-  return MAP.lockers.map((l) => {
-    const g = new THREE.Group(); g.position.set(l.x, 0, l.z); g.rotation.y = Math.atan2(l.dx, l.dz); // mặt trước +z
+  return list.map((l) => {
+    const g = new THREE.Group(); g.position.set(l.x, l.y, l.z); g.rotation.y = Math.atan2(l.dx, l.dz); // mặt trước +z
     const doors = [], b = new Builder(); let shell, out;
     if (l.kind === 'tu') {
       const tint = ['#6b4227', '#5d4632', '#6f3a2a', '#4d4a38'][l.i % 4];
@@ -206,17 +219,17 @@ function buildHides(scene, mat) {
       shell = b.mesh(mat); out = new THREE.Mesh(new THREE.BoxGeometry(1.27, 2.2, 0.94), line); out.position.y = 1.08;
     } else {
       hideShape(l.kind, b); shell = b.mesh(mat);
-      const o = new Builder(); hideShape(l.kind, o, false); const geo = o.mesh(mat).geometry, h = { rom: 1.5, goc: 3, bui: 0.9, hang: 1.2 }[l.kind]; geo.translate(0, -h, 0);
-      out = new THREE.Mesh(geo, line); out.position.y = h; const k = { rom: 1.06, goc: 1.1, bui: 1.08, hang: 1.07 }[l.kind]; out.scale.set(k, l.kind === 'goc' ? 1.02 : k, k);
+      const o = new Builder(); hideShape(l.kind, o, false); const geo = o.mesh(mat).geometry, h = { rom: 1.5, goc: 3, bui: 0.9, hang: 1.2, thung: 0.7, bon: 1.25 }[l.kind]; geo.translate(0, -h, 0);
+      out = new THREE.Mesh(geo, line); out.position.y = h; const k = { rom: 1.06, goc: 1.1, bui: 1.08, hang: 1.07, thung: 1.08, bon: 1.07 }[l.kind]; out.scale.set(k, l.kind === 'goc' ? 1.02 : k, k);
     }
     const halo = glow('#ffd36a', 3.2, 0.3); halo.position.set(0, 1.1, 0.7); g.add(shell, out, halo); scene.add(g);
     return { g, doors, out, halo, shell, openT: 0 };
   });
 }
 
-/** Dựng toàn cảnh. Trả về các phần cần cập nhật mỗi khung hình. */
-export function buildWorld(scene) {
-  scene.fog = new THREE.FogExp2('#16212e', 0.021);
+/** Dựng toàn cảnh vào một nhóm riêng (root) để đổi bản đồ được. Trả về các phần cần cập nhật mỗi khung hình. */
+export function buildVillage() {
+  const scene = new THREE.Group(), fog = new THREE.FogExp2('#16212e', 0.021);
   const { dome, moonDir } = buildSky(scene);
   scene.add(new THREE.HemisphereLight('#86a3c4', '#4a4230', 1.9));
   const moon = new THREE.DirectionalLight('#b9d0ea', 2.5);
@@ -310,15 +323,15 @@ export function buildWorld(scene) {
     eu.set((rnd() - 0.5) * 0.24, rnd() * 6, (rnd() - 0.5) * 0.24); q4.setFromEuler(eu); const s = 0.8 + rnd() * 0.45;
     bam.setMatrixAt(i, m4.compose(V(x, 0, z), q4, V(s, s, s)));
   }
-  bam.castShadow = false; bam.frustumCulled = false; scene.add(bam);
+  bam.castShadow = false; tile(scene, bam);
 
-  buildForest(scene, roofMat);
+  buildForest(scene, roofMat, mat);
 
   // cỏ
   const tuft = new Builder(); for (let i = 0; i < 4; i++) { const a = i * 1.6; tuft.tri([Math.cos(a) * 0.09, 0, Math.sin(a) * 0.09], [-Math.sin(a) * 0.07, 0, Math.cos(a) * 0.07], [Math.cos(a) * 0.2, 0.34, Math.sin(a) * 0.2], i % 2 ? '#4a6a38' : '#3b5a30', 0.1); }
   const ng = 900, gi = new THREE.InstancedMesh(tuft.mesh(roofMat).geometry, roofMat, ng); let c = 0;
   for (let i = 0; i < ng * 4 && c < ng; i++) { const x = 32 + (rnd() - 0.5) * 128, z = (rnd() - 0.5) * 64; if (!isGrass(x, z) || (Math.abs(x) < 8.8 && z < -14.6 && z > -25)) continue; const p = MAP.collide(x, z, 0.1); if (Math.hypot(p[0] - x, p[1] - z) > 0.01 || MAP.houses.some((h) => Math.abs(x - h.x) < h.w / 2 && Math.abs(z - h.z) < h.d / 2)) continue; const s = 0.6 + rnd() * 0.9; q4.setFromEuler(eu.set(0, rnd() * 6, 0)); gi.setMatrixAt(c++, m4.compose(V(x, 0, z), q4, V(s, s, s))); }
-  gi.count = c; gi.receiveShadow = true; gi.frustumCulled = false; scene.add(gi);
+  gi.count = c; gi.receiveShadow = true; tile(scene, gi);
 
   // nền nhà lát gạch tối
   const fl = new Builder(); for (const h of MAP.houses) fl.box(h.w - 0.2, 0.04, h.d - 0.2, '#4e382c', h.x, 0.02, h.z, 0, 0, 0, 0.12); fl.box(5.2, 0.05, 5.4, '#4d4226', 28, 0.02, -1.8); const fm = fl.mesh(mat); fm.castShadow = false; scene.add(fm);
@@ -337,20 +350,23 @@ export function buildWorld(scene) {
 
   // đèn dầu trong nhà
   const lamps = MAP.lampSpots.map(([x, y, z], i) => {
-    const l = new THREE.PointLight('#ff9a48', 9, 11, 1.7); l.position.set(x, y - 0.25, z); scene.add(l);
-    const g = glow('#ff9440', 1.5, 0.8); g.position.copy(l.position); scene.add(g);
+    const at = V(x, y - 0.25, z), g = glow('#ff9440', 1.5, 0.8); g.position.copy(at); scene.add(g);
     const h = new Builder(); h.cyl(0.09, 0.12, 0.2, 7, '#ffd08a', 0, 0, 0).cyl(0.16, 0.05, 0.08, 7, COL.woodDark, 0, 0.15, 0).cyl(0.01, 0.01, 0.6, 3, COL.woodDark, 0, 0.45, 0);
-    const m = h.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); m.castShadow = m.receiveShadow = false; m.position.copy(l.position); scene.add(m);
-    return { l, g, ph: i * 1.7 };
+    const m = h.mesh(new THREE.MeshBasicMaterial({ vertexColors: true })); m.castShadow = m.receiveShadow = false; m.position.copy(at); scene.add(m);
+    return { at, g, ph: i * 1.7, d: 0 };
   });
+  // Mỗi đèn thật làm mọi điểm ảnh phải tính thêm một lần, nên chỉ có 3 đèn, luôn đặt ở 3 nhà gần người xem nhất
+  const lights = Array.from({ length: 3 }, () => { const l = new THREE.PointLight('#ff9a48', 0, 11, 1.7); scene.add(l); return l; });
   // đom đóm
   const fp = []; for (let i = 0; i < 130; i++) fp.push(32 + (rnd() - 0.5) * 124, 0.5 + rnd() * 1.6, (rnd() - 0.5) * 60);
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
   const flies = new THREE.Points(fg, new THREE.PointsMaterial({ map: GLOW, color: '#c8e87a', size: 0.16, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); scene.add(flies);
 
-  const lockers = buildHides(scene, mat);
+  const lockers = buildHides(scene, mat, MAP.lockers);
   return {
-    lockers, moon,
+    root: scene, fog, lockers, moon,
+    /** Góc máy quay sau màn hình chờ. */
+    menu(cam, t, touch) { const a = -0.12 + Math.sin(t * 0.08) * 0.2; cam.position.set(Math.sin(a) * 13, 2.6, Math.cos(a) * 13); cam.lookAt(0, 3.2, -4); cam.rotateY(touch ? 0 : 0.32); },
     openLocker(i) { lockers[i].openT = 0.75; },
     /** Lá sen thứ i lún xuống: k từ 0 (nổi) tới 1 (chìm). */
     sinkPad(i, k) { pads[i].position.y = 0.08 - k * 0.13; pads[i].rotation.z = k * 0.12; },
@@ -358,7 +374,9 @@ export function buildWorld(scene) {
     highlight(on, t) { for (const k of lockers) { k.out.visible = k.halo.visible = on; k.halo.material.opacity = 0.2 + 0.1 * Math.sin(t * 2.6 + k.g.position.x); } },
     update(t, dt, cam) {
       dome.position.copy(cam.position);
-      for (const o of lamps) { const f = 1 + Math.sin(t * 9 + o.ph) * 0.05 + Math.sin(t * 23 + o.ph) * 0.05; o.l.intensity = 9 * f; o.g.material.opacity = 0.7 * f; }
+      for (const o of lamps) { o.f = 1 + Math.sin(t * 9 + o.ph) * 0.05 + Math.sin(t * 23 + o.ph) * 0.05; o.g.material.opacity = 0.7 * o.f; o.d = Math.hypot(o.at.x - cam.position.x, o.at.z - cam.position.z); }
+      lamps.sort((a, b) => a.d - b.d); // nhà thứ 3 sắp bị nhà thứ 4 thay thì đèn tối dần, không tắt phụt
+      lights.forEach((l, i) => { const o = lamps[i]; l.position.copy(o.at); l.intensity = 9 * o.f * Math.max(0, Math.min(1, (lamps[3].d - o.d) / 4)); });
       flies.position.set(Math.sin(t * 0.3) * 0.8, Math.sin(t * 0.7) * 0.25, Math.cos(t * 0.23) * 0.8); flies.material.opacity = 0.55 + 0.35 * Math.sin(t * 1.7);
       for (const k of lockers) { k.openT = Math.max(0, k.openT - dt); const w = k.openT > 0 ? 1.5 : 0; for (const d of k.doors) d.rotation.y += (d.userData.s * w - d.rotation.y) * Math.min(1, dt * 12); k.shell.rotation.z = k.doors.length ? 0 : Math.sin(t * 38) * 0.02 * k.openT; }
     },

@@ -33,14 +33,14 @@ export class ScentTrail {
     });
   }
   /** on: đang có mục tiêu; a, d: hướng và khoảng cách; range: bán kính dò. Càng gần khói càng đậm. */
-  update(dt, t, on, x, z, a, d, range) {
+  update(dt, t, on, x, z, a, d, range, y = 0) {
     if (on && this.k < 0.02) { this.a = a; this.d = d; }
     this.k += ((on ? 1 : 0) - this.k) * Math.min(1, dt * 5); this.g.visible = this.k > 0.02; if (!this.g.visible) return;
     if (on) { const e = Math.min(1, dt * 8); this.a += Math.atan2(Math.sin(a - this.a), Math.cos(a - this.a)) * e; this.d += (d - this.d) * e; }
     const near = Math.max(0, Math.min(1, 1 - this.d / range)), len = Math.max(0.6, Math.min(14, this.d) - 1.6), fx = -Math.sin(this.a), fz = -Math.cos(this.a);
     for (const s of this.puffs) {
       const q = s.userData, u = (q.u + t * 0.22) % 1, r = 1.6 + u * len, side = Math.sin(t * 1.7 + q.w + u * 5) * 0.28;
-      s.position.set(x + fx * r + fz * side, 0.3 + q.h * 0.35 + u * 0.45 + Math.sin(t * 2 + q.w) * 0.1, z + fz * r - fx * side);
+      s.position.set(x + fx * r + fz * side, 0.3 + q.h * 0.35 + u * 0.45 + Math.sin(t * 2 + q.w) * 0.1, z + fz * r - fx * side); s.position.y += y;
       s.scale.setScalar(0.5 + u * 0.7 + near * 0.25); s.material.rotation = q.w + t * 0.5;
       s.material.color.lerpColors(this.far, this.near, near); s.material.opacity = this.k * Math.sin(Math.min(1, u * 1.15) * Math.PI) * (0.16 + near * near * 0.6);
     }
@@ -58,7 +58,7 @@ export class ItemView {
     for (const it of list) if (!this.on.has(it.id)) {
       if (!this.geo[it.kind]) { const b = new Builder(); BUILD[it.kind](b); this.geo[it.kind] = b.mesh(mat).geometry; }
       const g = new THREE.Group(), m = new THREE.Mesh(this.geo[it.kind], mat), h = glow(TINT[it.kind], 1.1, 0.42);
-      m.scale.setScalar(1.35); g.add(m, h); g.position.set(it.x, 0.45, it.z); g.userData.m = m; this.scene.add(g); this.on.set(it.id, g);
+      m.scale.setScalar(1.35); g.add(m, h); g.position.set(it.x, (it.y || 0) + 0.45, it.z); g.userData.m = m; this.scene.add(g); this.on.set(it.id, g);
     }
   }
 
@@ -72,16 +72,16 @@ export class ItemView {
     for (let i = 0; i < 26; i++) { const b = a + (Math.random() - 0.5) * 0.9, v = 3 + Math.random() * 5; this.puff('#a9a69e', 0.35, 0.9 + Math.random() * 0.6, x - Math.sin(a) * 0.4, y - 0.15, z - Math.cos(a) * 0.4, -Math.sin(b) * v, 0.4 + Math.random() * 1.2, -Math.cos(b) * v, 2.4, false); }
   }
   /** Bánh pháo bay từ tay tới chỗ rơi. */
-  throwBang(e) { const T = 0.8, s = this.puff('#ff8a35', 0.5, T, e.x0, 1.4, e.z0, (e.x - e.x0) / T, 4, (e.z - e.z0) / T); this.fx[this.fx.length - 1].g = 13; return s; }
+  throwBang(e) { const T = 0.8, s = this.puff('#ff8a35', 0.5, T, e.x0, (e.y0 || 0) + 1.4, e.z0, (e.x - e.x0) / T, 4, (e.z - e.z0) / T); const f = this.fx[this.fx.length - 1]; f.g = 13; f.y0 = Math.min(e.y0 || 0, e.y || 0); return s; }
   /** Pháo nổ lách tách trong sec giây. */
-  boom(x, z, sec) { this.fx.push({ x, z, t: 0, life: sec, next: 0 }); }
+  boom(x, z, sec, y = 0) { this.fx.push({ x, y, z, t: 0, life: sec, next: 0 }); }
 
   update(dt, t) {
     for (const g of this.on.values()) { g.userData.m.rotation.y = t * 1.3; g.userData.m.position.y = Math.sin(t * 2 + g.position.x) * 0.05; }
     for (const f of this.fx.slice()) {
       f.t += dt;
-      if (!f.s) { if (f.t > f.next) { f.next = f.t + 0.05; const a = Math.random() * 6.28, r = Math.random() * 0.7; this.puff(Math.random() < 0.5 ? '#ffd27a' : '#ff6a32', 0.6 + Math.random() * 1.6, 0.13, f.x + Math.cos(a) * r, 0.2 + Math.random() * 0.7, f.z + Math.sin(a) * r, 0, 1, 0); if (Math.random() < 0.35) this.puff('#6d6f72', 0.8, 1.6, f.x, 0.5, f.z, Math.cos(a) * 0.5, 0.7, Math.sin(a) * 0.5, 1.4, false); } continue; }
-      if (f.g) f.vy -= f.g * dt; f.s.position.x += f.vx * dt; f.s.position.y = Math.max(0.1, f.s.position.y + f.vy * dt); f.s.position.z += f.vz * dt;
+      if (!f.s) { if (f.t > f.next) { f.next = f.t + 0.05; const a = Math.random() * 6.28, r = Math.random() * 0.7; this.puff(Math.random() < 0.5 ? '#ffd27a' : '#ff6a32', 0.6 + Math.random() * 1.6, 0.13, f.x + Math.cos(a) * r, f.y + 0.2 + Math.random() * 0.7, f.z + Math.sin(a) * r, 0, 1, 0); if (Math.random() < 0.35) this.puff('#6d6f72', 0.8, 1.6, f.x, f.y + 0.5, f.z, Math.cos(a) * 0.5, 0.7, Math.sin(a) * 0.5, 1.4, false); } continue; }
+      if (f.g) f.vy -= f.g * dt; f.s.position.x += f.vx * dt; f.s.position.y = Math.max((f.y0 || 0) + 0.1, f.s.position.y + f.vy * dt); f.s.position.z += f.vz * dt;
       if (f.grow) { f.s.scale.setScalar(f.size + f.grow * f.t); f.vx *= 1 - dt * 3; f.vz *= 1 - dt * 3; f.s.material.opacity = f.o * Math.max(0, 1 - f.t / f.life); }
     }
     this.fx = this.fx.filter((f) => { if (f.t < f.life) return true; if (f.s) { this.scene.remove(f.s); f.s.material.dispose(); } return false; });

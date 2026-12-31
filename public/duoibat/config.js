@@ -20,10 +20,12 @@
       walk: 3.4,
       run: 5.8,
       crouch: 1.7,
-      killerK: 1.07, // sát nhân nhanh hơn người thường 7%
+      killerK: 1.07, // sát nhân đi bộ nhanh hơn người thường 7%
+      killerRunK: 0.984, // sát nhân chạy: trước là 1.07, Khai cho giảm 8% nên gần bằng người trốn (chậm hơn 1,6%)
       stamina: 6, // chạy hết sức được bao lâu
       killerDrainK: 1.25, // sát nhân tuột sức nhanh hơn người chơi 25%
       staminaRegen: 0.8, // hồi mỗi giây khi không chạy
+      hiderRegenK: 1.2, // người trốn hồi sức nhanh hơn sát nhân 20%
       pondK: 0.7, // lội dưới ao thì chậm 30%, cả sát nhân lẫn người trốn
       pondSink: 0.35, // người chìm xuống nước chừng này
       padSec: 1, // đứng trên lá sen quá chừng này thì lá chìm
@@ -34,12 +36,16 @@
       climbAhead: 1, // vật ở trước mặt trong khoảng này
       climbSec: 0.3, // thời gian leo = climbSec + climbPerM × độ cao
       climbPerM: 0.25,
+      killerStep: 0.8, // sát nhân không leo trèo: chỉ nhảy lên được vật thấp cỡ này (giường, bàn)
+      perchSec: 4, // người trốn đứng ở chỗ cưa không với tới (tảng đá) được chừng này thì trượt xuống
+      perchRest: 5, // trượt xuống rồi phải chờ chừng này mới leo lên chỗ cao như vậy lần nữa
+      slipSec: 0.8, // thời gian trượt xuống
       eye: 1.6,
       eyeCrouch: 0.95,
       slack: 1.3, // máy chủ cho phép nhanh hơn chừng này vì mạng giật
       stallSec: 2, // mạng khựng tối đa chừng này rồi gửi dồn thì máy chủ theo kịp ngay
       catchUp: 2, // đuổi theo người vừa hết khựng thì nhanh nhất gấp chừng này, để người khác thấy lướt tới chứ không nhảy cóc
-      maxAge: 0.25, // vị trí trong ảnh chụp cũ nhất chừng này so với giờ máy chủ
+      maxAge: 0.6, // vị trí trong ảnh chụp cũ nhất chừng này so với giờ máy chủ
       trailMax: 400, // số vị trí chờ đi theo tối đa của một người
     },
 
@@ -47,20 +53,20 @@
       startSec: 3, // vừa nhặt xong phải giật máy nổ, chưa chém được
       restartSec: 0.9, // chui từ chỗ nấp ra
       range: 2.3,
-      reachUp: 1.55, // đứng dưới chém tới người ở cao hơn chừng này; cao hơn nữa thì phải leo theo
+      reachUp: 1.55, // đứng dưới chém tới người ở cao hơn chừng này; cao hơn nữa thì đứng được một lúc rồi trượt xuống (move.perchSec)
       reachDown: 2, // đứng trên chém xuống được chừng này
       arc: 0.75, // nửa góc chém (radian)
       cooldown: 5, // hồi chiêu sau mỗi lần dùng cưa, trúng hay trượt đều tính
       hits: 2, // chém trúng mấy nhát thì hạ được một người
       hearRange: 34, // tiếng máy cưa vang xa
-      rewindMaxSec: 0.4, // bù trễ mạng tối đa khi tính cú chém
+      rewindMaxSec: 0.7, // bù trễ mạng tối đa khi tính cú chém
     },
 
     // Kỹ năng dò tìm của sát nhân: luồng khói đỏ chỉ về phía người trốn gần nhất.
     scan: {
-      cooldown: 30, // hồi chiêu, tính từ lúc bấm
+      cooldown: 40, // hồi chiêu, tính từ lúc bấm
       range: 30, // chỉ dò được người trong bán kính này
-      sec: 10, // khói hiện chừng này
+      sec: 7, // khói hiện chừng này
       hidden: true, // chỉ cả người đang nấp trong tủ, bụi, hang…
     },
 
@@ -90,17 +96,18 @@
       names: ['Tèo', 'Tí', 'Mận', 'Cuội', 'Nụ', 'Đào', 'Bưởi', 'Sửu'],
       seekSaw: 0.45, // khả năng một máy muốn đi giành máy cưa
       seekDelay: [1.5, 5],
-      killerK: 0.92, // hệ số tốc độ của máy khi làm sát nhân
+      killerK: 0.98, // hệ số tốc độ của máy khi làm sát nhân, 1 là bằng người thật
       killerSight: 18, // sát nhân máy nhìn xa chừng này
       fov: 1.05, // nửa góc nhìn của sát nhân máy (radian)
-      chaseMemory: 3, // mất dấu bao lâu thì thôi đuổi
-      patrolBias: 0.3, // khả năng lùng về phía đang có người
+      chaseMemory: 6, // mất dấu bao lâu thì thôi đuổi
+      patrolBias: 0.8, // khả năng lùng về phía đang có người
       sight: 24,
       hear: 13,
       swingDelay: 0.28,
       searchLocker: 0.65, // thấy con mồi biến mất gần tủ thì mở tủ đó
       patrolLocker: 0.3, // đi ngang tủ thì mở thử
       hideFor: [7, 19],
+      byMap: { chungcu: { killerK: 1, chaseMemory: 5, patrolBias: 0.7, killerSight: 20, searchLocker: 0.75, patrolLocker: 0.4 } }, // chỉnh riêng cho từng bản đồ: nhà nhiều tầng khó tìm người hơn
       maxItems: 1, // máy chỉ cầm từng này món, để phần còn lại cho người thật
     },
     colors: ['#c8452f', '#2f6f9f', '#d9a32b', '#4f8a4b', '#a3568f', '#d8d2c0', '#e0793a', '#5a5fae'],

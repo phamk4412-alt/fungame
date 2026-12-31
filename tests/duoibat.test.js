@@ -150,7 +150,7 @@ test('hạ hết thì sát nhân thắng, hết giờ còn người sống thì 
 });
 
 test('kho đồ 5 ô: máy cưa vào một ô của sát nhân; trận mới thì máu và kho đồ về như đầu', () => {
-  assert.strictEqual(CONFIG.slots, 5); assert.strictEqual(CONFIG.move.killerDrainK, 1.25);
+  assert.strictEqual(CONFIG.slots, 5); assert.strictEqual(CONFIG.move.killerDrainK, 1.25); assert.strictEqual(CONFIG.move.hiderRegenK, 1.2);
   const g = hunting(); assert.deepStrictEqual(g.private('p0').inv, ['saw', null, null, null, null]); assert.deepStrictEqual(g.private('p1').inv, [null, null, null, null, null]);
   g.hit(g.people.get('p1'), g.killer); assert.ok(g.roster().find((p) => p.id === 'p1').hurt);
   g.finish('survivors'); run(g, CONFIG.endSec + 0.1); assert.strictEqual(g.people.get('p1').hp, 2); assert.ok(!g.people.get('p0').inv.includes('saw'));
@@ -170,7 +170,7 @@ test('rải vật phẩm: mỗi trận đúng 2 băng gạc, mọi món đều �
 
 test('đi ngang thì nhặt, đầy 5 ô thì thôi; sát nhân không nhặt; thành sát nhân hoặc bị hạ thì rơi đồ', () => {
   const g = hunting(), p = at(g, 'p1', 0, 7); at(g, 'p0', 9, 0); g.items = []; p.inv.fill(null);
-  for (let i = 0; i < 6; i++) g.putItem('phao', 0, 7);
+  for (let i = 0; i < 6; i++) g.putItem('phao', { x: 0, y: 0, z: 7 }, 0, 0);
   run(g, 0.5); assert.deepStrictEqual(p.inv, new Array(5).fill('phao')); assert.strictEqual(g.items.length, 1);
   at(g, 'p1', -9, 0); at(g, 'p0', 0, 7); run(g, 0.2); assert.strictEqual(g.items.length, 1); assert.deepStrictEqual(g.private('p0').inv, ['saw', null, null, null, null]);
   g.kill(p, g.killer); assert.strictEqual(g.items.length, 6);
@@ -192,7 +192,7 @@ test('nước tăng lực nhanh hơn 15% trong 10 giây; đèn pin không còn t
 test('ao: lội qua được, chậm 30% cho cả hai phe; máy cưa có tỉ lệ rơi xuống ao và nhặt được dưới nước', () => {
   const [x, z] = MAP.slide(12, 16.5, 12, 27, 0.35); assert.ok(Math.abs(x - 12) < 0.01 && Math.abs(z - 27) < 0.01);
   const g = hunting(), M = CONFIG.move, top = (id) => { const p = g.people.get(id); g.place(p, 12, 18.5, 0); p.budget = 0; p.swim = true; p.trail = [[12, 26, 0]]; const z0 = p.z; g.step(DT); return (p.z - z0) / DT / M.slack / M.run; };
-  assert.ok(Math.abs(top('p1') - 0.7) < 0.01); assert.ok(Math.abs(top('p0') - 0.7 * M.killerK) < 0.01);
+  assert.ok(Math.abs(top('p1') - 0.7) < 0.01); assert.ok(Math.abs(top('p0') - 0.7 * M.killerRunK) < 0.01);
   let n = 0; for (let seed = 1; seed <= 400; seed++) { const d = humansGame(2, seed).randomDrop(); if (MAP.inPond(d.x, d.z)) n++; }
   assert.ok(Math.abs(n / 400 - CONFIG.drop.pondChance) < 0.03, 'rơi xuống ao ' + n);
   const h = humansGame(3); run(h, CONFIG.freeSec + 0.1); h.dropSaw(12, 22, 'first'); at(h, 'p1', 12, 20.6); run(h, CONFIG.dropFallSec + 0.2); assert.strictEqual(h.killerId, 'p1');
@@ -236,7 +236,7 @@ test('pháo bay tới chỗ trống rồi nổ sau 1,5 giây, sát nhân máy b�
   const { g, k } = holding('phao'); at(g, 'p1', 0, 7); at(g, 'p0', 0, 4); g.useItem('p1', 0, Math.PI); g.events.length = 0;
   const b = g.bombs[0]; assert.ok(b.z > 9); assert.deepStrictEqual(MAP.collide(b.x, b.z, 0.1), [b.x, b.z]);
   run(g, 1.4); assert.ok(!g.events.some((e) => e.type === 'boom')); k.bot = true; k.scanCd = Infinity; k.ai = {}; k.a = 0; at(g, 'p1', 27, 26); at(g, 'p2', -25, 20); run(g, 0.2); k.bot = false;
-  assert.ok(g.events.some((e) => e.type === 'boom')); assert.deepStrictEqual(k.ai.last, { x: b.x, z: b.z });
+  assert.ok(g.events.some((e) => e.type === 'boom')); assert.deepStrictEqual(k.ai.last, { x: b.x, y: 0, z: b.z });
 });
 
 test('sát nhân rời trận thì máy cưa rơi lại, giờ truy sát vẫn chạy, người khác nhặt được', () => {
@@ -319,10 +319,11 @@ test('leo trèo: mọi vật leo được đều có chỗ đứng, tường nh�
   assert.ok(Math.hypot(...MAP.collide(rock.x, rock.z, 0.3).map((v, i) => v - [rock.x, rock.z][i])) > 1); assert.deepStrictEqual(MAP.collide(rock.x, rock.z, 0.3, rock.top), [rock.x, rock.z]);
 });
 
-test('người ở trên cao: cưa chỉ với tới 1,5 m, leo theo thì chém được; không ai bay lơ lửng được', () => {
+test('người ở trên cao: cưa chỉ với tới 1,5 m, ở lì quá giờ thì vẫn bị chém; không ai bay lơ lửng được', () => {
   const g = hunting(), rock = MAP.climbs.filter((o) => o.kind === 'rock').sort((a, b) => b.r - a.r)[0], R = rock.r + 0.35;
   const k = at(g, 'p0', rock.x, rock.z + R), v = at(g, 'p1', rock.x, rock.z + rock.r - 0.4); at(g, 'p2', 0, 7); v.y = rock.top;
-  assert.ok(!g.swing('p0', 0)); k.swingT = 0; k.y = rock.top; k.z = rock.z; assert.ok(g.swing('p0', Math.PI));
+  assert.ok(!g.swing('p0', 0)); k.swingT = 0;
+  v.highT = CONFIG.move.perchSec + 1; assert.ok(g.swing('p0', 0)); // cố ở lì trên đá quá giờ thì cưa vẫn chém tới
   const p = g.people.get('p2'); g.setPos('p2', { x: 0, y: 3, z: 7, a: 0, p: 0, c: 0, q: p.seq }); assert.ok(p.y <= 1.2);
   // máy chủ đi theo người leo lên rồi đi ngang trên mặt đá
   at(g, 'p2', rock.x, rock.z + R); p.y = 0; p.trail = [];
@@ -332,10 +333,94 @@ test('người ở trên cao: cưa chỉ với tới 1,5 m, leo theo thì chém 
   assert.ok(Math.hypot(p.x - rock.x, p.z - rock.z) < 0.4); assert.strictEqual(p.y, rock.top);
 });
 
-test('sát nhân máy leo lên tảng đá để bắt người đứng trên đó', () => {
+test('sát nhân không leo được: báo ở trên đá thì vẫn đứng dưới đất', () => {
+  const g = hunting(2), rock = MAP.climbs.find((o) => o.kind === 'rock'), k = at(g, 'p0', rock.x, rock.z + rock.r + 0.35); k.y = 0; k.trail = [];
+  for (let i = 0; i <= 40; i++) { const u = Math.min(1, i / 20); g.setPos('p0', { x: rock.x, y: rock.top * u, z: rock.z + (rock.r + 0.35) * (1 - Math.max(0, i - 20) / 20), a: 0, p: 0, c: 0, k: 1, q: k.seq }); g.step(DT); assert.ok(k.y <= 0.9 + 1e-6); }
+  assert.ok(Math.hypot(k.x - rock.x, k.z - rock.z) > rock.r);
+});
+
+test('trượt khỏi đá: mọi tảng đá đều có chỗ rơi xuống đất, không kẹt vật cản; máy chủ đi theo được', () => {
+  for (const o of MAP.climbs) for (let i = 0; i < 8; i++) {
+    const a = i * 0.785, R = (o.r || Math.min(o.w, o.d) / 2) * 0.6, x = o.x + Math.cos(a) * R, z = o.z + Math.sin(a) * R, s = MAP.slipSpot(x, o.top, z);
+    assert.ok(Math.hypot(s.x - x, s.z - z) > 0.2 && Math.hypot(s.x - x, s.z - z) < 5, o.kind); assert.ok(Math.hypot(...MAP.collide(s.x, s.z, 0.35).map((v, j) => v - [s.x, s.z][j])) < 0.02, o.kind);
+  }
+  const g = hunting(2), rock = MAP.climbs.find((o) => o.kind === 'rock'), p = at(g, 'p1', rock.x, rock.z); p.y = rock.top; p.trail = [];
+  const s = MAP.slipSpot(p.x, p.y, p.z), c = { x0: p.x, y0: p.y, z0: p.z, x1: s.x, y1: 0, z1: s.z };
+  for (let i = 0; i <= 24; i++) { g.setPos('p1', { ...MAP.climbPose(c, Math.min(1, i / 16)), a: 0, p: 0, c: 0, k: 1, q: p.seq }); g.step(DT); }
+  assert.ok(Math.hypot(p.x - s.x, p.z - s.z) < 0.1 && p.y < 0.01);
+});
+
+test('sát nhân máy đứng chờ dưới tảng đá, không chém phí, rồi bắt người vừa trượt xuống', () => {
   const g = hunting(2), rock = MAP.climbs.filter((o) => o.kind === 'rock').sort((a, b) => b.r - a.r)[0];
-  const k = at(g, 'p0', rock.x + 6, rock.z + 5, Math.atan2(6, 5)), v = at(g, 'p1', rock.x, rock.z); v.y = rock.top; k.bot = true; k.ai = { last: { x: v.x, z: v.z }, lastT: g.t }; let top = 0, side = null;
-  run(g, 25, () => { top = Math.max(top, k.y); if (g.result) side = g.result.side; }); assert.ok(top > 1); assert.strictEqual(side, 'killer');
+  const k = at(g, 'p0', rock.x + 6, rock.z + 5, Math.atan2(6, 5)), v = at(g, 'p1', rock.x, rock.z); v.y = rock.top; k.bot = true; k.ai = { last: { x: v.x, z: v.z }, lastT: g.t }; let swings = 0;
+  run(g, 4, () => { swings += g.events.filter((e) => e.type === 'swing').length; g.events.length = 0; assert.strictEqual(k.y, 0); }); assert.strictEqual(swings, 0);
+  const s = MAP.slipSpot(v.x, v.y, v.z); v.x = s.x; v.z = s.z; v.y = 0; let side = null; run(g, 12, () => { if (g.result) side = g.result.side; }); assert.strictEqual(side, 'killer');
+});
+
+// ---------- Bản đồ chung cư ----------
+const CC = require('../public/duoibat/chungcu'), H = CC.storey;
+const ccGame = (n = 3, seed = 7) => { const g = new Game({ seed, map: 'chungcu' }); g.useBots = false; for (let i = 0; i < n; i++) g.addHuman('p' + i, 'P' + i, '#ffffff'); assert.strictEqual(g.start(), null); return g; };
+const ccHunt = (n) => { const g = ccGame(n), k = g.people.get('p0'); g.phase = 'hunt'; g.phaseEnd = g.t + CONFIG.huntSec; g.killerId = 'p0'; k.inv[0] = 'saw'; g.events.length = 0; return g; };
+const put = (g, id, x, y, z) => { const p = g.people.get(id); g.place(p, x, z, 0, y); return p; };
+
+test('chung cư: 10 chỗ nấp ở đủ các tầng, chỗ nào cũng đi bộ tới được và đứng không kẹt', () => {
+  assert.strictEqual(CC.spawns.length, CONFIG.players); assert.strictEqual(CC.lockers.length, 10);
+  for (let l = 0; l < 4; l++) assert.ok(CC.lockers.some((q) => Math.abs(q.y - l * H) < 0.01), 'tầng ' + l);
+  for (const a of CC.lockers) for (const b of CC.lockers) assert.ok(a === b || CC.dist(a, b) > 12);
+  for (const p of [...CC.spawns, ...CC.pois, ...CC.lockers.map((l) => ({ x: l.sx, y: l.y, z: l.sz }))]) {
+    const [x, z] = CC.collide(p.x, p.z, CONFIG.move.radius, p.y); assert.ok(Math.hypot(x - p.x, z - p.z) < 0.02, JSON.stringify(p));
+    assert.ok(Math.abs(CC.baseAt(p.x, p.z, p.y) - p.y) < 0.01);
+    const w = CC.path(0, 19, p.x, p.z, 0, p.y), e = w && w[w.length - 1]; assert.ok(e && Math.hypot(e.x - p.x, e.z - p.z) < 0.8 && Math.abs(e.y - p.y) < 0.1, JSON.stringify(p));
+  }
+});
+
+test('chung cư: sàn nhà che tầm nhìn, song sắt thì không; đứng tầng dưới không nhặt, không nấp, không chém tầng trên', () => {
+  const eye = (x, y, z) => ({ x, y: y + CONFIG.move.eye, z });
+  assert.ok(!CC.sees(eye(0, 0, 0), eye(0.5, H, 0))); assert.ok(CC.sees(eye(-8, H, 0), eye(8, H, 0))); assert.ok(CC.sees(eye(-4, 2 * H, 8.8), eye(-4, 0, 22)));
+  const g = ccHunt(), l = CC.lockers.find((q) => Math.abs(q.y - H) < 0.01), v = put(g, 'p1', 0, H, 0); put(g, 'p0', 0, 0, 0.5); put(g, 'p2', 0, 0, 19);
+  assert.ok(!g.swing('p0', 0)); g.people.get('p0').swingT = 0; put(g, 'p0', 0, H, 1); assert.ok(g.swing('p0', 0)); assert.strictEqual(v.hp, 1);
+  put(g, 'p1', l.sx, 0, l.sz); assert.strictEqual(g.lockerNear(v), -1); put(g, 'p1', l.sx, H, l.sz); assert.strictEqual(g.lockerNear(v), l.i);
+  assert.ok(g.locker('p1', 'use')); assert.strictEqual(v.y, l.y); g.locker('p1', 'use'); assert.ok(Math.abs(v.y - H) < 0.01);
+  g.items = []; g.putItem('phao', { x: 0, y: 0, z: 0 }, 0, 0); put(g, 'p1', 0, H, 0); g.pickItems(v); assert.strictEqual(g.items.length, 1); put(g, 'p1', 0, 0, 0); g.pickItems(v); assert.strictEqual(g.items.length, 0);
+});
+
+test('chung cư: máy chủ theo người đi cầu thang lên sân thượng; báo láo chui sàn hay bay lên tầng trên thì không được', () => {
+  const g = ccGame(2), p = put(g, 'p1', 17.2, 0, -2.1), v = 4.8;
+  for (const [x, z] of [[23.9, -2.1], [23.9, -3.8], [17.2, -3.8], [17.2, -2.1], [23.9, -2.1]]) for (let n = 0; n < 200 && Math.hypot(p.x - x, p.z - z) > 0.3; n++) {
+    const d = Math.hypot(x - p.x, z - p.z), s = Math.min(1, v * DT / d), nx = p.x + (x - p.x) * s, nz = p.z + (z - p.z) * s; g.setPos('p1', { x: nx, y: CC.floorAt(nx, nz, p.y), z: nz, a: 0, p: 0, c: 0, q: p.seq }); g.step(DT);
+  }
+  assert.ok(Math.abs(p.y - 3 * H) < 0.02 && Math.abs(p.x - 23.9) < 0.5);
+  put(g, 'p1', 0, H, 0); for (let i = 0; i < 40; i++) { g.setPos('p1', { x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, q: p.seq }); g.step(DT); } assert.ok(Math.abs(p.y - H) < 0.01);
+  put(g, 'p1', 0, 0, 0); for (let i = 0; i < 80; i++) { g.setPos('p1', { x: 0, y: i * 0.2, z: 0, a: 0, p: 0, c: 0, q: p.seq }); g.step(DT); assert.ok(p.y <= 1.21); }
+});
+
+test('chung cư: máy cưa rơi được ở mọi tầng, luôn có sàn và đi tới được; vật phẩm nằm trên sàn', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 60; seed++) { const g = ccGame(2, seed), d = g.randomDrop(); seen.add(Math.round(d.y / H)); assert.ok(Math.abs(CC.baseAt(d.x, d.z, d.y) - d.y) < 0.01); assert.ok(CC.path(0, 19, d.x, d.z, 0, d.y)); if (seed < 12) for (const i of g.items) assert.ok(Math.abs(CC.baseAt(i.x, i.z, i.y) - i.y) < 0.02 && CC.path(0, 19, i.x, i.z, 0, i.y), JSON.stringify(i)); }
+  assert.deepStrictEqual([...seen].sort(), [0, 1, 2, 3]);
+});
+
+test('chung cư: sát nhân máy leo cầu thang từ sân lên tầng 3 để bắt người', () => {
+  const g = ccHunt(2), k = put(g, 'p0', 0, 0, 14), v = put(g, 'p1', -12, 2 * H, 3); k.bot = true; k.ai = { last: { x: v.x, y: v.y, z: v.z }, lastT: Infinity }; let side = null, top = 0;
+  run(g, 60, () => { top = Math.max(top, k.y); const b = CC.baseAt(k.x, k.z, k.y); assert.ok(Math.abs(k.y - b) < 0.01); if (g.result) side = g.result.side; }); assert.ok(Math.abs(top - 2 * H) < 0.01); assert.strictEqual(side, 'killer');
+});
+
+test('chung cư: đoán chuyển động trên cầu thang vẫn bám bậc, không lún xuống', () => {
+  const r = CC.ramps[0], z = (r.z0 + r.z1) / 2, { Playback } = require('../public/duoibat/playback'), pb = new Playback(CC.slide, CC.floorAt); let now = 10;
+  for (let i = 0; i < 12; i++) { const x = r.x0 + 0.6 + i * 0.24; pb.push({ t: i * 0.05, pl: [['a', x, CC.rampY(r, x), z, 0, 0, 0, 0, 0, 0, 1]] }, now); pb.sample(now); now += 0.05; }
+  for (let i = 0; i < 16; i++) { now += 1 / 60; const q = pb.sample(now).get('a'); assert.ok(Math.abs(q.y - CC.floorAt(q.x, q.z, q.y + 0.2)) < 0.12, q.y + ' ' + q.x); }
+});
+
+test('chọn bản đồ: chỉ chủ phòng đổi được; ở phòng chờ đổi ngay, đang đấu thì để trận sau', () => {
+  const mk = () => ({ readyState: 1, OPEN: 1, out: [], send(s) { this.out.push(JSON.parse(s)); } }), a = mk(), b = mk();
+  net.handle(a, { type: 'db:join', room: 'thu5', name: 'A', id: 'a' }); net.handle(b, { type: 'db:join', room: 'thu5', name: 'B', id: 'b' });
+  const room = net.rooms.get('THU5'), g = room.game; assert.strictEqual(g.map.id, 'lang');
+  net.handle(b, { type: 'db:map', id: 'chungcu' }); assert.strictEqual(g.map.id, 'lang');
+  for (const id of ['constructor', '__proto__', null, {}]) net.handle(a, { type: 'db:map', id }); assert.strictEqual(g.nextMap, 'lang');
+  net.handle(a, { type: 'db:map', id: 'chungcu' }); assert.strictEqual(g.map.id, 'chungcu'); net.tick(room, (room.clock || 0) + 60); assert.strictEqual(b.out.filter((m) => m.type === 'db:room').pop().map, 'chungcu');
+  net.handle(a, { type: 'db:start' }); net.handle(a, { type: 'db:map', id: 'lang' }); assert.strictEqual(g.map.id, 'chungcu'); assert.strictEqual(g.nextMap, 'lang');
+  g.finish('survivors'); g.phaseEnd = g.t; g.step(DT); assert.strictEqual(g.phase, 'free'); assert.strictEqual(g.map.id, 'lang'); assert.strictEqual(g.lockerUser.length, MAP.lockers.length);
+  net.close(a, true); net.close(b, true);
 });
 
 test('phòng mạng: vào phòng, chủ phòng bắt đầu, thoát hết thì xoá phòng', () => {
@@ -391,6 +476,40 @@ test('hình ảnh người khác: chạy đều thì hiện ra đều, mạng gi
     MAP.slide = slide;
     assert.ok(bad / n <= maxBad, `giật ${bad}/${n} khung (jit ${jit})`); assert.ok(max < 0.25, 'nhảy ' + max); assert.ok(gap < v * 0.8, 'trễ ' + gap);
   }
+});
+
+test('đường truyền xa mất gói: người khác vẫn chạy tiếp theo đà, không đứng khựng rồi vọt', () => {
+  const { Playback, glide } = require('../public/duoibat/playback'), v = CONFIG.move.run, R = 6, lat = 0.11, hold = 2 * lat + 0.2;
+  const pb = new Playback(), o = { x: 0, z: 0 }, dn = []; let r = 5, ld = 0, sd = 0, nt = 0, nf = 0, bad = 0, n = 0;
+  const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+  for (let ms = 0; ms < 60000; ms++) {
+    const now = ms / 1000;
+    if (now >= nt) { nt += DT; if (rnd() < 0.01) sd = now + hold; ld = Math.max(ld, Math.max(now, sd) + lat); const a = now * v / R; dn.push([ld, { t: now, pl: [['a', R * Math.cos(a), 0, R * Math.sin(a), 0, 0, 0, 0, 0, 0, 1]] }]); }
+    while (dn.length && dn[0][0] <= now) pb.push(dn.shift()[1], now);
+    if (now < nf || pb.off === null) continue; nf += 1 / 60; const q = pb.sample(now).get('a'), ox = o.x, oz = o.z; glide(o, q.x, q.z, 1 / 60); if (now < 3) continue;
+    const k = Math.hypot(o.x - ox, o.z - oz) * 60 / v; n++; if (k < 0.5 || k > 1.6) bad++;
+  }
+  assert.ok(bad / n < 0.01, `khựng ${bad}/${n} khung`);
+  const wall = new Playback(MAP.slide), b = MAP.boxes.find((q) => q.kind === 'house' && q.w > 2), z = b.z + b.d / 2 + 0.6; // chạy thẳng vào tường rồi mất mạng: đoán cũng không xuyên qua
+  for (let i = 0; i < 6; i++) wall.push({ t: i * DT, pl: [['a', b.x, 0, z + (5 - i) * 0.25, 0, 0, 0, 0, 0, 0, 1]] }, i * DT);
+  let q; for (let t = 0.25; t < 1.2; t += 1 / 60) q = wall.sample(t).get('a'); assert.ok(q.z > b.z + b.d / 2 + 0.25, 'xuyên tường');
+});
+
+test('người máy không đứng khựng một nhịp ở mỗi khúc cua', () => {
+  const g = new Game({ seed: 4 }); g.addHuman('h', 'H', '#ffffff'); g.start(); const L = new Map(); let halt = 0, sec = 0;
+  for (let i = 0; i < 20 * 28; i++) {
+    g.step(DT);
+    for (const p of g.people.values()) { if (!p.bot) continue; const o = L.get(p.id) || { x: p.x, z: p.z, still: 0, mv: 0 }, go = Math.hypot(p.x - o.x, p.z - o.z) > 0.05; sec += DT; if (go) { if (o.still && o.still <= 2 && o.mv > 5) halt++; o.mv = o.still ? 1 : o.mv + 1; o.still = 0; } else o.still++; o.x = p.x; o.z = p.z; L.set(p.id, o); }
+  }
+  assert.ok(halt / (sec / 60) < 2, `khựng ${halt} lần trong ${sec.toFixed(0)} giây`);
+});
+
+test('trạng thái riêng đi chung gói với ảnh chụp; trang mở từ bản cũ vẫn nhận gói riêng', () => {
+  const mk = () => ({ readyState: 1, OPEN: 1, out: [], send(s) { this.out.push(JSON.parse(s)); } }), a = mk(), b = mk();
+  net.handle(a, { type: 'db:join', room: 'THU3', name: 'A', id: 'a', v: 2 }); net.handle(b, { type: 'db:join', room: 'THU3', name: 'B', id: 'b' }); net.handle(a, { type: 'db:start' });
+  const room = net.rooms.get('THU3'); room.clock = 0; net.tick(room, 50);
+  assert.strictEqual(a.out.filter((m) => m.type === 'db:snap').pop().me.alive, true); assert.ok(!a.out.some((m) => m.type === 'db:me'));
+  assert.strictEqual(b.out.filter((m) => m.type === 'db:me').pop().alive, true); net.close(a, true); net.close(b, true);
 });
 
 test('30 giây cuối: báo một lần, lộ cả người đang nấp; trước đó thì không', () => {
