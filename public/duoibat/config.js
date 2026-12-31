@@ -21,7 +21,7 @@
       run: 5.8,
       crouch: 1.7,
       killerK: 1.07, // sát nhân đi bộ nhanh hơn người thường 7%
-      killerRunK: 0.91, // sát nhân chạy: trước là 1.07, Khai cho giảm 15% nên giờ chậm hơn người trốn 9%
+      killerRunK: 0.984, // sát nhân chạy: trước là 1.07, Khai cho giảm 8% nên gần bằng người trốn (chậm hơn 1,6%)
       stamina: 6, // chạy hết sức được bao lâu
       killerDrainK: 1.25, // sát nhân tuột sức nhanh hơn người chơi 25%
       staminaRegen: 0.8, // hồi mỗi giây khi không chạy
@@ -95,7 +95,7 @@
       names: ['Tèo', 'Tí', 'Mận', 'Cuội', 'Nụ', 'Đào', 'Bưởi', 'Sửu'],
       seekSaw: 0.45, // khả năng một máy muốn đi giành máy cưa
       seekDelay: [1.5, 5],
-      killerK: 1, // hệ số tốc độ của máy khi làm sát nhân, 1 là bằng người thật
+      killerK: 0.95, // hệ số tốc độ của máy khi làm sát nhân, 1 là bằng người thật
       killerSight: 18, // sát nhân máy nhìn xa chừng này
       fov: 1.05, // nửa góc nhìn của sát nhân máy (radian)
       chaseMemory: 6, // mất dấu bao lâu thì thôi đuổi
@@ -106,7 +106,7 @@
       searchLocker: 0.65, // thấy con mồi biến mất gần tủ thì mở tủ đó
       patrolLocker: 0.3, // đi ngang tủ thì mở thử
       hideFor: [7, 19],
-      byMap: { chungcu: { chaseMemory: 10, patrolBias: 1, killerSight: 34, fov: 1.3, swingDelay: 0.18, searchLocker: 0.95, patrolLocker: 0.7 } }, // chỉnh riêng cho từng bản đồ: nhà nhiều tầng khó tìm người hơn
+      byMap: { chungcu: { killerK: 1, chaseMemory: 5, patrolBias: 0.7, killerSight: 20, searchLocker: 0.75, patrolLocker: 0.4 } }, // chỉnh riêng cho từng bản đồ: nhà nhiều tầng khó tìm người hơn
       maxItems: 1, // máy chỉ cầm từng này món, để phần còn lại cho người thật
     },
     colors: ['#c8452f', '#2f6f9f', '#d9a32b', '#4f8a4b', '#a3568f', '#d8d2c0', '#e0793a', '#5a5fae'],
