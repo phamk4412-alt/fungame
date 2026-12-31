@@ -337,7 +337,7 @@ function moveMe(dt) {
   const l = Math.hypot(mx, mz), frozen = S.me.locker >= 0 || S.me.act > 0 || !!P.climb; if (l > 1) { mx /= l; mz /= l; } if (frozen) mx = mz = 0;
   const want = (keys.ShiftLeft || keys.ShiftRight || T.run) && l > 0.3 && !P.crouch && !frozen, run = want && !P.tired;
   P.st = clamp(P.st + (run ? -dt * (k ? MV.killerDrainK : 1) : dt * MV.staminaRegen), 0, max); if (P.st <= 0) P.tired = true; else if (P.st > max * 0.3) P.tired = false;
-  const sp = (P.crouch ? MV.crouch : run ? MV.run : MV.walk) * (k ? MV.killerK : 1) * (S.me.boost > 0 ? CFG.items.nuoc.speedK : 1) * (wet ? MV.pondK : 1) * (k && P.swing > 0.2 ? 0.7 : 1), s = Math.sin(P.a), c = Math.cos(P.a);
+  const sp = (P.crouch ? MV.crouch : run ? MV.run : MV.walk) * (k ? (run ? MV.killerRunK : MV.killerK) : 1) * (S.me.boost > 0 ? CFG.items.nuoc.speedK : 1) * (wet ? MV.pondK : 1) * (k && P.swing > 0.2 ? 0.7 : 1), s = Math.sin(P.a), c = Math.cos(P.a);
   const ox = P.x, oz = P.z; if (mx || mz) [P.x, P.z] = MAP.slide(P.x, P.z, P.x + (mx * c + mz * s) * sp * dt, P.z + (mz * c - mx * s) * sp * dt, MV.radius, footY());
   P.speed = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3);
   updatePerch(dt); if (keys.Space) jump(); updateHeight(dt);

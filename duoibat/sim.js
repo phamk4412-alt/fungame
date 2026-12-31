@@ -167,7 +167,7 @@ class Game {
 
   /** Đi theo đường người chơi đã báo, không nhanh hơn tốc độ cho phép và không xuyên tường. */
   follow(p) {
-    const max = M.run * (p.id === this.killerId ? M.killerK : 1) * this.boostK(p) * this.pondK(p) * M.slack;
+    const max = M.run * (p.id === this.killerId ? M.killerRunK : 1) * this.boostK(p) * this.pondK(p) * M.slack;
     const dt = this.t - p.lastT; p.lastT = this.t;
     p.budget = Math.min(max * M.stallSec, p.budget + dt * max);
     p.quota = Math.min(max * M.catchUp * 0.1, p.quota + dt * max * M.catchUp); // trong một khoảnh khắc chỉ đi được một đoạn ngắn

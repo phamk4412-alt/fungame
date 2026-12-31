@@ -20,7 +20,8 @@
       walk: 3.4,
       run: 5.8,
       crouch: 1.7,
-      killerK: 1.07, // sát nhân nhanh hơn người thường 7%
+      killerK: 1.07, // sát nhân đi bộ nhanh hơn người thường 7%
+      killerRunK: 0.91, // sát nhân chạy: trước là 1.07, Khai cho giảm 15% nên giờ chậm hơn người trốn 9%
       stamina: 6, // chạy hết sức được bao lâu
       killerDrainK: 1.25, // sát nhân tuột sức nhanh hơn người chơi 25%
       staminaRegen: 0.8, // hồi mỗi giây khi không chạy
@@ -62,9 +63,9 @@
 
     // Kỹ năng dò tìm của sát nhân: luồng khói đỏ chỉ về phía người trốn gần nhất.
     scan: {
-      cooldown: 30, // hồi chiêu, tính từ lúc bấm
+      cooldown: 40, // hồi chiêu, tính từ lúc bấm
       range: 30, // chỉ dò được người trong bán kính này
-      sec: 10, // khói hiện chừng này
+      sec: 7, // khói hiện chừng này
       hidden: true, // chỉ cả người đang nấp trong tủ, bụi, hang…
     },
 
@@ -94,18 +95,18 @@
       names: ['Tèo', 'Tí', 'Mận', 'Cuội', 'Nụ', 'Đào', 'Bưởi', 'Sửu'],
       seekSaw: 0.45, // khả năng một máy muốn đi giành máy cưa
       seekDelay: [1.5, 5],
-      killerK: 0.92, // hệ số tốc độ của máy khi làm sát nhân
+      killerK: 1, // hệ số tốc độ của máy khi làm sát nhân, 1 là bằng người thật
       killerSight: 18, // sát nhân máy nhìn xa chừng này
       fov: 1.05, // nửa góc nhìn của sát nhân máy (radian)
-      chaseMemory: 3, // mất dấu bao lâu thì thôi đuổi
-      patrolBias: 0.3, // khả năng lùng về phía đang có người
+      chaseMemory: 6, // mất dấu bao lâu thì thôi đuổi
+      patrolBias: 0.8, // khả năng lùng về phía đang có người
       sight: 24,
       hear: 13,
       swingDelay: 0.28,
       searchLocker: 0.65, // thấy con mồi biến mất gần tủ thì mở tủ đó
       patrolLocker: 0.3, // đi ngang tủ thì mở thử
       hideFor: [7, 19],
-      byMap: { chungcu: { killerK: 0.96, chaseMemory: 5, patrolBias: 0.55 } }, // chỉnh riêng cho từng bản đồ: nhà nhiều tầng khó tìm người hơn
+      byMap: { chungcu: { chaseMemory: 10, patrolBias: 1, killerSight: 34, fov: 1.3, swingDelay: 0.18, searchLocker: 0.95, patrolLocker: 0.7 } }, // chỉnh riêng cho từng bản đồ: nhà nhiều tầng khó tìm người hơn
       maxItems: 1, // máy chỉ cầm từng này món, để phần còn lại cho người thật
     },
     colors: ['#c8452f', '#2f6f9f', '#d9a32b', '#4f8a4b', '#a3568f', '#d8d2c0', '#e0793a', '#5a5fae'],

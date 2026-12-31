@@ -37,7 +37,7 @@ function speed(g, p, want, dt) {
   const run = want && p.ai.st > 0 && !p.ai.tired;
   p.ai.st = Math.max(0, Math.min(max, p.ai.st + (run ? -dt * (isK ? m.killerDrainK : 1) : dt * m.staminaRegen)));
   if (p.ai.st <= 0) p.ai.tired = true; else if (p.ai.st > max * 0.35) p.ai.tired = false;
-  return (run ? m.run : m.walk) * g.boostK(p) * g.pondK(p) * (isK ? m.killerK * g.botCfg.killerK : 1);
+  return (run ? m.run : m.walk) * g.boostK(p) * g.pondK(p) * (isK ? (run ? m.killerRunK : m.killerK) * g.botCfg.killerK : 1);
 }
 
 function wander(g, p, dt, run) {
