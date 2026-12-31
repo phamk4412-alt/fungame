@@ -3,6 +3,7 @@ import * as THREE from '../lachan/vendor/three.module.min.js';
 import { Builder, solidMat, glow } from './world.js';
 
 const mat = solidMat();
+const XRAY = [new THREE.MeshBasicMaterial({ color: '#ffd35a', transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, fog: false }), new THREE.MeshBasicMaterial({ color: '#ff2a18', transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, fog: false })];
 const part = (fn, x, y, z) => { const b = new Builder(); fn(b); const m = b.mesh(mat); m.position.set(x, y, z); m.castShadow = false; return m; };
 
 /** Máy cưa: thân cam, lam thép, xích. Lưỡi chỉ về -z. */
@@ -74,6 +75,15 @@ export class Actor {
     if (this.kit) this.kit.visible = this.apron.visible = this.saw.visible = on;
     this.label.visible = !on;
   }
+  /** Lộ diện cuối trận: cả người sáng lên, nhìn xuyên tường. Người trốn màu vàng, sát nhân màu đỏ. */
+  setReveal(on) {
+    if (on && !this.xray) {
+      const list = []; this.body.traverse((o) => { if (o.isMesh) list.push(o); });
+      this.xray = list.map((o) => { const m = new THREE.Mesh(o.geometry, XRAY[0]); m.renderOrder = 5; o.add(m); return m; });
+      this.halo = glow('#ffd35a', 2.6, 0.55); this.halo.material.depthTest = false; this.halo.material.fog = false; this.halo.position.y = 1; this.g.add(this.halo);
+    }
+    if (this.xray) { for (const m of this.xray) { m.visible = on; m.material = XRAY[this.killer ? 1 : 0]; } this.halo.visible = on; this.halo.material.color.set(this.killer ? '#ff2a18' : '#ffd35a'); }
+  }
   /** speed: tốc độ mặt đất hiện tại, act: đang mở tủ. */
   update(dt, speed, pitch, crouch, act, t) {
     if (this.dead) { this.dead = Math.min(1, this.dead + dt * 1.8); const k = 1 - (1 - this.dead) ** 3; this.body.rotation.x = 1.5 * k; this.body.position.y = 0.14 * k; this.label.visible = false; return; }
@@ -87,7 +97,7 @@ export class Actor {
       const w = Math.sin(this.swing * Math.PI);
       this.arms[0].rotation.set(1.15 + w * 0.5, 0, 0.5); this.arms[1].rotation.set(1.05 + w * 0.5, 0, -0.35);
       this.saw.rotation.set(0.12 + w * 0.5 + Math.sin(t * 70) * 0.012, w * 1.1 - 0.15, w * 0.8); this.saw.position.y = 1.08 + w * 0.25 + Math.sin(t * 90) * 0.004;
-    } else { this.arms[0].rotation.set(act ? 1.5 : -s * a * 1.1 + a * 0.3, 0, -0.08); this.arms[1].rotation.set(act ? 1.5 : s * a * 1.1 + a * 0.3, 0, 0.08); }
+    } else if (act === 2) { this.arms[0].rotation.set(2.7 + s * 0.25, 0, -0.1); this.arms[1].rotation.set(2.7 - s * 0.25, 0, 0.1); } else { this.arms[0].rotation.set(act ? 1.5 : -s * a * 1.1 + a * 0.3, 0, -0.08); this.arms[1].rotation.set(act ? 1.5 : s * a * 1.1 + a * 0.3, 0, 0.08); }
   }
   dispose(scene) { scene.remove(this.g); this.g.traverse((o) => { if (o.geometry && !o.isSprite) o.geometry.dispose(); }); this.label.material.map.dispose(); }
 }

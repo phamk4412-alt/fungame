@@ -70,6 +70,7 @@ export class Sound {
   whoosh(x, z) { this.noise(900, 0.7, 0.35, 0.5, 'bandpass', this.at(x, z)); }
   fuse(x, z, sec) { this.noise(5200, 1, sec, 0.16, 'highpass', this.at(x, z, 20)); }
   firecracker(x, z, sec) { if (!this.ctx) return; const d = this.at(x, z, 80); for (let t = 0; t < sec; t += 0.05 + Math.random() * 0.09) { this.noise(1200 + Math.random() * 1500, 0.6, 0.07, 1, 'bandpass', d, t); this.tone(170, 60, 0.06, 0.6, 'square', d, t); } }
+  scan() { this.noise(500, 0.8, 1.1, 0.5, 'bandpass'); this.tone(70, 130, 0.9, 0.4, 'sine'); this.tone(196, 185, 1.3, 0.07, 'sawtooth', null, 0.15); }
   tick() { this.tone(880, 860, 0.09, 0.1, 'triangle'); }
   heart(k) { this.tone(62, 40, 0.16, 0.6 * k); this.tone(54, 36, 0.18, 0.42 * k, 'sine', null, 0.17); }
   win() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.7, 0.13, 'triangle', null, i * 0.15)); }

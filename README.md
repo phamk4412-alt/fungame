@@ -338,7 +338,7 @@ Gói miễn phí sẽ "ngủ" khi không có ai vào, lần đầu mở có th�
 | `public/caucapixel/` | Giao diện Câu Cá Pixel: cảnh pixel (`scene.js`), hình cá (`sprites.js`), vòng chơi (`game.js`) |
 | `public/` | Giao diện (HTML, CSS, JS), Câu Cá 3D ở `fish.html` (Three.js tải từ CDN) |
 | `trungsinh/`, `public/trungsinh.html`, `public/trungsinh/` | Trùng Sinh: 30 Giây: mô phỏng (`sim.js`), thông số (`config.js`), mạng (`server.js`), hình ảnh 3D (`game.js`) |
-| `duoibat/`, `public/duoibat/` | Đuổi Bắt: luật trận (`sim.js`), người chơi máy (`bots.js`), mạng (`server.js`); thông số (`config.js`), bản đồ và va chạm (`map.js`), làng 3D (`world.js`), nhân vật (`actors.js`), vật phẩm (`items.js`), âm thanh (`audio.js`), vòng chơi (`main.js`) |
+| `duoibat/`, `public/duoibat/` | Đuổi Bắt: luật trận (`sim.js`), người chơi máy (`bots.js`), mạng (`server.js`); thông số (`config.js`), bản đồ và va chạm (`map.js`), làng 3D (`world.js`), nhân vật (`actors.js`), vật phẩm (`items.js`), âm thanh (`audio.js`), chiếu mượt người khác khi mạng giật (`playback.js`), vòng chơi (`main.js`) |
 | `test.js`, `fish/test.js` | Kiểm thử: `npm test` mô phỏng 2000 ván Poker, 2000 ván Xì dách và luật Câu cá 3D |
 
 Muốn đổi số chip ban đầu, mức blind hay thời gian mỗi lượt, sửa các hằng số ở đầu file `game.js`.
@@ -349,10 +349,13 @@ Trốn sát nhân ban đêm trên map 128 × 64 m gồm một xóm nhỏ kế b�
 
 1. **30 giây đầu:** 6 người xuất phát rải rác quanh làng và chạy tự do.
 2. **Máy cưa rơi xuống:** rơi ở một chỗ ngẫu nhiên trên map (7% là rơi xuống ao, phải lội ra giành), cột sáng cam báo chỗ rơi. Ai chạm vào trước sẽ thành sát nhân, cả phòng được báo tên. Sau 25 giây không ai nhặt thì nó về tay người đứng gần nhất.
-3. **3 phút truy sát:** sát nhân cần chém trúng 2 nhát mới hạ được một người (nhát đầu làm bị thương). Mỗi lần dùng, trúng hay trượt, máy cưa phải hồi 5 giây. Sát nhân chạy thì tuột sức nhanh hơn 25%. Hạ hết thì sát nhân thắng, hết giờ còn ai sống thì phe trốn thắng. Người bị hạ xem người khác chơi tiếp.
+3. **5 phút truy sát:** sát nhân cần chém trúng 2 nhát mới hạ được một người (nhát đầu làm bị thương). Mỗi lần dùng, trúng hay trượt, máy cưa phải hồi 5 giây. Sát nhân chạy thì tuột sức nhanh hơn 25%. Hạ hết thì sát nhân thắng, hết giờ còn ai sống thì phe trốn thắng. Người bị hạ xem người khác chơi tiếp. **30 giây cuối** mọi người còn sống hiện sáng xuyên tường cho cả phòng thấy, kể cả người đang nấp (người trốn màu vàng, sát nhân màu đỏ).
 4. **10 chỗ nấp** rải khắp map (tủ gỗ, đống rơm, gốc cây rỗng, bụi rậm, hang đá), mỗi chỗ một người. Người trốn thấy chỗ nấp có viền sáng, sát nhân thì không. Sát nhân lục chỗ nấp mất 0,9 giây, có người trong đó thì lôi ra và tính một nhát (máy cưa chưa hồi thì chỉ lôi ra). Nấp quá 20 giây thì phát ra tiếng. Sát nhân cũng tự nấp được, tối đa 10 giây rồi tự chui ra, khi đó máy cưa im tiếng.
 5. **Ao sen** trong xóm lội qua được nhưng chậm đi 30%, và tiếng lội nước vang khá xa. Có 7 lá sen để nhảy qua mà không bị chậm: đứng trên một lá quá 1 giây thì rơi xuống nước, rơi rồi phải lên bờ mới nhảy lại được.
-6. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
+6. **Dò tìm:** sát nhân bấm `Q` (điện thoại: nút khói đỏ), một luồng khói đỏ chỉ về phía người trốn gần nhất trong bán kính 30 m suốt 10 giây, kể cả người đang nấp. Càng gần khói càng đậm. Hồi chiêu 30 giây.
+7. **Leo trèo:** đứng sát một vật rồi bấm `Space` để leo lên: tường gạch, rào tre, bàn ghế, giường, xe bò, đống củi, chồng gạch, chuồng gà, lưng trâu, chum nước, thân cây đổ, tảng đá. Sát nhân cũng leo được. Đứng dưới chém tới người ở cao khoảng 1,5 m, nên chỉ trên tảng đá lớn thì sát nhân mới phải leo theo.
+8. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
+9. **Rớt mạng:** nhân vật được giữ 15 giây, nối lại kịp thì chơi tiếp đúng chỗ cũ.
 
 Dưới màn hình có thanh kho đồ 5 ô. Người trốn đi ngang vật phẩm thì tự nhặt, bấm phím `1` đến `5` (điện thoại: chạm vào ô) để dùng. Sát nhân chỉ có máy cưa; ai thành sát nhân hoặc bị hạ thì đồ đang cầm rơi lại.
 
@@ -363,7 +366,7 @@ Dưới màn hình có thanh kho đồ 5 ô. Người trốn đi ngang vật ph�
 | Pháo | 4 | Ném tới 16 m, nổ sau 1,5 giây để đánh lạc hướng |
 | Tro | 4 | Ném trong 5,5 m, sát nhân mù 3 giây; hết mù thì 5 giây không mù lại được |
 
-Phím: `W A S D` đi, `Shift` chạy (tốn sức), `Space` nhảy, `C` ngồi (đi không ra tiếng), `F` ra vào chỗ nấp, `1`–`5` dùng vật phẩm, sát nhân: chuột trái chém, `E` lục chỗ nấp, `Enter` nhắn tin. Điện thoại có cần gạt và nút bấm. Đổi thời gian, tốc độ, tầm chém, độ giỏi của máy trong `public/duoibat/config.js`. Kiểm thử: `tests/duoibat.test.js`.
+Phím: `W A S D` đi, `Shift` chạy (tốn sức), `Space` nhảy hoặc leo, `C` ngồi (đi không ra tiếng), `F` ra vào chỗ nấp, `1`–`5` dùng vật phẩm, sát nhân: chuột trái chém, `E` lục chỗ nấp, `Q` dò tìm, `Enter` nhắn tin. Điện thoại có cần gạt và nút bấm. Đổi thời gian, tốc độ, tầm chém, độ giỏi của máy trong `public/duoibat/config.js`. Kiểm thử: `tests/duoibat.test.js`.
 
 ## Thao Trường Kỹ Năng (`public/thaotruong/`)
 

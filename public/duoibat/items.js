@@ -21,6 +21,32 @@ const BUILD = {
 };
 const TINT = { bang: '#ffd9cf', nuoc: '#7cc4ff', phao: '#ff7a5a', tro: '#d8d2c0' };
 
+/** Luồng khói đỏ của kỹ năng dò tìm: tuôn từ trước mặt sát nhân về hướng người gần nhất. */
+export class ScentTrail {
+  constructor(scene) {
+    this.k = 0; this.a = 0; this.d = 30; this.g = new THREE.Group(); this.g.visible = false; scene.add(this.g);
+    this.far = new THREE.Color('#a8625a'); this.near = new THREE.Color('#7a0000');
+    this.puffs = Array.from({ length: 70 }, (_, i) => {
+      // depthTest tắt: đứng sát tường vẫn thấy hướng khói
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, transparent: true, depthWrite: false, depthTest: false, fog: false }));
+      s.userData = { u: i / 70, w: Math.random() * 6.28, h: Math.random() }; this.g.add(s); return s;
+    });
+  }
+  /** on: đang có mục tiêu; a, d: hướng và khoảng cách; range: bán kính dò. Càng gần khói càng đậm. */
+  update(dt, t, on, x, z, a, d, range) {
+    if (on && this.k < 0.02) { this.a = a; this.d = d; }
+    this.k += ((on ? 1 : 0) - this.k) * Math.min(1, dt * 5); this.g.visible = this.k > 0.02; if (!this.g.visible) return;
+    if (on) { const e = Math.min(1, dt * 8); this.a += Math.atan2(Math.sin(a - this.a), Math.cos(a - this.a)) * e; this.d += (d - this.d) * e; }
+    const near = Math.max(0, Math.min(1, 1 - this.d / range)), len = Math.max(0.6, Math.min(14, this.d) - 1.6), fx = -Math.sin(this.a), fz = -Math.cos(this.a);
+    for (const s of this.puffs) {
+      const q = s.userData, u = (q.u + t * 0.22) % 1, r = 1.6 + u * len, side = Math.sin(t * 1.7 + q.w + u * 5) * 0.28;
+      s.position.set(x + fx * r + fz * side, 0.3 + q.h * 0.35 + u * 0.45 + Math.sin(t * 2 + q.w) * 0.1, z + fz * r - fx * side);
+      s.scale.setScalar(0.5 + u * 0.7 + near * 0.25); s.material.rotation = q.w + t * 0.5;
+      s.material.color.lerpColors(this.far, this.near, near); s.material.opacity = this.k * Math.sin(Math.min(1, u * 1.15) * Math.PI) * (0.16 + near * near * 0.6);
+    }
+  }
+}
+
 /** Vật phẩm nằm trên map và mọi hiệu ứng dùng đồ. */
 export class ItemView {
   constructor(scene) { this.scene = scene; this.on = new Map(); this.fx = []; this.geo = {}; }
@@ -60,5 +86,7 @@ export class ItemView {
     }
     this.fx = this.fx.filter((f) => { if (f.t < f.life) return true; if (f.s) { this.scene.remove(f.s); f.s.material.dispose(); } return false; });
   }
+  /** Đặt mỗi loại vật liệu hiệu ứng một cái vào nhóm g để dịch shader trước. */
+  warm(g) { g.add(glow('#fff', 1, 0.95), new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, transparent: true, opacity: 0.8, depthWrite: false }))); }
   clear() { this.sync([]); for (const f of this.fx) if (f.s) this.scene.remove(f.s); this.fx = []; }
 }

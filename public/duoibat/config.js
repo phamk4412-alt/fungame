@@ -9,7 +9,9 @@
     dropMaxSec: 25, // máy cưa nằm đất quá lâu thì tự về tay người đứng gần nhất
     dropFallSec: 1.6, // thời gian máy cưa rơi từ trời xuống
     drop: { edge: 3, clear: 0.9, minDist: 6, pondChance: 0.07 }, // chỗ rơi ngẫu nhiên: cách mép map, khoảng trống quanh máy cưa, cách người gần nhất, tỉ lệ rơi xuống ao
-    huntSec: 180, // thời gian truy sát; hết giờ mà còn người sống thì phe chạy trốn thắng
+    huntSec: 300, // thời gian truy sát; hết giờ mà còn người sống thì phe chạy trốn thắng
+    revealSec: 30, // từng này giây cuối thì mọi người còn sống hiện sáng xuyên tường, ai cũng thấy, kể cả người đang nấp
+    holdSec: 15, // rớt mạng thì giữ nhân vật chừng này, nối lại kịp là chơi tiếp đúng chỗ cũ
     endSec: 12, // bảng kết quả, xong tự vào trận mới
     pickRange: 1.6, // lại gần từng này là nhặt được máy cưa
 
@@ -28,10 +30,16 @@
       padGrace: 0.15, // chân lệch ra mép lá chừng này vẫn tính là đứng được
       jump: 4.6,
       gravity: 13,
+      climbReach: 2.8, // leo được vật cao tới chừng này so với chân
+      climbAhead: 1, // vật ở trước mặt trong khoảng này
+      climbSec: 0.3, // thời gian leo = climbSec + climbPerM × độ cao
+      climbPerM: 0.25,
       eye: 1.6,
       eyeCrouch: 0.95,
       slack: 1.3, // máy chủ cho phép nhanh hơn chừng này vì mạng giật
       stallSec: 2, // mạng khựng tối đa chừng này rồi gửi dồn thì máy chủ theo kịp ngay
+      catchUp: 2, // đuổi theo người vừa hết khựng thì nhanh nhất gấp chừng này, để người khác thấy lướt tới chứ không nhảy cóc
+      maxAge: 0.25, // vị trí trong ảnh chụp cũ nhất chừng này so với giờ máy chủ
       trailMax: 400, // số vị trí chờ đi theo tối đa của một người
     },
 
@@ -39,11 +47,21 @@
       startSec: 3, // vừa nhặt xong phải giật máy nổ, chưa chém được
       restartSec: 0.9, // chui từ chỗ nấp ra
       range: 2.3,
+      reachUp: 1.55, // đứng dưới chém tới người ở cao hơn chừng này; cao hơn nữa thì phải leo theo
+      reachDown: 2, // đứng trên chém xuống được chừng này
       arc: 0.75, // nửa góc chém (radian)
       cooldown: 5, // hồi chiêu sau mỗi lần dùng cưa, trúng hay trượt đều tính
       hits: 2, // chém trúng mấy nhát thì hạ được một người
       hearRange: 34, // tiếng máy cưa vang xa
       rewindMaxSec: 0.4, // bù trễ mạng tối đa khi tính cú chém
+    },
+
+    // Kỹ năng dò tìm của sát nhân: luồng khói đỏ chỉ về phía người trốn gần nhất.
+    scan: {
+      cooldown: 30, // hồi chiêu, tính từ lúc bấm
+      range: 30, // chỉ dò được người trong bán kính này
+      sec: 10, // khói hiện chừng này
+      hidden: true, // chỉ cả người đang nấp trong tủ, bụi, hang…
     },
 
     locker: {
@@ -72,11 +90,11 @@
       names: ['Tèo', 'Tí', 'Mận', 'Cuội', 'Nụ', 'Đào', 'Bưởi', 'Sửu'],
       seekSaw: 0.45, // khả năng một máy muốn đi giành máy cưa
       seekDelay: [1.5, 5],
-      killerK: 1, // hệ số tốc độ của máy khi làm sát nhân
-      killerSight: 26, // sát nhân máy nhìn xa chừng này
+      killerK: 0.92, // hệ số tốc độ của máy khi làm sát nhân
+      killerSight: 18, // sát nhân máy nhìn xa chừng này
       fov: 1.05, // nửa góc nhìn của sát nhân máy (radian)
-      chaseMemory: 5, // mất dấu bao lâu thì thôi đuổi
-      patrolBias: 0.8, // khả năng lùng về phía đang có người
+      chaseMemory: 3, // mất dấu bao lâu thì thôi đuổi
+      patrolBias: 0.3, // khả năng lùng về phía đang có người
       sight: 24,
       hear: 13,
       swingDelay: 0.28,

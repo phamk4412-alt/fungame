@@ -15,13 +15,42 @@ function go(g, p, x, z, v, dt) {
   const dx = n.x - p.x, dz = n.z - p.z, d = Math.hypot(dx, dz);
   if (d < 0.35) { ai.pi++; return ai.pi >= ai.path.length; }
   const s = Math.min(d, v * dt);
-  [p.x, p.z] = M.collide(p.x + dx / d * s, p.z + dz / d * s, 0.33);
+  [p.x, p.z] = M.collide(p.x + dx / d * s, p.z + dz / d * s, 0.33, p.y);
   face(p, Math.atan2(-dx, -dz), dt, 9);
   return false;
 }
 function face(p, a, dt, k) {
   const d = Math.atan2(Math.sin(a - p.a), Math.cos(a - p.a));
   p.a += d * Math.min(1, dt * k);
+}
+
+/** Máy đang leo hoặc đang ở trên cao: leo tiếp, hoặc rơi xuống khi hết chỗ đứng. Trả về true nếu còn bận leo. */
+function height(g, p, dt) {
+  const c = p.ai.climb;
+  if (c) {
+    const k = Math.min(1, (g.t - c.t0) / c.sec), q = g.map.climbPose(c, k); p.x = q.x; p.y = q.y; p.z = q.z; p.up = k < 1 ? 1 : 0;
+    if (k >= 1) p.ai.climb = null;
+    return true;
+  }
+  p.up = 0;
+  if (p.y > 0) p.y = Math.max(g.map.floorAt(p.x, p.z, p.y), p.y - 6 * dt);
+  return false;
+}
+
+/** Sát nhân máy đuổi người đang ở trên cao. Trả về true nếu đã lo xong nhịp này. */
+function chaseUp(g, p, prey, d, dt) {
+  const m = g.cfg.move, a = Math.atan2(p.x - prey.x, p.z - prey.z);
+  if (prey.y - p.y > g.cfg.saw.reachUp && d < 3.6) {
+    const to = g.map.climbAt(p.x, p.y, p.z, a, m.climbReach, 2.4);
+    if (!to) return false;
+    p.a = a; p.ai.path = null;
+    p.ai.climb = { x0: p.x, y0: p.y, z0: p.z, x1: to.x, y1: to.y, z1: to.z, t0: g.t, sec: m.climbSec + m.climbPerM * (to.y - p.y) + 0.25 };
+    return true;
+  }
+  if (p.y > 0.3 && Math.abs(prey.y - p.y) < 1 && d > 1 && d < 4) { // cùng ở trên: bước thẳng tới
+    const s = m.walk * dt; [p.x, p.z] = g.map.collide(p.x - Math.sin(a) * s, p.z - Math.cos(a) * s, 0.3, p.y); p.ai.path = null; return true;
+  }
+  return false;
 }
 
 /** Sức chạy của máy: chạy thì hao, đi thì hồi. */
@@ -126,7 +155,7 @@ function thinkKiller(g, p, dt) {
       if (!ai.windT) ai.windT = g.t + B.swingDelay;
       if (g.t >= ai.windT && g.t >= p.swingT) { g.swing(p.id, Math.atan2(p.x - prey.x, p.z - prey.z), g.t); ai.windT = 0; }
     } else ai.windT = 0;
-    if (bd > 1) go(g, p, prey.x, prey.z, speed(g, p, true, dt) * (p.swingT - g.t > g.cfg.saw.cooldown - 0.8 ? 0.55 : 1), dt);
+    if (bd > 1 && !chaseUp(g, p, prey, bd, dt)) go(g, p, prey.x, prey.z, speed(g, p, true, dt) * (p.swingT - g.t > g.cfg.saw.cooldown - 0.8 ? 0.55 : 1), dt);
     return;
   }
   ai.windT = 0;
@@ -144,6 +173,15 @@ function thinkKiller(g, p, dt) {
     if (go(g, p, l.sx, l.sz, speed(g, p, false, dt), dt)) { face(p, Math.atan2(l.dx, l.dz), 1, 1); g.locker(p.id, 'use'); ai.checkI = undefined; ai.goal = null; }
     return;
   }
+  if (g.revealing && g.survivors.length) { // cuối trận ai cũng lộ: tới thẳng người gần nhất, kể cả đang nấp
+    const s = g.survivors.reduce((a, b) => (dist(p, b) < dist(p, a) ? b : a));
+    if (s.locker >= 0) ai.checkI = s.locker; else { ai.last = { x: s.x, z: s.z }; ai.lastT = g.t; }
+    return;
+  }
+  if (g.scan(p.id)) { // mất dấu thì bật dò tìm rồi chạy về hướng khói
+    const s = g.scanTarget(p);
+    if (s) { ai.last = { x: s.p.x, z: s.p.z }; ai.lastT = g.t; ai.goal = null; return; }
+  }
   // lùng sục: hướng về phía có người nhưng không biết chính xác
   if (!ai.goal) {
     const s = g.survivors.length ? pick(g, g.survivors) : p;
@@ -159,6 +197,7 @@ function thinkKiller(g, p, dt) {
 
 /** Một nhịp suy nghĩ của người chơi máy p trong trận g. */
 function thinkBot(g, p, dt) {
+  if (p.locker < 0 && height(g, p, dt)) return;
   if (p.id === g.killerId) thinkKiller(g, p, dt); else thinkSurvivor(g, p, dt);
 }
 

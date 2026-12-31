@@ -5,7 +5,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 h1,h2{font-family:Anton,'Be Vietnam Pro',Impact,sans-serif;font-weight:400;margin:0;text-wrap:balance}
 #shade,#danger,#blood,#hurt{position:fixed;inset:0;pointer-events:none}
 #shade{background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(3,6,10,.6) 100%)}
-#danger{opacity:0;box-shadow:inset 0 0 22vmin 5vmin rgba(150,20,10,.7)}
+/* độ đậm đổi từng khung hình khi sát nhân tới gần: phải là lớp riêng, không thì cả màn hình bị vẽ lại liên tục và giật */
+#danger{opacity:0;will-change:opacity;background:radial-gradient(ellipse at 50% 50%,transparent 52%,rgba(150,20,10,.22) 74%,rgba(150,20,10,.75) 100%)}
 #hurt{opacity:0;transition:opacity .5s;background:radial-gradient(ellipse at 50% 50%,transparent 58%,rgba(120,14,8,.6) 100%)}
 #ash{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(circle at 30% 40%,#8d8a83,transparent 60%),radial-gradient(circle at 72% 62%,#a5a29a,transparent 55%),#6f6d68}
 #blood{background:#5a0d08;opacity:0;transition:opacity 1.6s}
@@ -61,6 +62,9 @@ input[type=range]{display:block;width:100%;accent-color:var(--saw);margin-top:8p
 #inv li{position:relative}#inv li.on{border-color:#b9b09a}#inv li.saw{border-color:var(--saw)}#inv li.use{border-color:#f2cf6a;box-shadow:0 0 12px rgba(242,207,106,.6)}
 #inv li.wait svg{opacity:.3}#inv b{position:absolute;left:4px;top:0;font-size:11px;color:var(--dim)}#inv span{position:absolute;inset:0;display:grid;place-items:center;font:400 24px Anton,Impact,sans-serif}body.touch #inv{pointer-events:auto}
 #inv svg{display:block;width:100%;height:100%}
+#scan{position:absolute;left:50%;bottom:16px;margin-left:158px;width:52px;height:52px;padding:5px;border:2px solid var(--red);border-radius:50%;background:rgba(8,12,17,.55);color:var(--ink);text-shadow:inherit}
+#scan svg{display:block;width:100%;height:100%}#scan span{position:absolute;inset:0;display:grid;place-items:center;font:400 22px Anton,Impact,sans-serif}#scan b{position:absolute;left:50%;top:-20px;transform:translateX(-50%);font-size:12px}
+#scan.wait{border-color:var(--line)}#scan.wait svg{opacity:.25}#scan.use{box-shadow:0 0 14px rgba(210,42,28,.9)}
 #roster .hurt{color:#ff9d80}
 #stam{position:absolute;left:50%;bottom:78px;width:284px;margin-left:-142px;height:5px;background:rgba(0,0,0,.5);border-radius:3px;opacity:0;transition:opacity .3s}
 #stam.on{opacity:1}#stam i{display:block;height:100%;background:#8fbf6a;border-radius:3px}#stam.low i{background:#d9702f}
@@ -94,5 +98,6 @@ body.touch #chat{bottom:170px}body.touch #roster{font-size:12px;top:10px}body.to
 @media (prefers-reduced-motion:reduce){#banner{transition:none}}
 @media (max-height:520px){#banner{top:78px;font-size:30px}#banner small{font-size:14px}#clock{font-size:32px}}
 body.dead #stick,body.dead #touch button:not(#tMenu){display:none}
+body.touch #scan b{display:none}body.touch #scan{pointer-events:auto;bottom:6px;margin-left:120px;width:48px;height:48px}
 body.touch #inv{bottom:10px;gap:4px}body.touch #inv li{width:40px;height:40px;padding:3px}body.touch #stam{bottom:58px;width:216px;margin-left:-108px}
 @media (orientation:portrait){body.touch #stick,body.touch #touch button:not(#tMenu){margin-bottom:56px}}
