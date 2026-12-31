@@ -141,6 +141,58 @@
       return [x, z];
     }
 
+    // ---------- Dây bẫy ----------
+    /** Bề mặt đầu tiên mà tia ngang ở độ cao y gặp từ (x, z) theo hướng đơn vị (dx, dz), xa tối đa max: {t, f}; f = 1 là mặt đối diện thẳng với tia. null nếu trống. */
+    function surface(x, z, dx, dz, y, max) {
+      let t = max + 1e-6, f = 0;
+      const seen = near(x, z), far = near(x + dx * max * 0.6, z + dz * max * 0.6), at = (o) => o.y0 < y - 0.05 && o.hi > y + 0.05;
+      for (const n of far === seen ? [seen] : [seen, far]) {
+        for (const b of n.b) {
+          if (!at(b)) continue;
+          const u = Math.abs(dx) < 1e-9 ? (Math.abs(x - b.x) < b.w / 2 ? -Infinity : Infinity) : (b.x - Math.sign(dx) * b.w / 2 - x) / dx, u1 = Math.abs(dx) < 1e-9 ? Infinity : u + b.w / Math.abs(dx);
+          const v = Math.abs(dz) < 1e-9 ? (Math.abs(z - b.z) < b.d / 2 ? -Infinity : Infinity) : (b.z - Math.sign(dz) * b.d / 2 - z) / dz, v1 = Math.abs(dz) < 1e-9 ? Infinity : v + b.d / Math.abs(dz);
+          const i = Math.max(u, v), o = Math.min(u1, v1); if (i > o || o < 0 || i > t) continue;
+          if (i < 0) return { t: 0, f: 0 }; // điểm xuất phát nằm trong vật
+          t = i; f = Math.abs(u > v ? dx : dz);
+        }
+        for (const c of n.c) {
+          if (!at(c)) continue;
+          const px = c.x - x, pz = c.z - z, m = px * dx + pz * dz, h = c.r * c.r - (px * px + pz * pz - m * m); if (h < 0 || m < 0) continue;
+          const i = m - Math.sqrt(h); if (i > t) continue; if (i < 0) return { t: 0, f: 0 };
+          t = i; f = Math.sqrt(h) / c.r;
+        }
+      }
+      return f ? { t, f } : null;
+    }
+    /**
+     * Chỗ căng dây ngay trước mặt (hướng a) người đứng ở (x, y, z): hai bề mặt đối diện nhau, cách nhau từ T.min tới T.gap mét,
+     * dây ngang ở độ cao T.height so với sàn. Trả về {x0, z0, x1, z1, y} hoặc null.
+     */
+    function wireSpan(x, y, z, a, T) {
+      const fx = -Math.sin(a), fz = -Math.cos(a); let best = null, bs = Infinity;
+      for (let d = 0; d <= T.reach + 1e-6; d += 0.1) {
+        const px = x + fx * d, pz = z + fz * d, by = baseAt(px, pz, y), h = by + T.height, q = collide(px, pz, 0.05, by);
+        if (Math.abs(by - y) > 1 || Math.hypot(q[0] - px, q[1] - pz) > 1e-6) break; // phía sau vật cản thì không với tới
+        if (inPond(px, pz)) continue;
+        for (let i = -4; i <= 4; i++) {
+          const w = a + i * Math.PI / 12, dx = Math.cos(w), dz = -Math.sin(w), l = surface(px, pz, -dx, -dz, h, T.gap); if (!l || l.f < 0.85) continue;
+          const r = surface(px, pz, dx, dz, h, T.gap); if (!r || r.f < 0.85) continue;
+          const L = l.t + r.t, s = L + Math.abs(i) * 0.5 + Math.abs(d - 1.2) * 0.3; if (L > T.gap || L < T.min || s >= bs) continue;
+          const x0 = px - dx * l.t, z0 = pz - dz * l.t, x1 = px + dx * r.t, z1 = pz + dz * r.t;
+          if ([0.05, 0.95].some((k) => Math.abs(baseAt(x0 + (x1 - x0) * k, z0 + (z1 - z0) * k, by) - by) > 0.15)) continue; // hai đầu phải cùng một mặt sàn
+          best = { x0, z0, x1, z1, y: h }; bs = s;
+        }
+      }
+      return best;
+    }
+    /** Người đi từ a tới b ({x, y, z}, y là độ cao bàn chân) có vướng dây w không. Nhảy đủ cao thì qua được. */
+    function crosses(w, a, b) {
+      const ux = w.x1 - w.x0, uz = w.z1 - w.z0, side = (p) => ux * (p.z - w.z0) - uz * (p.x - w.x0), s0 = side(a), s1 = side(b);
+      if (s0 > 0 === s1 > 0) return false;
+      const k = s0 / (s0 - s1), x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, y = a.y + (b.y - a.y) * k, t = ((x - w.x0) * ux + (z - w.z0) * uz) / (ux * ux + uz * uz);
+      return t >= 0 && t <= 1 && y < w.y - 0.1 && y > w.y - HEAD;
+    }
+
     // ---------- Tầm nhìn ----------
     const shades = [...boxes.filter((o) => !clear.includes(o.kind)), ...slabs.map((s) => ({ x: s.x, z: s.z, w: s.w, d: s.d, y0: s.y - 0.2, hi: s.y }))].map((o) => [o.x - o.w / 2, o.x + o.w / 2, o.z - o.d / 2, o.z + o.d / 2, o.y0, o.hi]);
     /** Có nhìn thấy nhau không: tia từ a tới b ({x,y,z} là vị trí mắt), vật thấp hơn hay cao hơn tia thì không che. */
@@ -254,7 +306,7 @@
       return out;
     }
 
-    return { ...def, tall, ponds, pads, slabs, ramps, levels, climbs, dist, baseAt, floorAt, topNear, ceilAt, rampY, climbAt, climbPose, slipSpot, collide, slide, sees, path, nearestFree, inPond, padAt };
+    return { ...def, tall, ponds, pads, slabs, ramps, levels, climbs, dist, baseAt, floorAt, topNear, ceilAt, rampY, climbAt, climbPose, slipSpot, collide, slide, sees, wireSpan, crosses, path, nearestFree, inPond, padAt };
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = makeMap;

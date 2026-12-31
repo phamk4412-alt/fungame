@@ -4,7 +4,7 @@ import { buildVillage, glow } from './world.js';
 import { buildApartment } from './world-chungcu.js';
 import { Actor, makeSaw } from './actors.js';
 import { Sound } from './audio.js';
-import { ITEMS, ItemView, ScentTrail } from './items.js';
+import { ITEMS, ItemView, ScentTrail, TrapView } from './items.js';
 
 const { Playback, glide } = window.DB_PLAYBACK;
 const CFG = window.DB_CONFIG, MAPS = window.DB_MAPS, MV = CFG.move;
@@ -25,7 +25,7 @@ camera.rotation.order = 'YXZ'; scene.add(camera);
 const BUILD = { lang: buildVillage, chungcu: buildApartment }, worlds = { lang: buildVillage() }; // bản đồ nào cần mới dựng
 let world = worlds.lang; scene.add(world.root); scene.fog = world.fog;
 const hand = new THREE.PointLight('#a9c0d8', 3.4, 13, 1.35); camera.add(hand); // chút sáng quanh mình để không tối đen
-const items = new ItemView(scene), scent = new ScentTrail(scene);
+const items = new ItemView(scene), scent = new ScentTrail(scene), traps = new TrapView(scene);
 let ratio = 1; // độ nét, tự hạ khi máy vẽ không kịp (xem autoRes)
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
@@ -42,7 +42,7 @@ const snd = new Sound(); snd.setVolume(opt.vol);
 // ---------- Trạng thái ----------
 const S = { ws: null, id: null, room: '', list: [], host: null, bots: true, result: null, joined: false, wantOpen: false, phase: 'lobby', left: 0, killer: null, on: false, saw: null, me: { alive: false, locker: -1, act: 0, ready: 0, cd: 0 }, actors: new Map(), ghosts: new Map(), hid: null, corpses: [], watch: null };
 const view = new Playback((...a) => MAP.slide(...a), (x, z, y) => MAP.floorAt(x, z, y)), nowS = () => performance.now() / 1000; let frameT = nowS(); // hình ảnh người khác, chiếu trễ một chút cho mượt
-const P = { x: 0, y: 0, z: 9, vy: 0, ground: true, climb: null, perch: 0, rest: 0, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, swim: false, pad: -1, padT: 0, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0 };
+const P = { x: 0, y: 0, z: 9, vy: 0, ground: true, climb: null, perch: 0, rest: 0, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, swim: false, pad: -1, padT: 0, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0, setT: 0, stopT: 0, slowT: 0, cut: null };
 const keys = {}; let locked = false, paused = false, chatting = false, sendT = 0, bannerT = 0, heartT = 0, lastTick = -1, ambT = 3;
 const isKiller = () => S.killer === S.id;
 const nameOf = (id) => S.list.find((p) => p.id === id)?.name || '?';
@@ -75,24 +75,33 @@ setInterval(() => { if (S.wantOpen && S.joined && !document.hidden && S.ws.ready
 addEventListener('pagehide', () => send({ type: 'db:leave' }));
 function sessionKey() { let v = sessionStorage.getItem('duoibat.key'); if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); sessionStorage.setItem('duoibat.key', v); } return v; }
 function sessionId() { let v = sessionStorage.getItem('duoibat.id'); if (!v) { v = 'p' + Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('duoibat.id', v); } return v; }
-function leave() { S.wantOpen = false; S.joined = false; send({ type: 'db:leave' }); if (S.ws) S.ws.close(); S.phase = 'lobby'; S.result = null; clearActors(); if (document.pointerLockElement) document.exitPointerLock(); history.replaceState(null, '', location.pathname); items.clear(); refreshScreens(); }
+function leave() { S.wantOpen = false; S.joined = false; send({ type: 'db:leave' }); if (S.ws) S.ws.close(); S.phase = 'lobby'; S.result = null; clearActors(); if (document.pointerLockElement) document.exitPointerLock(); history.replaceState(null, '', location.pathname); items.clear(); itemKey = ''; traps.sync([]); refreshScreens(); }
 
 const on = {
-  'db:welcome'(m) { S.id = m.id; S.room = m.room; S.joined = true; $('err').textContent = ''; history.replaceState(null, '', '?room=' + m.room); refreshScreens(); },
+  'db:welcome'(m) { S.id = m.id; S.room = m.room; S.joined = true; showVersion(m.ver); $('err').textContent = ''; history.replaceState(null, '', '?room=' + m.room); refreshScreens(); },
   'db:replaced'() { leave(); $('err').textContent = 'Bạn đã vào phòng này ở một cửa sổ khác.'; },
   'db:error'(m) { if (S.joined) $('lobbyErr').textContent = m.message; else { S.wantOpen = false; S.ws.close(); $('err').textContent = m.message; } },
-  'db:room'(m) { useMap(m.map); S.next = m.next; S.list = m.list; S.host = m.host; S.bots = m.bots; S.result = m.result; items.sync(m.items || []); renderRoster(); renderLobby(); },
+  'db:room'(m) { useMap(m.map); S.next = m.next; S.list = m.list; S.host = m.host; S.bots = m.bots; S.result = m.result; S.items = m.items || []; syncItems(); traps.sync((m.traps || []).filter((w) => !P.cut || w.id !== P.cut.id)); renderRoster(); renderLobby(); },
   'db:snap'(m) {
     const n = nowS(); if (n - S.heard > net.gap) { net.gap = n - S.heard; net.gapT = n; } view.push(m, n); S.heard = n;
     const old = S.phase;
     const oldK = S.killer; S.phase = m.ph; S.left = m.left; S.killer = m.k; if (oldK !== m.k) renderRoster(); S.on = m.on; S.saw = m.saw; S.hid = m.hid || null;
     if (old !== m.ph) { refreshScreens(); if (m.ph === 'free') newRound(); }
-    const was = S.me.alive; S.me = m.me; if (was && !m.me.alive && playing()) S.watch = null;
+    const was = S.me.alive; S.me = m.me; syncItems(); if (was && !m.me.alive && playing()) S.watch = null;
   },
   'db:pong'(m) { net.ping = Math.round(performance.now() - m.c); },
   'db:ev'(m) { for (const e of m.list) event(e); },
   'db:chat'(m) { const p = document.createElement('p'), b = document.createElement('b'); b.textContent = m.name + ': '; b.style.color = m.color; p.append(b, m.text); $('msgs').append(p); while ($('msgs').children.length > 6) $('msgs').firstChild.remove(); },
 };
+
+/** Vật phẩm chung cộng với các cuộn dây thép gai chỉ sát nhân được báo. */
+let itemKey = '';
+function syncItems() {
+  const coils = (S.me.trap && S.me.trap.coils) || [], k = JSON.stringify([S.items, coils]); if (k === itemKey) return; itemKey = k;
+  items.sync([...(S.items || []), ...coils.map(([id, x, y, z]) => ({ id, kind: 'thep', x, y, z }))]);
+}
+/** Vướng dây: khựng lại rồi đi chậm một lúc. */
+function stumble() { P.stopT = CFG.trap.stopSec; P.slowT = CFG.trap.slowSec; snd.trip(P.x, P.z, true); flash(0.3); }
 
 function event(e) {
   const l = e.i !== undefined ? MAP.lockers[e.i] : null; snd.y = l ? l.y : e.y || 0;
@@ -102,7 +111,7 @@ function event(e) {
     case 'drop': snd.whistle(); setTimeout(() => { snd.y = e.y || 0; if (MAP.inPond(e.x, e.z)) snd.plunge(e.x, e.z); else snd.crash(e.x, e.z); }, CFG.dropFallSec * 1000); banner(MAP.inPond(e.x, e.z) ? 'Máy cưa đang rơi xuống ao!' : 'Máy cưa đang rơi xuống' + (floorName(e.y) ? ' ' + floorName(e.y) : ''), e.why === 'left' ? 'Sát nhân đã rời trận. Ai nhặt sẽ thay chỗ.' : 'Ai nhặt được sẽ thành sát nhân.', true); break;
     case 'reveal': snd.drum(2); banner(`${CFG.revealSec} giây cuối!`, 'Mọi người còn sống đều hiện sáng, kể cả người đang nấp.', true); break;
     case 'killer': {
-      const me = e.id === S.id, a = S.actors.get(e.id); snd.sting(); if (me) { P.st = MV.stamina; P.tired = false; } if (me) snd.pull(P.x, P.z); else if (a) snd.pull(a.x, a.z);
+      const me = e.id === S.id, a = S.actors.get(e.id); snd.sting(); P.setT = P.stopT = P.slowT = 0; S.alarm = null; if (me) { P.st = MV.stamina; P.tired = false; } if (me) snd.pull(P.x, P.z); else if (a) snd.pull(a.x, a.z);
       if (me) banner('Bạn là sát nhân', 'Hạ hết 5 người trước khi hết giờ. Máy đang giật nổ…', true); else banner(e.name + ' là sát nhân!', S.me.alive ? 'Chạy hoặc chui vào chỗ nấp, trốn tới hết giờ.' : '', true); break;
     }
     case 'swing': if (e.id === S.id) break; { const a = S.actors.get(e.id); if (a) a.m.swing = 1; } break;
@@ -124,7 +133,14 @@ function event(e) {
     case 'jump': snd.sting(); note('Sát nhân nấp trong đó!'); break;
     case 'wait': note(`Chờ ${e.s} giây nữa mới nấp lại được`); break;
     case 'pulled': snd.sting(); banner('Bạn bị lôi ra!', 'Máy cưa của hắn chưa hồi, chạy mau!', true); break;
-    case 'no': note(e.why); break;
+    case 'no': note(e.why); P.setT = 0; break;
+    case 'set': { const a = S.actors.get(e.id); if (e.id !== S.id && a) snd.strain(a.x, a.z); break; }
+    case 'wire': snd.wire(e.x, e.z); if (e.id === S.id) note(`Đã căng bẫy, trên map có ${e.n}/${CFG.trap.max}`); break;
+    case 'trip':
+      if (e.id === S.id) { if (P.cut && P.cut.id === e.w) P.cut = null; else stumble(); banner('Vướng dây thép gai!', `Chậm 30% trong ${CFG.trap.slowSec} giây, hắn biết bạn ở đây.`, true); break; }
+      snd.trip(e.x, e.z, false, CFG.trap.hearRange);
+      if (isKiller()) { S.alarm = { x: e.x, y: e.y, z: e.z, end: nowS() + 6 }; banner('Bẫy sập!', e.name + ' vừa vướng dây' + (floorName(e.y) ? ' ở ' + floorName(e.y) : '') + '.', true); }
+      break;
     case 'scan': snd.scan(); break;
     case 'pick': snd.pick(); note(`Nhặt được ${ITEMS[e.kind].name.toLowerCase()}: ${ITEMS[e.kind].use}`); break;
     case 'healed': snd.heal(); note('Đã băng xong, bạn lành lại rồi'); break;
@@ -141,7 +157,10 @@ function event(e) {
 }
 function flash(v) { const b = $('blood'); b.style.transition = 'none'; b.style.opacity = v; requestAnimationFrame(() => { b.style.transition = ''; b.style.opacity = 0; }); }
 function hideSound(i) { const l = MAP.lockers[i]; if (l.kind === 'tu') snd.door(l.x, l.z); else snd.rustle(l.x, l.z); }
-function newRound() { clearActors(); P.st = MV.stamina; P.tired = false; P.crouch = false; S.watch = null; $('end').hidden = true; }
+/** Số phiên bản ở góc phải. latest = bản máy chủ đang chạy; khác bản của trang này thì nhắc tải lại. */
+function showVersion(latest) { const old = !!latest && latest !== CFG.version; $('ver').textContent = 'v' + CFG.version + (old ? `, đã có bản v${latest}, hãy tải lại trang` : ''); $('ver').classList.toggle('old', old); }
+showVersion();
+function newRound() { clearActors(); P.st = MV.stamina; P.tired = false; P.crouch = false; P.setT = P.stopT = P.slowT = 0; P.cut = null; S.alarm = null; S.watch = null; $('end').hidden = true; }
 function clearActors() { for (const m of S.ghosts.values()) m.dispose(scene); S.ghosts.clear(); for (const a of S.actors.values()) a.m.dispose(scene); S.actors.clear(); for (const c of S.corpses) c.dispose(scene); S.corpses = []; }
 
 // ---------- Giao diện ----------
@@ -164,7 +183,7 @@ function renderInv() {
     }));
   }
   for (const li of $('inv').children) {
-    const kind = inv[li.dataset.i], cd = kind === 'saw' ? Math.max(me.ready, me.cd) : 0, txt = cd > 0 ? String(Math.ceil(cd)) : '', sp = li.lastElementChild;
+    const kind = inv[li.dataset.i], cd = kind === 'saw' ? Math.max(me.ready, me.cd) : kind === 'thep' && me.trap ? me.trap.cd : 0, txt = cd > 0 ? String(Math.ceil(cd)) : '', sp = li.lastElementChild;
     if (sp.textContent !== txt) sp.textContent = txt; li.classList.toggle('wait', cd > 0); li.classList.toggle('use', kind === 'bang' && me.heal > 0);
   }
 }
@@ -179,7 +198,21 @@ function scan() { if (isKiller() && S.me.alive && S.me.scan && S.me.scan.cd <= 0
 function useSlot(i) {
   const kind = S.me.inv && S.me.inv[i]; if (!kind || !S.me.alive) return;
   if (kind === 'saw') { swing(); return; }
+  if (kind === 'thep') { setTrap(i); return; }
   push(true); send({ type: 'db:use', i, a: P.a });
+}
+/** Chỗ căng dây được ngay trước mặt lúc này, tính lại 10 lần mỗi giây; null nếu không có hoặc chưa căng được. */
+let span = null, spanT = 0;
+function updateSpan(dt) {
+  if (P.setT > 0) return; spanT -= dt;
+  if (!playing() || !isKiller() || !S.me.alive || S.phase !== 'hunt' || S.me.locker >= 0 || S.me.act > 0 || !S.me.trap || S.me.trap.cd > 0 || !S.me.inv.includes('thep')) { span = null; return; }
+  if (spanT <= 0) { spanT = 0.1; span = MAP.wireSpan(P.x, baseY(), P.z, P.a, CFG.trap); }
+}
+/** Sát nhân căng dây bằng cuộn ở ô i; đứng yên một giây. */
+function setTrap(i = (S.me.inv || []).indexOf('thep')) {
+  if (!isKiller() || !S.me.alive || P.setT > 0 || S.me.act > 0) return;
+  if (i < 0) { note('Bạn chưa có cuộn dây thép gai'); return; }
+  push(true); send({ type: 'db:use', i, a: P.a }); if (span) { P.setT = CFG.trap.setSec; snd.strain(P.x, P.z); } // không có chỗ căng thì máy chủ sẽ báo lý do
 }
 function renderLobby() {
   const hs = S.list.filter((p) => !p.bot), rows = [];
@@ -251,7 +284,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (e.repeat || paused) return; keys[e.code] = true;
   { const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (n) useSlot(n[1] - 1); }
-  if (e.code === 'KeyQ') scan(); if (e.code === 'KeyF') act(isKiller() ? 'hide' : 'use'); if (e.code === 'KeyE' && isKiller() && S.me.locker < 0) act('use'); if (e.code === 'KeyC') P.crouch = !P.crouch;
+  if (e.code === 'KeyQ') scan(); if (e.code === 'KeyR') setTrap(); if (e.code === 'KeyF') act(isKiller() ? 'hide' : 'use'); if (e.code === 'KeyE' && isKiller() && S.me.locker < 0) act('use'); if (e.code === 'KeyC') P.crouch = !P.crouch;
   if (!S.me.alive) { if (e.code === 'ArrowRight' || e.code === 'KeyD') cycleWatch(1); if (e.code === 'ArrowLeft' || e.code === 'KeyA') cycleWatch(-1); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -259,7 +292,7 @@ function closeChat() { chatting = false; $('chat').classList.remove('on'); $('ch
 $('chatForm').onsubmit = (e) => { e.preventDefault(); const t = $('chatIn').value.trim(); if (t) send({ type: 'db:chat', text: t }); closeChat(); };
 function act(mode) { if (S.me.alive) send({ type: 'db:locker', mode }); }
 function swing() {
-  if (!isKiller() || !S.me.alive || S.me.locker >= 0 || S.me.ready > 0 || S.me.act > 0 || S.me.cd > 0 || P.swing > 0.05 || S.phase !== 'hunt') return;
+  if (!isKiller() || !S.me.alive || S.me.locker >= 0 || S.me.ready > 0 || S.me.act > 0 || P.setT > 0 || S.me.cd > 0 || P.swing > 0.05 || S.phase !== 'hunt') return;
   P.swing = 1; push(true); send({ type: 'db:swing', a: P.a, ts: view.times() });
 }
 function cycleWatch(d) { const ids = [...S.actors.keys()]; if (!ids.length) return; const i = ids.indexOf(S.watch); S.watch = ids[(i + d + ids.length) % ids.length]; }
@@ -295,7 +328,7 @@ function updatePerch(dt) {
 }
 /** Phím nhảy: trước mặt có vật leo được thì leo, không thì nhảy. */
 function jump() {
-  if (!P.ground || P.climb || !S.me.alive || S.me.locker >= 0 || S.me.act > 0) return;
+  if (!P.ground || P.climb || !S.me.alive || S.me.locker >= 0 || S.me.act > 0 || P.setT > 0 || P.stopT > 0) return;
   const to = climbable(); P.crouch = false;
   if (to) { P.climb = { x0: P.x, y0: P.y, z0: P.z, x1: to.x, y1: to.y, z1: to.z, t: 0, sec: MV.climbSec + MV.climbPerM * (to.y - P.y) }; P.vy = 0; P.ground = false; keys.Space = false; snd.step(P.x, P.z, false, true); return; }
   P.vy = MV.jump; P.y += 0.001; P.ground = false;
@@ -333,14 +366,19 @@ function updatePond(dt) {
 
 function moveMe(dt) {
   const k = isKiller(), max = MV.stamina, wet = P.swim; snd.y = P.y;
+  P.setT = Math.max(0, P.setT - dt); if (P.stopT > 0) P.stopT = Math.max(0, P.stopT - dt); else P.slowT = Math.max(0, P.slowT - dt);
+  if (P.cut && nowS() > P.cut.end) { P.cut = null; P.stopT = P.slowT = 0; } // máy chủ không xác nhận: dây đã đứt từ trước
   let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + T.mx, mz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + T.my;
-  const l = Math.hypot(mx, mz), frozen = S.me.locker >= 0 || S.me.act > 0 || !!P.climb; if (l > 1) { mx /= l; mz /= l; } if (frozen) mx = mz = 0;
+  const l = Math.hypot(mx, mz), frozen = S.me.locker >= 0 || S.me.act > 0 || P.setT > 0 || P.stopT > 0 || !!P.climb; if (l > 1) { mx /= l; mz /= l; } if (frozen) mx = mz = 0;
   const want = (keys.ShiftLeft || keys.ShiftRight || T.run) && l > 0.3 && !P.crouch && !frozen, run = want && !P.tired;
   P.st = clamp(P.st + (run ? -dt * (k ? MV.killerDrainK : 1) : dt * MV.staminaRegen * (k ? 1 : MV.hiderRegenK)), 0, max); if (P.st <= 0) P.tired = true; else if (P.st > max * 0.3) P.tired = false;
-  const sp = (P.crouch ? MV.crouch : run ? MV.run : MV.walk) * (k ? (run ? MV.killerRunK : MV.killerK) : 1) * (S.me.boost > 0 ? CFG.items.nuoc.speedK : 1) * (wet ? MV.pondK : 1) * (k && P.swing > 0.2 ? 0.7 : 1), s = Math.sin(P.a), c = Math.cos(P.a);
-  const ox = P.x, oz = P.z; if (mx || mz) [P.x, P.z] = MAP.slide(P.x, P.z, P.x + (mx * c + mz * s) * sp * dt, P.z + (mz * c - mx * s) * sp * dt, MV.radius, footY());
+  const sp = (P.crouch ? MV.crouch : run ? MV.run : MV.walk) * (k ? (run ? MV.killerRunK : MV.killerK) : 1) * (S.me.boost > 0 ? CFG.items.nuoc.speedK : 1) * (wet ? MV.pondK : 1) * (P.slowT > 0 ? CFG.trap.slowK : 1) * (k && P.swing > 0.2 ? 0.7 : 1), s = Math.sin(P.a), c = Math.cos(P.a);
+  const ox = P.x, oz = P.z, oy = P.y; if (mx || mz) [P.x, P.z] = MAP.slide(P.x, P.z, P.x + (mx * c + mz * s) * sp * dt, P.z + (mz * c - mx * s) * sp * dt, MV.radius, footY());
   P.speed = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3);
   updatePerch(dt); if (keys.Space) jump(); updateHeight(dt);
+  if (!k && S.phase === 'hunt' && S.me.locker < 0 && !P.climb && P.stopT <= 0 && traps.list.length) { // tự khựng ngay, không đợi máy chủ báo về
+    const w = traps.list.find((q) => MAP.crosses(q, { x: ox, y: oy, z: oz }, P)); if (w) { P.cut = { id: w.id, end: nowS() + 1.5 }; traps.cut(w.id); push(true); stumble(); }
+  }
   updatePond(dt);
   P.eye += ((P.crouch ? MV.eyeCrouch : MV.eye) - (wet ? MV.pondSink : 0) - P.eye) * Math.min(1, dt * 10); P.bob += P.speed * dt * 1.75;
   if (P.ground) { P.stepD += P.speed * dt; if (P.stepD > (run ? 2.1 : 1.5)) { P.stepD = 0; if (wet) snd.splash(P.x, P.z, run, true); else if (!P.crouch) snd.step(P.x, P.z, run, true); } }
@@ -418,9 +456,9 @@ function updateHud(dt, t) {
   if (sec !== lastTick) { lastTick = sec; if ((S.phase === 'free' && sec <= 5 && sec > 0) || (S.phase === 'hunt' && sec <= 10 && sec > 0)) snd.tick(); }
   if (bannerT && performance.now() > bannerT) { bannerT = 0; $('banner').classList.remove('on'); }
   // dấu chỉ chỗ máy cưa
-  const mk = $('mark'); if (S.saw) {
-    v3.set(S.saw.x, S.saw.y + 1.6, S.saw.z); const d = Math.round(Math.hypot(S.saw.x - camera.position.x, S.saw.z - camera.position.z)), at = floorName(S.saw.y); v3.project(camera); let x = v3.x, y = v3.y; if (v3.z > 1) { x = -x; y = -1; } const e = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.72, 1); x /= e; y /= e;
-    mk.style.display = 'block'; mk.style.transform = `translate(${(x * 0.5 + 0.5) * innerWidth}px,${(-y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%)`; mk.lastElementChild.textContent = `Máy cưa, ${d} m` + (at ? ', ' + at : '');
+  const mk = $('mark'), mo = S.saw || (S.alarm && nowS() < S.alarm.end && isKiller() ? S.alarm : null); if (mo) {
+    v3.set(mo.x, mo.y + 1.6, mo.z); const d = Math.round(Math.hypot(mo.x - camera.position.x, mo.z - camera.position.z)), at = floorName(mo.y); v3.project(camera); let x = v3.x, y = v3.y; if (v3.z > 1) { x = -x; y = -1; } const e = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.72, 1); x /= e; y /= e;
+    mk.style.display = 'block'; mk.style.transform = `translate(${(x * 0.5 + 0.5) * innerWidth}px,${(-y * 0.5 + 0.5) * innerHeight}px) translate(-50%,-50%)`; mk.lastElementChild.textContent = `${S.saw ? 'Máy cưa' : 'Bẫy sập'}, ${d} m` + (at ? ', ' + at : '');
   } else mk.style.display = 'none';
   renderInv(); renderScan(); { const b = S.me.alive ? S.me.blind || 0 : 0; $('ash').style.opacity = Math.min(1, b * 2.5); }
   $('hurt').style.opacity = S.me.alive && S.me.hp < CFG.saw.hits ? 1 : 0;
@@ -428,7 +466,8 @@ function updateHud(dt, t) {
   let html = ''; const key = (k) => (TOUCH ? '' : `<kbd>${k}</kbd>`); noteT -= dt;
   const canClimb = !!climbable(); if (TOUCH) $('tJump').textContent = canClimb ? 'Leo' : 'Nhảy';
   if (noteT > 0) html = noteTxt; else if (S.me.alive && S.phase !== 'end') {
-    const l = nearLocker(); if (S.me.locker >= 0) html = key('F') + 'Chui ra' + (isKiller() ? `, còn ${Math.max(0, Math.ceil(CFG.locker.killerMaxSec - S.me.lockT))} giây` : ''); else if (S.me.act > 0) html = 'Đang lục tìm…'; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && S.me.scan.d < 0) html = `Không có ai trong ${CFG.scan.range} m`; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && Math.abs(wrap(S.me.scan.a - P.a)) > 0.7) { const w = wrap(S.me.scan.a - P.a); html = 'Khói đỏ ở ' + (Math.abs(w) > 2.3 ? 'sau lưng' : w > 0 ? 'bên trái' : 'bên phải') + (Math.abs(S.me.scan.v) > 2 ? ', tầng ' + (S.me.scan.v > 0 ? 'trên' : 'dưới') : ''); } else if (isKiller() && S.me.scan && S.me.scan.left > 0 && Math.abs(S.me.scan.v) > 2) html = 'Người đó ở tầng ' + (S.me.scan.v > 0 ? 'trên' : 'dưới'); else if (l) html = isKiller() ? key('E') + 'Lục tìm' + (TOUCH ? '' : ' &nbsp; ' + key('F') + 'Tự nấp') : key('F') + 'Chui vào nấp'; else if (isKiller() && S.me.ready > 0) html = 'Máy cưa đang nổ máy ' + S.me.ready.toFixed(1);
+    const l = nearLocker(); if (S.me.locker >= 0) html = key('F') + 'Chui ra' + (isKiller() ? `, còn ${Math.max(0, Math.ceil(CFG.locker.killerMaxSec - S.me.lockT))} giây` : ''); else if (S.me.act > 0) html = 'Đang lục tìm…'; else if (P.setT > 0) html = 'Đang căng dây…'; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && S.me.scan.d < 0) html = `Không có ai trong ${CFG.scan.range} m`; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && Math.abs(wrap(S.me.scan.a - P.a)) > 0.7) { const w = wrap(S.me.scan.a - P.a); html = 'Khói đỏ ở ' + (Math.abs(w) > 2.3 ? 'sau lưng' : w > 0 ? 'bên trái' : 'bên phải') + (Math.abs(S.me.scan.v) > 2 ? ', tầng ' + (S.me.scan.v > 0 ? 'trên' : 'dưới') : ''); } else if (isKiller() && S.me.scan && S.me.scan.left > 0 && Math.abs(S.me.scan.v) > 2) html = 'Người đó ở tầng ' + (S.me.scan.v > 0 ? 'trên' : 'dưới'); else if (l) html = isKiller() ? key('E') + 'Lục tìm' + (TOUCH ? '' : ' &nbsp; ' + key('F') + 'Tự nấp') : key('F') + 'Chui vào nấp'; else if (isKiller() && S.me.ready > 0) html = 'Máy cưa đang nổ máy ' + S.me.ready.toFixed(1);
+    else if (span) html = TOUCH ? 'Chạm cuộn dây để căng bẫy' : key('R') + 'Căng dây bẫy'; else if (P.stopT > 0 || P.slowT > 0) html = 'Vướng dây, đang đi chậm';
     else if (S.me.heal > 0) html = `Đang băng bó, đứng yên ${Math.ceil(S.me.heal)} giây`; else if (S.me.boost > 0) html = `Tăng tốc ${Math.ceil(S.me.boost)} giây`; else if (P.perch > 0.5) html = `Chỗ này trơn, trượt xuống sau ${Math.max(1, Math.ceil(MV.perchSec - P.perch))} giây`; else if (canClimb) html = key('Space') + 'Leo lên';
   }
   if ($('prompt').innerHTML !== html) $('prompt').innerHTML = html;
@@ -453,7 +492,7 @@ function updateSaw(dt, t) {
 
 // Dịch sẵn mọi shader lúc mở trang: để tới khi sát nhân hay khói hiện ra lần đầu mới dịch thì khung hình khựng lại
 {
-  const k = new Actor('', '#fff'), g = new THREE.Group(), was = [scent.g, dropSaw, beam, dropGlow, mySaw].map((o) => [o, o.visible]); k.setKiller(true); k.setReveal(true); k.label.visible = true;
+  const k = new Actor('', '#fff'), g = new THREE.Group(), was = [scent.g, dropSaw, beam, dropGlow, mySaw, traps.ghost].map((o) => [o, o.visible]); k.setKiller(true); k.setReveal(true); k.label.visible = true;
   g.add(k.g); items.warm(g); scene.add(g); for (const [o] of was) o.visible = true;
   renderer.compile(scene, camera);
   for (const [o, v] of was) o.visible = v; scene.remove(g);
@@ -480,10 +519,10 @@ function frame(now) { requestAnimationFrame(frame); if (S.manual) return; frameT
 function tick(dt) {
   T0 += dt;
   if (playing()) { if (S.me.alive) moveMe(dt); updateActors(dt, T0); updatePads(dt); }
-  updateCamera(dt, T0); world.update(T0, dt, camera); updateSaw(dt, T0); items.update(dt, T0); { const s = S.me.scan; scent.update(dt, T0, !!s && s.left > 0 && s.d >= 0 && playing() && S.me.alive && S.me.locker < 0, P.x, P.z, s ? s.a : 0, s ? s.d : 0, CFG.scan.range, P.y); } if (playing()) updateHud(dt, T0);
+  updateCamera(dt, T0); world.update(T0, dt, camera); updateSaw(dt, T0); items.update(dt, T0); updateSpan(dt); traps.update(isKiller() && S.me.alive, P.setT > 0 ? null : span, T0); { const s = S.me.scan; scent.update(dt, T0, !!s && s.left > 0 && s.d >= 0 && playing() && S.me.alive && S.me.locker < 0, P.x, P.z, s ? s.a : 0, s ? s.d : 0, CFG.scan.range, P.y); } if (playing()) updateHud(dt, T0);
   snd.listen(camera.position, S.me.alive ? P.a : camera.rotation.y);
   ambT -= dt; if (ambT <= 0 && snd.ctx) { ambT = 0.7 + Math.random() * 1.6; const a = Math.random() * 6.28; snd.y = 0; if (Math.random() < 0.8 || !MAP.ponds.length) snd.cricket(camera.position.x + Math.cos(a) * 22, camera.position.z + Math.sin(a) * 22); else snd.frog(12, 22); }
 }
-if (/[?&]debug=1/.test(location.search)) window.__db = { get MAP() { return MAP; }, get world() { return world; }, useMap, S, P, keys, move: moveMe, camera, renderer, scene, tick, look, send, view, swing, act, scan, scent, useSlot, items, render: () => renderer.render(scene, camera) };
+if (/[?&]debug=1/.test(location.search)) window.__db = { get MAP() { return MAP; }, get world() { return world; }, useMap, S, P, keys, move: moveMe, camera, renderer, scene, tick, look, send, view, swing, act, scan, scent, useSlot, setTrap, traps, get span() { return span; }, items, render: () => renderer.render(scene, camera) };
 if (TOUCH) document.body.classList.add('touch');
 refreshScreens(); requestAnimationFrame(frame);
