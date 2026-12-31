@@ -75,7 +75,7 @@ function handle(ws, msg) {
     room.game.people.get(id).key = String(msg.key || '').slice(0, 60);
     room.clients.set(id, ws);
     ws.db = { room, id, chatT: 0, v: Number(msg.v) || 1 };
-    send(ws, { type: 'db:welcome', id, room: code });
+    send(ws, { type: 'db:welcome', id, room: code, ver: CONFIG.version });
     sendRoom(room);
     return;
   }
@@ -120,7 +120,7 @@ function resume(ws, room, msg) {
   const old = room.clients.get(id); // đường cũ có thể treo mà máy chủ chưa biết, ví dụ đổi từ wifi sang 4G
   if (old) { old.db = null; send(old, { type: 'db:replaced' }); if (old.close) old.close(); }
   room.held.delete(id); room.clients.set(id, ws); ws.db = { room, id, chatT: 0, v: Number(msg.v) || 1 };
-  send(ws, { type: 'db:welcome', id, room: room.code });
+  send(ws, { type: 'db:welcome', id, room: room.code, ver: CONFIG.version });
   if (Number(msg.q) !== p.seq) g.emit('fix', { to: id, x: p.x, y: p.y, z: p.z, a: p.a, seq: p.seq }); // bị dời chỗ trong lúc vắng mặt
   sendRoom(room);
   return true;

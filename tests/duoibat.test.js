@@ -437,7 +437,7 @@ test('phòng mạng: vào phòng, chủ phòng bắt đầu, thoát hết thì x
   const mk = () => ({ readyState: 1, OPEN: 1, out: [], send(s) { this.out.push(JSON.parse(s)); } });
   const a = mk(), b = mk();
   net.handle(a, { type: 'db:join', room: 'thu1', name: '<b>An</b>', id: 'a' }); net.handle(b, { type: 'db:join', room: 'THU1', name: 'Bình', id: 'b' });
-  const room = net.rooms.get('THU1'); assert.strictEqual(room.clients.size, 2);
+  const room = net.rooms.get('THU1'); assert.strictEqual(room.clients.size, 2); assert.match(CONFIG.version, /^\d+(\.\d+)+$/); assert.strictEqual(a.out.find((m) => m.type === 'db:welcome').ver, CONFIG.version);
   assert.ok(!a.out.find((m) => m.type === 'db:room').list[0].name.includes('<'));
   net.handle(b, { type: 'db:start' }); assert.strictEqual(room.game.phase, 'lobby');
   net.handle(a, { type: 'db:start' }); assert.strictEqual(room.game.phase, 'free');

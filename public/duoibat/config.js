@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
   const CONFIG = {
+    version: '1.7', // số phiên bản hiện ở góc phải trên. Mỗi lần đưa bản mới lên web thì tăng số này
     players: 6, // số người trong một trận (thật + máy)
     minHumansNoBots: 2, // tắt người chơi máy thì cần ít nhất từng này người thật
     freeSec: 30, // chạy tự do đầu trận

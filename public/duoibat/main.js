@@ -78,7 +78,7 @@ function sessionId() { let v = sessionStorage.getItem('duoibat.id'); if (!v) { v
 function leave() { S.wantOpen = false; S.joined = false; send({ type: 'db:leave' }); if (S.ws) S.ws.close(); S.phase = 'lobby'; S.result = null; clearActors(); if (document.pointerLockElement) document.exitPointerLock(); history.replaceState(null, '', location.pathname); items.clear(); refreshScreens(); }
 
 const on = {
-  'db:welcome'(m) { S.id = m.id; S.room = m.room; S.joined = true; $('err').textContent = ''; history.replaceState(null, '', '?room=' + m.room); refreshScreens(); },
+  'db:welcome'(m) { S.id = m.id; S.room = m.room; S.joined = true; showVersion(m.ver); $('err').textContent = ''; history.replaceState(null, '', '?room=' + m.room); refreshScreens(); },
   'db:replaced'() { leave(); $('err').textContent = 'Bạn đã vào phòng này ở một cửa sổ khác.'; },
   'db:error'(m) { if (S.joined) $('lobbyErr').textContent = m.message; else { S.wantOpen = false; S.ws.close(); $('err').textContent = m.message; } },
   'db:room'(m) { useMap(m.map); S.next = m.next; S.list = m.list; S.host = m.host; S.bots = m.bots; S.result = m.result; items.sync(m.items || []); renderRoster(); renderLobby(); },
@@ -141,6 +141,9 @@ function event(e) {
 }
 function flash(v) { const b = $('blood'); b.style.transition = 'none'; b.style.opacity = v; requestAnimationFrame(() => { b.style.transition = ''; b.style.opacity = 0; }); }
 function hideSound(i) { const l = MAP.lockers[i]; if (l.kind === 'tu') snd.door(l.x, l.z); else snd.rustle(l.x, l.z); }
+/** Số phiên bản ở góc phải. latest = bản máy chủ đang chạy; khác bản của trang này thì nhắc tải lại. */
+function showVersion(latest) { const old = !!latest && latest !== CFG.version; $('ver').textContent = 'v' + CFG.version + (old ? `, đã có bản v${latest}, hãy tải lại trang` : ''); $('ver').classList.toggle('old', old); }
+showVersion();
 function newRound() { clearActors(); P.st = MV.stamina; P.tired = false; P.crouch = false; S.watch = null; $('end').hidden = true; }
 function clearActors() { for (const m of S.ghosts.values()) m.dispose(scene); S.ghosts.clear(); for (const a of S.actors.values()) a.m.dispose(scene); S.actors.clear(); for (const c of S.corpses) c.dispose(scene); S.corpses = []; }
 
