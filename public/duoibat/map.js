@@ -1,4 +1,4 @@
-// ĐUỔI BẮT — bản đồ: xóm nhỏ (x từ -32 tới 32) kế bên rừng rậm (x từ 32 tới 96). Vật cản, chỗ nấp, điểm xuất phát, va chạm, tầm nhìn, tìm đường.
+// ĐUỔI BẮT — bản đồ "Xóm và rừng": xóm nhỏ (x từ -32 tới 32) kế bên rừng rậm (x từ 32 tới 96). Vật cản, chỗ nấp, điểm xuất phát; va chạm và tìm đường nằm ở mapcore.js.
 // Dùng chung cho máy chủ (require) và trình duyệt (thẻ script). x sang đông, z xuống nam, góc 0 nhìn về -z.
 (function (root) {
   'use strict';
@@ -50,7 +50,7 @@
   function hide(kind, x, z, dx, dz) {
     const o = HIDE[kind], out = o.r ? o.r + 0.5 : 0.95;
     if (o.r) circle(x, z, o.r, o.h, 'hide'); else box(x, z, dx ? 0.8 : 1.1, dx ? 1.1 : 0.8, o.h, 'hide');
-    lockers.push({ i: lockers.length, kind, x, z, dx, dz, sx: x + dx * out, sz: z + dz * out, eye: o.eye });
+    lockers.push({ i: lockers.length, kind, x, z, dx, dz, sx: x + dx * out, sz: z + dz * out, eye: o.eye, y: 0, look: kind === 'tu' ? 1.55 : 1.05 });
   }
   const lampSpots = [];
 
@@ -66,11 +66,8 @@
   circle(-9, 8, 1.1, 0.9, 'well');
   /** Ao sen: lội qua được nhưng chậm. */
   const ponds = [[8, 22, 4], [12, 22, 5], [16, 22, 4]].map(([x, z, r]) => ({ x, z, r }));
-  const inPond = (x, z) => ponds.some((o) => Math.hypot(x - o.x, z - o.z) < o.r);
   /** Lá sen đứng được, xếp thành đường nhảy: một đường tây sang đông, hai nhánh ra bờ bắc và bờ nam. */
   const pads = [[6.3, 22.6], [9.2, 21.2], [11.9, 22.8], [14.6, 21.3], [17.6, 22.5], [11.6, 19.4], [12.9, 25.3]].map(([x, z]) => ({ x, z, r: 0.75 }));
-  /** Số thứ tự lá sen dưới chân, -1 nếu không có. grace = phần châm chước ngoài mép lá. */
-  const padAt = (x, z, grace) => pads.findIndex((o) => Math.hypot(x - o.x, z - o.z) < o.r + grace);
   box(5, 5.5, 1.8, 1.1, 0.45, 'table'); box(-5.5, 3.5, 1.8, 0.6, 0.45, 'bench');
 
   // ---- Đình làng (mở mặt nam, có cửa hai bên) ----
@@ -156,188 +153,10 @@
   const pois = [[0, 7], [0, -9], [-9, 0], [9, 0], [0, -18], [-21, -12.5], [-22, 9], [21, -13], [23, 9], [-6, 24], [-24, -26], [16, -27], [26, 24], [-25, 27], [-20, 18.8], [2, 18], [27, -2], [-23, -1.5], [-10, -14], [0, -28], [-29, -18], [29.5, -20],
     [40, -3], [45, 14], [55, -2], [66, -10], [77, -10.5], [90, -14], [63, 6], [77, 11], [92, 14], [59, 17], [61, 29], [48, -17], [45, 23], [86, 29], [52, -29], [74, -29], [77, -15], [36, 28], [36, -19]].map(([x, z]) => ({ x, z }));
 
-  // ---------- Va chạm ----------
   /** Vật leo lên đứng được: mặt trên cao bao nhiêu. Vật không có trong bảng thì không leo được. */
-  const TOPS = { low: 1.5, fence: 1.25, table: 0.49, bench: 0.49, bed: 0.62, cart: 1.15, wood: 1.15, bricks: 1.1, coop: 1.4, buffalo: 1.4, log: 0.93, ruinwall: 0.95, jar: 1.13, rock: (o) => o.r * 1.35 };
-  const climbs = [...boxes, ...circles].filter((o) => TOPS[o.kind]);
-  for (const o of climbs) o.top = typeof TOPS[o.kind] === 'function' ? TOPS[o.kind](o) : TOPS[o.kind];
-  const over = (o, x, z, g) => (o.r ? Math.hypot(x - o.x, z - o.z) < o.r + g : Math.abs(x - o.x) < o.w / 2 + g && Math.abs(z - o.z) < o.d / 2 + g);
-  /** Độ cao mặt đứng dưới chân người đang ở độ cao y (0 là mặt đất). g = phần châm chước ngoài mép. */
-  function floorAt(x, z, y, g = 0.12) { let t = 0; for (const o of climbs) if (o.top > t && o.top <= y + 0.1 && over(o, x, z, g)) t = o.top; return t; }
-  /** Mặt cao nhất trong khoảng g quanh một điểm. */
-  const topNear = (x, z, g) => floorAt(x, z, Infinity, g);
-
-  /** Chỗ leo lên được ngay trước mặt (hướng a) của người đứng ở (x, y, z): {x, y, z} hoặc null. */
-  function climbAt(x, y, z, a, reach, ahead) {
-    const fx = -Math.sin(a), fz = -Math.cos(a);
-    for (let d = 0.3; d <= ahead; d += 0.1) {
-      const px = x + fx * d, pz = z + fz * d;
-      for (const o of climbs) {
-        if (o.top < y + 0.35 || o.top > y + reach || !over(o, px, pz, 0)) continue;
-        // lùi vào trong mép một chút cho đứng vững
-        let q;
-        if (o.r) { const R = Math.max(0, o.r - 0.3), l = Math.hypot(px - o.x, pz - o.z) || 1, k = Math.min(1, R / l); q = [o.x + (px - o.x) * k, o.z + (pz - o.z) * k]; } else {
-          const w = Math.max(0, o.w / 2 - 0.25), e = Math.max(0, o.d / 2 - 0.25); q = [Math.max(o.x - w, Math.min(o.x + w, px)), Math.max(o.z - e, Math.min(o.z + e, pz))];
-        }
-        const s = collide(q[0], q[1], 0.3, o.top);
-        if (Math.hypot(s[0] - q[0], s[1] - q[1]) < 0.02) return { x: q[0], y: o.top, z: q[1] };
-      }
-    }
-    return null;
-  }
-  /** Chỗ đặt chân gần nhất dưới đất khi trượt khỏi vật đang đứng ở (x, y, z). */
-  function slipSpot(x, y, z) {
-    const o = climbs.find((q) => Math.abs(q.top - y) < 0.1 && over(q, x, z, 0.15)), a0 = o ? Math.atan2(z - o.z, x - o.x) : 0;
-    for (let d = 0.4; d < 5; d += 0.2) for (let i = 0; i < 16; i++) {
-      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 8, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, s = collide(px, pz, 0.36, 0);
-      if (px > X0 && px < X1 && pz > Z0 && pz < Z1 && Math.hypot(s[0] - px, s[1] - pz) < 0.01 && sees({ x, y: y + 0.3, z }, { x: px, y: y + 0.3, z: pz })) return { x: px, y: 0, z: pz };
-    }
-    return { x, y: 0, z };
-  }
-  /** Tư thế lúc leo, k từ 0 tới 1: kéo người lên trước rồi mới bước vào. c = {x0,y0,z0,x1,y1,z1}. */
-  function climbPose(c, k) {
-    if (c.y1 < c.y0) { const f = Math.min(1, k / 0.5), g = Math.max(0, (k - 0.5) / 0.5); return { x: c.x0 + (c.x1 - c.x0) * f, y: c.y0 + (c.y1 - c.y0) * g * g, z: c.z0 + (c.z1 - c.z0) * f }; } // trượt xuống: ra khỏi mép rồi mới rơi
-    const u = Math.min(1, k / 0.7), f = Math.max(0, (k - 0.6) / 0.4), e = u * u * (3 - 2 * u);
-    return { x: c.x0 + (c.x1 - c.x0) * f, y: c.y0 + (c.y1 - c.y0) * e, z: c.z0 + (c.z1 - c.z0) * f };
-  }
-
-  /** Đẩy hình tròn bán kính r ra khỏi mọi vật cản. y = độ cao của chân: vật thấp hơn thì đi qua bên trên. Trả về [x, z]. */
-  function collide(x, z, r, y = 0) {
-    for (let k = 0; k < 3; k++) {
-      let hit = false;
-      for (const b of boxes) {
-        if (b.top <= y + 0.1) continue;
-        const cx = Math.max(b.x - b.w / 2, Math.min(b.x + b.w / 2, x)), cz = Math.max(b.z - b.d / 2, Math.min(b.z + b.d / 2, z));
-        let dx = x - cx, dz = z - cz; const d2 = dx * dx + dz * dz;
-        if (d2 >= r * r) continue;
-        hit = true;
-        if (d2 > 1e-9) { const d = Math.sqrt(d2); x = cx + dx / d * r; z = cz + dz / d * r; continue; }
-        // tâm nằm trong hộp: đẩy ra cạnh gần nhất
-        const l = x - (b.x - b.w / 2), rr = b.x + b.w / 2 - x, u = z - (b.z - b.d / 2), dn = b.z + b.d / 2 - z, m = Math.min(l, rr, u, dn);
-        if (m === l) x = b.x - b.w / 2 - r; else if (m === rr) x = b.x + b.w / 2 + r; else if (m === u) z = b.z - b.d / 2 - r; else z = b.z + b.d / 2 + r;
-      }
-      for (const c of circles) {
-        if (c.top <= y + 0.1) continue;
-        const dx = x - c.x, dz = z - c.z, R = c.r + r, d = Math.hypot(dx, dz);
-        if (d >= R - 1e-9) continue;
-        hit = true;
-        if (d < 1e-6) { x = c.x + R; continue; }
-        x = c.x + dx / d * R; z = c.z + dz / d * R;
-      }
-      if (!hit) break;
-    }
-    return [x, z];
-  }
-
-  /** Đi từ (x0,z0) tới (x1,z1) theo bước nhỏ, trượt dọc tường. */
-  function slide(x0, z0, x1, z1, r, y = 0) {
-    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.2));
-    let x = x0, z = z0; const dx = (x1 - x0) / n, dz = (z1 - z0) / n;
-    for (let i = 0; i < n; i++) [x, z] = collide(x + dx, z + dz, r, y);
-    return [x, z];
-  }
-
-  /** Có nhìn thấy nhau không: tia từ a tới b ({x,y,z} là vị trí mắt), vật thấp hơn tia thì không che. */
-  function sees(a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-    for (const o of boxes) {
-      if (o.h < Math.min(a.y, b.y)) continue;
-      let t0 = 0, t1 = 1;
-      for (const [p, d, lo, hi] of [[a.x, dx, o.x - o.w / 2, o.x + o.w / 2], [a.z, dz, o.z - o.d / 2, o.z + o.d / 2]]) {
-        if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) t0 = 2; continue; }
-        const u = (lo - p) / d, v = (hi - p) / d;
-        t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
-      }
-      if (t0 < t1 && Math.min(a.y + dy * t0, a.y + dy * t1) < o.h) return false;
-    }
-    const len2 = dx * dx + dz * dz || 1e-9;
-    for (const c of circles) {
-      if (c.h < Math.min(a.y, b.y)) continue;
-      const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.z - a.z) * dz) / len2));
-      if (Math.hypot(a.x + dx * t - c.x, a.z + dz * t - c.z) < c.r && a.y + dy * t < c.h) return false;
-    }
-    return true;
-  }
-
-  // ---------- Tìm đường (A* trên lưới 0,5 m) ----------
-  const CELL = 0.5, N = (X1 - X0) / CELL, NZ = (Z1 - Z0) / CELL, PAD = 0.4;
-  const free = new Uint8Array(N * NZ), wet = new Uint8Array(N * NZ), WET = 1 / 0.7; // lội nước lâu hơn nên máy cân nhắc đi vòng bờ
-  const wx = (i) => X0 + (i + 0.5) * CELL, wz = (j) => Z0 + (j + 0.5) * CELL;
-  const ix = (v) => Math.max(0, Math.min(N - 1, Math.floor((v - X0) / CELL))), iz = (v) => Math.max(0, Math.min(NZ - 1, Math.floor((v - Z0) / CELL)));
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) {
-    const [x, z] = [wx(i), wz(j)];
-    let ok = 1;
-    for (const b of boxes) if (Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2), Math.max(0, Math.abs(z - b.z) - b.d / 2)) < PAD) { ok = 0; break; }
-    if (ok) for (const c of circles) if (Math.hypot(x - c.x, z - c.z) < c.r + PAD) { ok = 0; break; }
-    free[j * N + i] = ok; wet[j * N + i] = inPond(x, z) ? 1 : 0;
-  }
-  function nearestFree(x, z) {
-    const ci = ix(x), cj = iz(z);
-    let best = -1, bd = Infinity;
-    for (let r = 0; r < 12; r++) {
-      for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
-        if (i < 0 || j < 0 || i >= N || j >= NZ || Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || !free[j * N + i]) continue;
-        const d = Math.hypot(wx(i) - x, wz(j) - z);
-        if (d < bd) { bd = d; best = j * N + i; }
-      }
-      if (best >= 0) return best;
-    }
-    return best;
-  }
-  function clearLine(x0, z0, x1, z1) {
-    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.2) || 1;
-    for (let k = 0; k <= n; k++) if (!free[iz(z0 + (z1 - z0) * k / n) * N + ix(x0 + (x1 - x0) * k / n)]) return false;
-    return true;
-  }
-  const G = new Float32Array(N * NZ), FROM = new Int32Array(N * NZ);
-  /** Đường đi [{x,z},...] từ (x0,z0) tới (x1,z1), hoặc null nếu không tới được. */
-  /** Đoạn thẳng giữa hai điểm trên bờ không được cắt ngang ao. */
-  function dryLine(a, b) {
-    if (inPond(a.x, a.z) || inPond(b.x, b.z)) return true;
-    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.5);
-    for (let i = 1; i < n; i++) if (inPond(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false;
-    return true;
-  }
-
-  function path(x0, z0, x1, z1) {
-    const s = nearestFree(x0, z0), e = nearestFree(x1, z1);
-    if (s < 0 || e < 0) return null;
-    G.fill(Infinity); FROM.fill(-1);
-    const ei = e % N, ej = (e / N) | 0;
-    const H = (k) => { const a = Math.abs(k % N - ei), b = Math.abs(((k / N) | 0) - ej); return Math.max(a, b) + 0.414 * Math.min(a, b); };
-    const heap = [[H(s), s]]; G[s] = 0;
-    const push = (n) => { heap.push(n); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[i], heap[c]] = [heap[c], heap[i]]; i = c; } } return top; };
-    let found = false;
-    while (heap.length) {
-      const [f, k] = pop();
-      if (k === e) { found = true; break; }
-      if (f > G[k] + H(k) + 1e-3) continue;
-      const i = k % N, j = (k / N) | 0;
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-        if (!di && !dj) continue;
-        const a = i + di, b = j + dj;
-        if (a < 0 || b < 0 || a >= N || b >= NZ || !free[b * N + a]) continue;
-        if (di && dj && (!free[j * N + a] || !free[b * N + i])) continue;
-        const n = b * N + a, g = G[k] + (di && dj ? 1.414 : 1) * (wet[n] ? WET : 1);
-        if (g < G[n]) { G[n] = g; FROM[n] = k; push([g + H(n), n]); }
-      }
-    }
-    if (!found) return null;
-    const pts = [];
-    for (let k = e; k >= 0; k = FROM[k]) pts.push({ x: wx(k % N), z: wz((k / N) | 0) });
-    pts.reverse();
-    // kéo thẳng những đoạn không vướng
-    const out = [pts[0]]; let a = 0;
-    while (a < pts.length - 1) {
-      let b = Math.min(pts.length - 1, a + 40);
-      while (b > a + 1 && !(clearLine(pts[a].x, pts[a].z, pts[b].x, pts[b].z) && dryLine(pts[a], pts[b]))) b--;
-      out.push(pts[b]); a = b;
-    }
-    return out;
-  }
-
-  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, climbs, floorAt, topNear, climbAt, climbPose, slipSpot, collide, slide, sees, path, nearestFree, indoors, ponds, inPond, pads, padAt };
+  const tops = { low: 1.5, fence: 1.25, table: 0.49, bench: 0.49, bed: 0.62, cart: 1.15, wood: 1.15, bricks: 1.1, coop: 1.4, buffalo: 1.4, log: 0.93, ruinwall: 0.95, jar: 1.13, rock: (o) => o.r * 1.35 };
+  const makeMap = typeof module !== 'undefined' && module.exports ? require('./mapcore') : root.DB_MAKE_MAP;
+  const MAP = makeMap({ id: 'lang', name: 'Xóm và rừng', X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, indoors, ponds, pads, tops });
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
-  else root.DB_MAP = MAP;
+  else (root.DB_MAPS = root.DB_MAPS || {}).lang = MAP;
 })(typeof window !== 'undefined' ? window : this);

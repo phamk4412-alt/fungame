@@ -15,7 +15,7 @@
    * không đều (có nhịp máy chủ nhận 0 gói, có nhịp 2 gói) thì tốc độ chiếu ra vẫn đều.
    */
   class Track {
-    constructor(seq) { this.seq = seq; this.list = []; this.delay = MIN_DELAY; this.rt = null; this.last = 0; this.gone = Infinity; this.ex = 0; this.ez = 0; }
+    constructor(seq, floor) { this.seq = seq; this.floor = floor; this.list = []; this.delay = MIN_DELAY; this.rt = null; this.last = 0; this.gone = Infinity; this.ex = 0; this.ez = 0; }
 
     /** head = giờ máy chủ ước tính lúc nhận mẫu. */
     push(t, q, head, slide) {
@@ -47,7 +47,8 @@
       if (d <= 0 || T < 0.03 || T > 0.5 || b.q[7]) return o;
       const v = (i) => (b.q[i] - a.q[i]) / T, vx = v(1), vz = v(3), c = Math.hypot(vx, vz) > VMAX ? 0 : 1, x = o.x + vx * d * c, z = o.z + vz * d * c;
       [o.x, o.z] = slide ? slide(o.x, o.z, x, z, 0.3, o.y) : [x, z];
-      if (o.y > 0.02 && Math.abs(v(2)) > 0.3) o.y = Math.max(0, o.y + v(2) * d - GRAVITY * d * d / 2); // đang nhảy thì rơi tiếp
+      if (this.floor && Math.abs(o.y - this.floor(b.q[1], b.q[3], b.q[2] + 0.1)) < 0.15) o.y = this.floor(o.x, o.z, o.y + 0.3); // đang đứng trên sàn hay cầu thang: bám theo mặt sàn
+      else if (o.y > 0.02 && Math.abs(v(2)) > 0.3) o.y = Math.max(0, o.y + v(2) * d - GRAVITY * d * d / 2); // đang nhảy thì rơi tiếp
       return o;
     }
 
@@ -60,8 +61,8 @@
   }
 
   class Playback {
-    /** slide(x0, z0, x1, z1, r, y) = hàm trượt theo vật cản của bản đồ, để lúc đoán không đi xuyên tường. */
-    constructor(slide) { this.slide = slide; this.reset(); }
+    /** slide(x0, z0, x1, z1, r, y) và floor(x, z, y) = hàm trượt theo vật cản và độ cao mặt sàn của bản đồ, để lúc đoán không đi xuyên tường hay lún cầu thang. */
+    constructor(slide, floor) { this.slide = slide; this.floor = floor; this.reset(); }
     reset() { this.tracks = new Map(); this.off = null; this.t = 0; }
 
     /** Nhận một ảnh chụp m vào lúc now. m.t là giờ máy chủ; mỗi dòng m.pl: [id, x, y, z, a, p, c, act, wet, tuổi của mẫu, seq]. */
@@ -75,7 +76,7 @@
       for (const q of m.pl) {
         here.add(q[0]);
         let tr = this.tracks.get(q[0]);
-        if (!tr || tr.seq !== q[10] || tr.gone < Infinity) this.tracks.set(q[0], tr = new Track(q[10])); // bị dời chỗ hoặc vừa chui ra: đường mới
+        if (!tr || tr.seq !== q[10] || tr.gone < Infinity) this.tracks.set(q[0], tr = new Track(q[10], this.floor)); // bị dời chỗ hoặc vừa chui ra: đường mới
         tr.push(m.t - (q[9] || 0), q, now - this.off, this.slide);
       }
       for (const [id, tr] of this.tracks) if (!here.has(id) && tr.gone === Infinity) tr.gone = m.t;

@@ -105,6 +105,7 @@
       searchLocker: 0.65, // thấy con mồi biến mất gần tủ thì mở tủ đó
       patrolLocker: 0.3, // đi ngang tủ thì mở thử
       hideFor: [7, 19],
+      byMap: { chungcu: { killerK: 0.96, chaseMemory: 5, patrolBias: 0.55 } }, // chỉnh riêng cho từng bản đồ: nhà nhiều tầng khó tìm người hơn
       maxItems: 1, // máy chỉ cầm từng này món, để phần còn lại cho người thật
     },
     colors: ['#c8452f', '#2f6f9f', '#d9a32b', '#4f8a4b', '#a3568f', '#d8d2c0', '#e0793a', '#5a5fae'],

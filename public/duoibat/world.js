@@ -1,7 +1,7 @@
 // ĐUỔI BẮT — dựng làng quê ban đêm bằng khối low-poly. Vật cản lấy từ map.js nên thấy gì là va đúng cái đó.
 import * as THREE from '../lachan/vendor/three.module.min.js';
 
-const MAP = window.DB_MAP;
+const MAP = window.DB_MAPS.lang;
 let seed = 11;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -136,7 +136,7 @@ function groundColor(x, z) {
 }
 const isGrass = (x, z) => groundColor(x, z).match(/^#(33|2c|3a33)/) !== null;
 
-function buildSky(scene) {
+export function buildSky(scene) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(150, 24, 12), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
@@ -194,14 +194,16 @@ function hideShape(kind, b, holes = true) {
   if (kind === 'rom') { b.cyl(1.25, 1.55, 1.9, 10, COL.straw, 0, 0.95, 0, 0, 0, 0, 0.16); b.add(new THREE.ConeGeometry(1.6, 1.7, 10), COL.strawDark, 0, 2.7, 0, 0, 0.3, 0, 0.16); hole(0.58, 0.72, 1.43, -0.15); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28; b.box(0.05, 0.4, 0.05, COL.strawDark, Math.cos(a) * 0.6, 0.72 + Math.sin(a) * 0.6, 1.5, 0.3, 0, a); } }
   if (kind === 'goc') { b.cyl(0.8, 1.15, 6, 9, '#4a3b2c', 0, 3, 0, 0, 0, 0, 0.18); for (let i = 0; i < 6; i++) { const a = i + 0.5; b.cyl(0.12, 0.5, 1.7, 5, '#4a3b2c', Math.cos(a) * 1.05, 0.5, Math.sin(a) * 1.05, Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5, 0.18); } b.cyl(0.1, 0.3, 2.2, 5, '#4a3b2c', 0.9, 5.2, 0, 0, 0, -0.9); b.cyl(0.08, 0.26, 1.8, 5, '#4a3b2c', -0.7, 5.6, 0.2, 0, 0, 0.8); hole(0.52, 0.95, 1.08, -0.06); hole(0.36, 1.45, 1.04, -0.06); leafBlob(b, 0, 6, 0, 0.8, COL.moss); }
   if (kind === 'bui') { for (let i = 0; i < 9; i++) { const a = i * 0.72, d = i < 8 ? 0.72 : 0; leafBlob(b, Math.cos(a) * d, 0.7 + (i % 3) * 0.32, Math.sin(a) * d - 0.1, 0.72, i % 2 ? COL.leaf : COL.leafDark); } hole(0.48, 0.62, 1.32, -0.1); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28; b.tri([Math.cos(a) * 0.4, 0.62 + Math.sin(a) * 0.4, 1.38], [Math.cos(a + 0.4) * 0.8, 0.62 + Math.sin(a + 0.4) * 0.8, 1.3], [Math.cos(a - 0.4) * 0.8, 0.62 + Math.sin(a - 0.4) * 0.8, 1.3], COL.leaf, 0.2); } }
+  if (kind === 'thung') { b.box(1.7, 0.95, 1.1, '#2f5c45', 0, 0.62, 0, 0, 0, 0, 0.1).box(1.78, 0.08, 1.18, '#244838', 0, 1.1, 0); for (const s of [-1, 1]) { b.box(0.84, 0.07, 1.16, '#1f3d30', s * 0.43, 1.3, -0.12, -0.24); b.box(0.1, 0.8, 0.06, '#244838', s * 0.6, 0.6, 0.56); b.cyl(0.11, 0.11, 0.1, 8, '#15181a', s * 0.7, 0.11, 0.35, 0, 0, 1.57); b.cyl(0.11, 0.11, 0.1, 8, '#15181a', s * 0.7, 0.11, -0.35, 0, 0, 1.57); } if (holes) b.box(1.5, 0.13, 0.05, '#060706', 0, 1.2, 0.56); }
+  if (kind === 'bon') { b.cyl(1.08, 1.08, 1.9, 16, '#8f999f', 0, 1.25, 0, 0, 0, 0, 0.05); for (const y of [0.45, 0.9, 1.35, 1.8]) b.cyl(1.12, 1.12, 0.07, 16, '#a9b3b8', 0, y, 0); b.cyl(0.35, 1.05, 0.3, 16, '#7c868c', 0, 2.33, 0); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78; b.box(0.12, 0.4, 0.12, '#4c4f50', Math.cos(a) * 0.8, 0.2, Math.sin(a) * 0.8); } if (holes) { b.box(0.85, 1.15, 0.06, '#060706', 0, 1.15, 1.07); b.box(0.85, 0.06, 0.6, '#7c868c', 0, 0.55, 1.35, 0.3); } }
   if (kind === 'hang') { const R = (r, x, y, z, c) => b.add(new THREE.DodecahedronGeometry(r, 0), c, x, y, z, x + 1, z * 2, y, 0.14); R(1.35, 0, 1.0, -0.45, COL.stone); R(0.85, -1.05, 0.6, 0.45, '#5f655f'); R(0.85, 1.05, 0.62, 0.4, '#666b64'); R(0.8, 0, 1.95, 0.35, '#5f655f'); b.box(1.5, 1.5, 0.3, '#2c2f2c', 0, 0.75, 0.75); hole(0.62, 0.78, 0.95); leafBlob(b, 0.2, 2.5, 0, 0.6, COL.moss); }
 }
 
 /** Mười chỗ nấp, mỗi chỗ có viền sáng; chỗ mình đang nấp thì ẩn đi để nhìn ra ngoài. */
-function buildHides(scene, mat) {
+export function buildHides(scene, mat, list) {
   const line = new THREE.MeshBasicMaterial({ color: '#ffb52e', side: THREE.BackSide, fog: false, toneMapped: false });
-  return MAP.lockers.map((l) => {
-    const g = new THREE.Group(); g.position.set(l.x, 0, l.z); g.rotation.y = Math.atan2(l.dx, l.dz); // mặt trước +z
+  return list.map((l) => {
+    const g = new THREE.Group(); g.position.set(l.x, l.y, l.z); g.rotation.y = Math.atan2(l.dx, l.dz); // mặt trước +z
     const doors = [], b = new Builder(); let shell, out;
     if (l.kind === 'tu') {
       const tint = ['#6b4227', '#5d4632', '#6f3a2a', '#4d4a38'][l.i % 4];
@@ -217,17 +219,17 @@ function buildHides(scene, mat) {
       shell = b.mesh(mat); out = new THREE.Mesh(new THREE.BoxGeometry(1.27, 2.2, 0.94), line); out.position.y = 1.08;
     } else {
       hideShape(l.kind, b); shell = b.mesh(mat);
-      const o = new Builder(); hideShape(l.kind, o, false); const geo = o.mesh(mat).geometry, h = { rom: 1.5, goc: 3, bui: 0.9, hang: 1.2 }[l.kind]; geo.translate(0, -h, 0);
-      out = new THREE.Mesh(geo, line); out.position.y = h; const k = { rom: 1.06, goc: 1.1, bui: 1.08, hang: 1.07 }[l.kind]; out.scale.set(k, l.kind === 'goc' ? 1.02 : k, k);
+      const o = new Builder(); hideShape(l.kind, o, false); const geo = o.mesh(mat).geometry, h = { rom: 1.5, goc: 3, bui: 0.9, hang: 1.2, thung: 0.7, bon: 1.25 }[l.kind]; geo.translate(0, -h, 0);
+      out = new THREE.Mesh(geo, line); out.position.y = h; const k = { rom: 1.06, goc: 1.1, bui: 1.08, hang: 1.07, thung: 1.08, bon: 1.07 }[l.kind]; out.scale.set(k, l.kind === 'goc' ? 1.02 : k, k);
     }
     const halo = glow('#ffd36a', 3.2, 0.3); halo.position.set(0, 1.1, 0.7); g.add(shell, out, halo); scene.add(g);
     return { g, doors, out, halo, shell, openT: 0 };
   });
 }
 
-/** Dựng toàn cảnh. Trả về các phần cần cập nhật mỗi khung hình. */
-export function buildWorld(scene) {
-  scene.fog = new THREE.FogExp2('#16212e', 0.021);
+/** Dựng toàn cảnh vào một nhóm riêng (root) để đổi bản đồ được. Trả về các phần cần cập nhật mỗi khung hình. */
+export function buildVillage() {
+  const scene = new THREE.Group(), fog = new THREE.FogExp2('#16212e', 0.021);
   const { dome, moonDir } = buildSky(scene);
   scene.add(new THREE.HemisphereLight('#86a3c4', '#4a4230', 1.9));
   const moon = new THREE.DirectionalLight('#b9d0ea', 2.5);
@@ -360,9 +362,11 @@ export function buildWorld(scene) {
   const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
   const flies = new THREE.Points(fg, new THREE.PointsMaterial({ map: GLOW, color: '#c8e87a', size: 0.16, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); scene.add(flies);
 
-  const lockers = buildHides(scene, mat);
+  const lockers = buildHides(scene, mat, MAP.lockers);
   return {
-    lockers, moon,
+    root: scene, fog, lockers, moon,
+    /** Góc máy quay sau màn hình chờ. */
+    menu(cam, t, touch) { const a = -0.12 + Math.sin(t * 0.08) * 0.2; cam.position.set(Math.sin(a) * 13, 2.6, Math.cos(a) * 13); cam.lookAt(0, 3.2, -4); cam.rotateY(touch ? 0 : 0.32); },
     openLocker(i) { lockers[i].openT = 0.75; },
     /** Lá sen thứ i lún xuống: k từ 0 (nổi) tới 1 (chìm). */
     sinkPad(i, k) { pads[i].position.y = 0.08 - k * 0.13; pads[i].rotation.z = k * 0.12; },
