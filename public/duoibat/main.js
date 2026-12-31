@@ -5,6 +5,7 @@ import { Actor, makeSaw } from './actors.js';
 import { Sound } from './audio.js';
 import { ITEMS, ItemView } from './items.js';
 
+const { Playback, glide } = window.DB_PLAYBACK;
 const CFG = window.DB_CONFIG, MAP = window.DB_MAP, MV = CFG.move;
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -35,7 +36,8 @@ const mySaw = makeSaw(); mySaw.visible = false; mySaw.scale.setScalar(0.78); myS
 const snd = new Sound(); snd.setVolume(opt.vol);
 
 // ---------- Trạng thái ----------
-const S = { ws: null, id: null, room: '', list: [], host: null, bots: true, result: null, joined: false, wantOpen: false, phase: 'lobby', left: 0, killer: null, on: false, saw: null, est: 0, snaps: [], me: { alive: false, locker: -1, act: 0, ready: 0, cd: 0 }, actors: new Map(), corpses: [], watch: null };
+const S = { ws: null, id: null, room: '', list: [], host: null, bots: true, result: null, joined: false, wantOpen: false, phase: 'lobby', left: 0, killer: null, on: false, saw: null, me: { alive: false, locker: -1, act: 0, ready: 0, cd: 0 }, actors: new Map(), corpses: [], watch: null };
+const view = new Playback(), nowS = () => performance.now() / 1000; // hình ảnh người khác, chiếu trễ một chút cho mượt
 const P = { x: 0, y: 0, z: 9, vy: 0, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, swim: false, pad: -1, padT: 0, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0 };
 const keys = {}; let locked = false, paused = false, chatting = false, sendT = 0, bannerT = 0, heartT = 0, lastTick = -1, ambT = 3;
 const isKiller = () => S.killer === S.id;
@@ -45,21 +47,27 @@ const playing = () => S.joined && S.phase !== 'lobby';
 // ---------- Mạng ----------
 const send = (m) => { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(m)); };
 function connect() {
+  S.heard = nowS();
   const ws = S.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => { $('lost').hidden = true; send({ type: 'db:join', room: S.room, name: store.get('name', ''), id: sessionId(), color: store.get('color', CFG.colors[0]) }); };
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); const f = on[m.type]; if (f) f(m); };
-  ws.onclose = () => { if (S.ws !== ws || !S.wantOpen) return; $('lost').hidden = false; setTimeout(() => { if (S.wantOpen) connect(); }, 1500); };
+  ws.onopen = () => { $('lost').hidden = true; send({ type: 'db:join', room: S.room, name: store.get('name', ''), id: sessionId(), key: sessionKey(), q: P.seq, color: store.get('color', CFG.colors[0]) }); };
+  ws.onmessage = (e) => { if (S.ws !== ws) return; const m = JSON.parse(e.data); const f = on[m.type]; if (f) f(m); };
+  ws.onclose = () => { if (S.ws !== ws || !S.wantOpen) return; $('lost').hidden = false; setTimeout(() => { if (S.wantOpen && S.ws === ws) connect(); }, 700); };
 }
+// đường truyền treo im lặng (đổi wifi, 4G yếu): không nghe gì 5 giây thì tự nối lại, nhân vật vẫn được giữ
+setInterval(() => { if (S.wantOpen && S.joined && !document.hidden && S.ws.readyState === 1 && nowS() - S.heard > 5) { const old = S.ws; $('lost').hidden = false; connect(); old.close(); } }, 1000);
+addEventListener('pagehide', () => send({ type: 'db:leave' }));
+function sessionKey() { let v = sessionStorage.getItem('duoibat.key'); if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); sessionStorage.setItem('duoibat.key', v); } return v; }
 function sessionId() { let v = sessionStorage.getItem('duoibat.id'); if (!v) { v = 'p' + Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('duoibat.id', v); } return v; }
 function leave() { S.wantOpen = false; S.joined = false; send({ type: 'db:leave' }); if (S.ws) S.ws.close(); S.phase = 'lobby'; S.result = null; clearActors(); if (document.pointerLockElement) document.exitPointerLock(); history.replaceState(null, '', location.pathname); items.clear(); refreshScreens(); }
 
 const on = {
   'db:welcome'(m) { S.id = m.id; S.room = m.room; S.joined = true; $('err').textContent = ''; history.replaceState(null, '', '?room=' + m.room); refreshScreens(); },
+  'db:replaced'() { leave(); $('err').textContent = 'Bạn đã vào phòng này ở một cửa sổ khác.'; },
   'db:error'(m) { if (S.joined) $('lobbyErr').textContent = m.message; else { S.wantOpen = false; S.ws.close(); $('err').textContent = m.message; } },
   'db:room'(m) { S.list = m.list; S.host = m.host; S.bots = m.bots; S.result = m.result; items.sync(m.items || []); renderRoster(); renderLobby(); },
   'db:snap'(m) {
-    if (!S.est || Math.abs(m.t - S.est) > 1) S.est = m.t; else S.est += (m.t - S.est) * 0.1;
-    const old = S.phase; S.snaps.push(m); if (S.snaps.length > 30) S.snaps.shift();
+    view.push(m, nowS()); S.heard = nowS();
+    const old = S.phase;
     const oldK = S.killer; S.phase = m.ph; S.left = m.left; S.killer = m.k; if (oldK !== m.k) renderRoster(); S.on = m.on; S.saw = m.saw;
     if (old !== m.ph) { refreshScreens(); if (m.ph === 'free') newRound(); }
   },
@@ -181,7 +189,12 @@ function setPause(v) { paused = v; $('pause').hidden = !v; if (v) for (const k i
 // ---------- Điều khiển ----------
 function lock() { try { const r = $('gl').requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch { /* trình duyệt không cho */ } }
 document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === $('gl'); if (locked && !l && playing() && !chatting) setPause(true); locked = l; });
-addEventListener('mousemove', (e) => { if (locked) look(e.movementX, e.movementY, 0.0022); });
+// Chrome trên Windows thỉnh thoảng báo một cú chuột nhảy vài trăm điểm dù tay không động: bỏ cú lẻ đó để góc nhìn không quay loạn
+let lastMove = { t: 0, d: 0 };
+addEventListener('mousemove', (e) => {
+  if (!locked) return; const d = Math.max(Math.abs(e.movementX), Math.abs(e.movementY)), t = performance.now(), spike = d > 220 && t - lastMove.t < 60 && lastMove.d < d / 6;
+  lastMove = { t, d: spike ? 0 : d }; if (!spike) look(e.movementX, e.movementY, 0.0022);
+});
 function look(dx, dy, k) {
   P.a = wrap(P.a - dx * k * opt.sens); P.p = clamp(P.p - dy * k * opt.sens, -1.45, 1.45);
   if (S.me.locker >= 0) { P.a = P.baseA + clamp(wrap(P.a - P.baseA), -0.75, 0.75); P.p = clamp(P.p, -0.5, 0.5); }
@@ -211,7 +224,7 @@ $('chatForm').onsubmit = (e) => { e.preventDefault(); const t = $('chatIn').valu
 function act(mode) { if (S.me.alive) send({ type: 'db:locker', mode }); }
 function swing() {
   if (!isKiller() || !S.me.alive || S.me.locker >= 0 || S.me.ready > 0 || S.me.act > 0 || S.me.cd > 0 || P.swing > 0.05 || S.phase !== 'hunt') return;
-  P.swing = 1; push(true); send({ type: 'db:swing', a: P.a, t: S.est - 0.1 });
+  P.swing = 1; push(true); send({ type: 'db:swing', a: P.a, t: view.rt });
 }
 function cycleWatch(d) { const ids = [...S.actors.keys()]; if (!ids.length) return; const i = ids.indexOf(S.watch); S.watch = ids[(i + d + ids.length) % ids.length]; }
 
@@ -264,20 +277,19 @@ function moveMe(dt) {
 
 // ---------- Người khác ----------
 function updateActors(dt, t) {
-  const rt = S.est - 0.1, sn = S.snaps; let a = sn[sn.length - 2], b = sn[sn.length - 1];
-  for (let i = sn.length - 1; i > 0; i--) if (sn[i - 1].t <= rt) { a = sn[i - 1]; b = sn[i]; break; }
-  const seen = new Set(); if (b) {
-    const k = a ? clamp((rt - a.t) / (b.t - a.t || 1), 0, 1.3) : 1;
+  const pr = view.pair(nowS()), seen = new Set(); if (pr) {
+    const { a, b, k } = pr;
     for (const q of b.pl) {
       const id = q[0]; if (id === S.id) continue; seen.add(id);
       let o = S.actors.get(id); const inf = S.list.find((p) => p.id === id); if (!inf) continue;
       if (!inf.alive) continue;
       if (!o) { o = { m: new Actor(inf.name, inf.color), x: q[1], y: q[2], z: q[3], a: q[4], p: q[5], c: 0, sd: 0, v: 0 }; S.actors.set(id, o); scene.add(o.m.g); }
-      const w = a && a.pl.find((r) => r[0] === id) || q, far = Math.hypot(q[1] - w[1], q[3] - w[3]) > 3;
-      const x = far ? q[1] : w[1] + (q[1] - w[1]) * k, z = far ? q[3] : w[3] + (q[3] - w[3]) * k, v = Math.hypot(x - o.x, z - o.z) / Math.max(dt, 1e-3);
+      const w = a && a.pl.find((r) => r[0] === id) || q, ox = o.x, oz = o.z;
+      glide(o, w[1] + (q[1] - w[1]) * k, w[3] + (q[3] - w[3]) * k, dt);
+      const x = o.x, z = o.z, v = Math.hypot(x - ox, z - oz) / Math.max(dt, 1e-3);
       const wet = !!q[8]; o.sink = (o.sink || 0) + ((wet ? MV.pondSink : 0) - (o.sink || 0)) * Math.min(1, dt * 8);
       o.v += (Math.min(v, 8) - o.v) * Math.min(1, dt * 10); o.sd += Math.min(v, 8) * dt; if (o.sd > (o.v > 4 ? 2.1 : 1.5) && (wet || !q[6])) { o.sd = 0; if (o.v > 1) { if (wet) snd.splash(x, z, o.v > 3, false); else snd.step(x, z, o.v > 4.2, false); } }
-      o.x = x; o.z = z; o.y = w[2] + (q[2] - w[2]) * k; o.a = w[4] + wrap(q[4] - w[4]) * k; o.p = q[5]; o.c = q[6];
+      o.y = w[2] + (q[2] - w[2]) * k; o.a = w[4] + wrap(q[4] - w[4]) * k; o.p = q[5]; o.c = q[6];
       o.m.setKiller(id === S.killer); o.m.g.position.set(o.x, o.y - o.sink, o.z); o.m.g.rotation.y = o.a; o.m.update(dt, o.v, o.p, o.c, q[7], t);
       const d = Math.hypot(x - camera.position.x, z - camera.position.z); o.m.label.material.opacity = clamp((15 - d) / 4, 0, 1) * (o.c ? 0 : 1); if (id === S.watch) o.m.label.material.opacity = 0;
     }
@@ -368,12 +380,12 @@ let last = performance.now(), T0 = 0;
 function frame(now) { requestAnimationFrame(frame); if (S.manual) return; tick(Math.min(0.1, (now - last) / 1000)); last = now; renderer.render(scene, camera); }
 /** Một khung hình (tách riêng để kiểm thử gọi được). */
 function tick(dt) {
-  T0 += dt; S.est += dt;
+  T0 += dt;
   if (playing()) { if (S.me.alive) moveMe(dt); updateActors(dt, T0); updatePads(dt); }
   updateCamera(dt, T0); world.update(T0, dt, camera); updateSaw(dt, T0); items.update(dt, T0); if (playing()) updateHud(dt, T0);
   snd.listen(camera.position, S.me.alive ? P.a : camera.rotation.y);
   ambT -= dt; if (ambT <= 0 && snd.ctx) { ambT = 0.7 + Math.random() * 1.6; const a = Math.random() * 6.28; if (Math.random() < 0.8) snd.cricket(camera.position.x + Math.cos(a) * 22, camera.position.z + Math.sin(a) * 22); else snd.frog(12, 22); }
 }
-if (/[?&]debug=1/.test(location.search)) window.__db = { S, P, keys, camera, renderer, scene, tick, look, send, swing, act, useSlot, items, render: () => renderer.render(scene, camera) };
+if (/[?&]debug=1/.test(location.search)) window.__db = { S, P, keys, camera, renderer, scene, tick, look, send, view, swing, act, useSlot, items, render: () => renderer.render(scene, camera) };
 if (TOUCH) document.body.classList.add('touch');
 refreshScreens(); requestAnimationFrame(frame);

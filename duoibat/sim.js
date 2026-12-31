@@ -52,7 +52,7 @@ class Game {
   get survivors() { return this.alive.filter((p) => p.id !== this.killerId); }
 
   newPerson(id, name, color, bot) {
-    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, lastT: this.t, trail: [], pathT: 0, swim: false, pad: -1, padN: 0, airN: 0, airY: 0, airFall: false, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
+    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, quota: 0, lastT: this.t, trail: [], pathT: 0, swim: false, pad: -1, padN: 0, airN: 0, airY: 0, airFall: false, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
   }
 
   /** Thêm người thật. Vào giữa trận thì xem tới trận sau. Trả về false nếu phòng đủ người. */
@@ -117,7 +117,7 @@ class Game {
   /** Máy chủ dời người chơi (xuất phát, vào/ra tủ); máy khách phải nhận vị trí này. */
   place(p, x, z, a) {
     p.x = x; p.z = z; p.y = 0; if (a !== undefined) p.a = a;
-    p.budget = 0.5; p.lastT = this.t; p.seq++; p.hist = []; p.trail = []; p.pathT = 0; p.swim = false; p.pad = -1; p.padN = p.airN = p.airY = 0; p.airFall = false;
+    p.budget = p.quota = 0.5; p.lastT = this.t; p.seq++; p.hist = []; p.trail = []; p.pathT = 0; p.swim = false; p.pad = -1; p.padN = p.airN = p.airY = 0; p.airFall = false;
     if (!p.bot) this.emit('fix', { to: p.id, x, z, a: p.a, seq: p.seq });
   }
 
@@ -143,9 +143,11 @@ class Game {
   /** Đi theo đường người chơi đã báo, không nhanh hơn tốc độ cho phép và không xuyên tường. */
   follow(p) {
     const max = M.run * (p.id === this.killerId ? M.killerK : 1) * this.boostK(p) * this.pondK(p) * M.slack;
-    p.budget = Math.min(max * M.stallSec, p.budget + (this.t - p.lastT) * max); p.lastT = this.t;
-    while (p.trail.length && p.budget > 1e-6) {
-      const [tx, tz, ty] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), k = d > p.budget ? p.budget / d : 1;
+    const dt = this.t - p.lastT; p.lastT = this.t;
+    p.budget = Math.min(max * M.stallSec, p.budget + dt * max);
+    p.quota = Math.min(max * M.catchUp * 0.1, p.quota + dt * max * M.catchUp); // trong một khoảnh khắc chỉ đi được một đoạn ngắn
+    while (p.trail.length && p.budget > 1e-6 && p.quota > 1e-6) {
+      const [tx, tz, ty] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), can = Math.min(p.budget, p.quota), k = d > can ? can / d : 1;
       const r = M.radius - 0.05, full = MAP.slide(p.x, p.z, tx, tz, r);
       if (Math.hypot(full[0] - tx, full[1] - tz) > 0.5) { // vướng tường: tìm đường vòng tới chỗ người chơi đang đứng
         if (this.t < p.pathT) return;
@@ -154,7 +156,7 @@ class Game {
         p.trail = way ? way.slice(1).map((n) => [n.x, n.z, 0]) : [];
         continue;
       }
-      p.budget = k < 1 ? 0 : p.budget - d; // gán thẳng 0: số lẻ làm tròn có thể lặp mãi không hết
+      p.budget -= Math.min(d, can); p.quota = k < 1 ? 0 : p.quota - d; // gán thẳng 0: số lẻ làm tròn có thể lặp mãi không hết
       [p.x, p.z] = k === 1 ? full : MAP.slide(p.x, p.z, p.x + (tx - p.x) * k, p.z + (tz - p.z) * k, r);
       if (k === 1) { p.trail.shift(); this.touchPond(p, ty); }
     }

@@ -199,7 +199,7 @@ test('ao: lội qua được, chậm 30% cho cả hai phe; máy cưa có tỉ l�
 });
 
 test('lá sen: đứng dưới 1 giây thì khô, quá thì rơi; rơi rồi phải lên bờ mới đứng lại được; đi bộ xuống ao là lội', () => {
-  const g = humansGame(2), p = g.people.get('p0'), [a, b] = MAP.pads, on = (o, y = 0) => { p.budget = 9; g.setPos('p0', { x: o.x, y, z: o.z, a: 0, p: 0, c: 0, q: p.seq }); }, stay = (o, n) => { for (let i = 0; i < n; i++) on(o); };
+  const g = humansGame(2), p = g.people.get('p0'), [a, b] = MAP.pads, on = (o, y = 0) => { p.x = o.x; p.z = o.z; g.setPos('p0', { x: o.x, y, z: o.z, a: 0, p: 0, c: 0, q: p.seq }); }, stay = (o, n) => { for (let i = 0; i < n; i++) on(o); };
   const bank = { x: 3, z: 22 }; g.place(p, bank.x, bank.z, 0);
   on({ x: 5, z: 22 }, 0.7); stay(a, 19); assert.ok(!p.swim); on({ x: 7.7, z: 22 }, 0.7); stay(b, 19); assert.ok(!p.swim); assert.strictEqual(g.pondK(p), 1);
   stay(b, 10); assert.ok(p.swim); assert.strictEqual(g.pondK(p), CONFIG.move.pondK);
@@ -303,4 +303,33 @@ test('phòng mạng: vào phòng, chủ phòng bắt đầu, thoát hết thì x
   net.tick(room, room.clock + 50); assert.strictEqual(b.out.filter((m) => m.type === 'db:snap').pop().pl.length, 6);
   for (const junk of [{ type: 'db:s' }, { type: 'db:swing', a: 'x' }, { type: 'db:locker', mode: {} }, { type: 'db:chat', text: null }, { type: 'db:la' }]) net.handle(a, junk);
   net.close(a); net.close(b); assert.ok(!net.rooms.has('THU1'));
+});
+
+test('rớt mạng: giữ nhân vật, nối lại đúng khoá thì chơi tiếp chỗ cũ; sai khoá không cướp được; quá lâu thì bỏ', () => {
+  const mk = () => ({ readyState: 1, OPEN: 1, out: [], closed: false, send(s) { this.out.push(JSON.parse(s)); }, close() { this.closed = true; } });
+  const join = (id, key, q) => { const w = mk(); net.handle(w, { type: 'db:join', room: 'thu2', name: id, id, key, q }); return w; };
+  const a = join('a', 'ka'); join('b', 'kb'); net.handle(a, { type: 'db:start' });
+  const room = net.rooms.get('THU2'), g = room.game, p = g.people.get('a'), n = g.people.size; g.events.length = 0;
+  net.close(a); assert.ok(p.alive); assert.strictEqual(g.people.get('a'), p);
+  const thief = join('a', 'xx'); assert.notStrictEqual(thief.db.id, 'a'); net.close(thief, true);
+  const x = p.x, seq = p.seq, a2 = join('a', 'ka', seq); assert.strictEqual(a2.db.id, 'a'); assert.ok(p.alive); assert.strictEqual(p.x, x); assert.strictEqual(g.people.size, n);
+  assert.ok(!g.events.some((e) => e.type === 'fix' && e.to === 'a')); // không bị dời chỗ
+  const a3 = join('a', 'ka', seq - 1); assert.ok(a2.closed); assert.strictEqual(a2.db, null); assert.ok(g.events.some((e) => e.type === 'fix' && e.to === 'a')); // đường cũ treo thì thay thế
+  net.close(a2); assert.strictEqual(room.clients.get('a'), a3);
+  net.close(a3); net.dropHeld(room, performance.now() + CONFIG.holdSec * 1000 + 1); assert.ok(!g.people.has('a'));
+  for (const w of [...room.clients.values()]) net.close(w, true); assert.ok(!net.rooms.has('THU2'));
+});
+
+test('hình ảnh người khác: gói tin tới dồn cục hay đứt quãng vẫn lướt mượt, không nhảy cóc', () => {
+  const { Playback, glide } = require('../public/duoibat/playback'), v = CONFIG.move.run;
+  for (const [stall, jit] of [[0, 0.02], [0, 0.2], [0.5, 0.02], [1.5, 0.02]]) {
+    const pb = new Playback(), o = { x: 0, z: 0 }, q = []; let last = 0, sent = 0, max = 0, r = 1;
+    for (let f = 0; f < 60 * 27; f++) {
+      const now = f / 60; r = (r * 16807) % 2147483647;
+      if (now >= sent) { const hold = stall && now % 8 > 4 && now % 8 < 4 + stall ? 4 + stall - now % 8 : 0; last = Math.max(last, now + 0.05 + hold + jit * r / 2147483647); q.push([last, { t: 100 + sent, x: sent * v }]); sent += DT; }
+      while (q.length && q[0][0] <= now) pb.push(q.shift()[1], now);
+      const s = pb.pair(now); if (!s) continue; const x0 = o.x; if (f < 30) { o.x = s.b.x; continue; } glide(o, s.a.x + (s.b.x - s.a.x) * s.k, 0, 1 / 60); max = Math.max(max, Math.abs(o.x - x0));
+    }
+    assert.ok(max < 0.25, 'nhảy ' + max); assert.ok(sent * v - o.x < v, 'trễ ' + (sent * v - o.x));
+  }
 });

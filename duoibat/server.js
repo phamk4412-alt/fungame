@@ -1,10 +1,11 @@
 // Mạng cho "Đuổi Bắt": tin nhắn WebSocket có type bắt đầu bằng "db:".
-//   Client gửi: db:join {room, name, id, color}; db:start; db:bots {on}; db:s {x,y,z,a,p,c,q} (20 lần/giây, q = số thứ tự lần dời chỗ);
+//   Client gửi: db:join {room, name, id, color, key, q} (key = khoá riêng để nối lại); db:start; db:bots {on}; db:s {x,y,z,a,p,c,q} (20 lần/giây, q = số thứ tự lần dời chỗ);
 //               db:swing {a, t}; db:locker {mode}; db:use {i, a}; db:chat {text}; db:leave; db:ping {c}
 //   Server gửi: db:welcome {id, room}; db:room {list, host, bots, round, items}; db:snap {...}; db:me {...}; db:ev {list}; db:chat {name, text}; db:error {message}
 'use strict';
 const crypto = require('crypto');
 const { Game } = require('./sim');
+const CONFIG = require('../public/duoibat/config');
 
 const TICK = 0.05;
 const MAX_CATCHUP = 40; // số nhịp chạy bù tối đa một lần khi máy chủ bị khựng
@@ -28,6 +29,7 @@ function sendRoom(room) {
 /** Một nhịp phòng: mô phỏng, gửi sự kiện, ảnh chụp chung và trạng thái riêng. */
 function tick(room, now = performance.now()) {
   const g = room.game;
+  if (room.held.size) { dropHeld(room, now); if (!rooms.has(room.code)) return; }
   // Đi theo đồng hồ thật: hẹn giờ của máy chủ có thể trễ, thiếu nhịp nào thì chạy bù nhịp đó.
   if (room.clock === undefined) room.clock = now - TICK * 1000;
   let n = Math.floor((now - room.clock) / (TICK * 1000) + 0.2);
@@ -51,20 +53,22 @@ function tick(room, now = performance.now()) {
 function handle(ws, msg) {
   if (msg.type === 'db:ping') { send(ws, { type: 'db:pong', c: Number(msg.c) || 0 }); return; }
   if (msg.type === 'db:join') {
-    close(ws);
+    close(ws, true);
     const code = cleanCode(msg.room);
     let room = rooms.get(code);
     if (!room) {
-      room = { code, game: new Game(), clients: new Map(), ver: -1 };
+      room = { code, game: new Game(), clients: new Map(), ver: -1, held: new Map() };
       room.timer = setInterval(() => tick(room), TICK * 1000);
       rooms.set(code, room);
     }
+    if (resume(ws, room, msg)) return;
     let id = String(msg.id || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40);
-    if (!id || id.startsWith('bot') || room.clients.has(id)) id = crypto.randomUUID();
+    if (!id || id.startsWith('bot') || room.game.people.has(id)) id = crypto.randomUUID();
     if (!room.game.addHuman(id, cleanName(msg.name), cleanColor(msg.color))) {
       send(ws, { type: 'db:error', message: 'Phòng đã đủ 6 người, hãy nhập mã phòng khác.' });
       return;
     }
+    room.game.people.get(id).key = String(msg.key || '').slice(0, 60);
     room.clients.set(id, ws);
     ws.db = { room, id, chatT: 0 };
     send(ws, { type: 'db:welcome', id, room: code });
@@ -96,20 +100,41 @@ function handle(ws, msg) {
       for (const c of room.clients.values()) send(c, s);
       break;
     }
-    case 'db:leave': close(ws); break;
+    case 'db:leave': close(ws, true); break;
     default:
   }
 }
 
-function close(ws) {
+/** Nối lại sau khi rớt mạng: đúng người (id và khoá riêng) thì nhận lại nhân vật, không đổi chỗ đứng. */
+function resume(ws, room, msg) {
+  const id = String(msg.id || ''), g = room.game, p = g.people.get(id);
+  if (!p || p.bot || !p.key || p.key !== msg.key) return false;
+  const old = room.clients.get(id); // đường cũ có thể treo mà máy chủ chưa biết, ví dụ đổi từ wifi sang 4G
+  if (old) { old.db = null; send(old, { type: 'db:replaced' }); if (old.close) old.close(); }
+  room.held.delete(id); room.clients.set(id, ws); ws.db = { room, id, chatT: 0 };
+  send(ws, { type: 'db:welcome', id, room: room.code });
+  if (Number(msg.q) !== p.seq) g.emit('fix', { to: id, x: p.x, z: p.z, a: p.a, seq: p.seq }); // bị dời chỗ trong lúc vắng mặt
+  sendRoom(room);
+  return true;
+}
+
+/** Bỏ những người rớt mạng quá lâu; phòng không còn ai thì đóng. */
+function dropHeld(room, now) {
+  for (const [id, until] of room.held) if (now >= until) { room.held.delete(id); room.game.removeHuman(id); }
+  if (!room.clients.size && !room.held.size) { clearInterval(room.timer); rooms.delete(room.code); }
+}
+
+/** Người chơi rời đi. left = tự bấm rời; còn lại coi là rớt mạng và giữ nhân vật một lúc. */
+function close(ws, left) {
   const ctx = ws.db;
   if (!ctx) return;
   ws.db = null;
   const { room, id } = ctx;
   if (room.clients.get(id) !== ws) return;
   room.clients.delete(id);
-  room.game.removeHuman(id);
-  if (!room.clients.size) { clearInterval(room.timer); rooms.delete(room.code); } else sendRoom(room);
+  const p = room.game.people.get(id);
+  if (!left && p && p.alive && p.key) room.held.set(id, performance.now() + CONFIG.holdSec * 1000); else room.game.removeHuman(id);
+  if (!room.clients.size && !room.held.size) { clearInterval(room.timer); rooms.delete(room.code); } else sendRoom(room);
 }
 
-module.exports = { handle, close, rooms, tick };
+module.exports = { handle, close, rooms, tick, dropHeld };

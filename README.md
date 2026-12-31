@@ -338,7 +338,7 @@ Gói miễn phí sẽ "ngủ" khi không có ai vào, lần đầu mở có th�
 | `public/caucapixel/` | Giao diện Câu Cá Pixel: cảnh pixel (`scene.js`), hình cá (`sprites.js`), vòng chơi (`game.js`) |
 | `public/` | Giao diện (HTML, CSS, JS), Câu Cá 3D ở `fish.html` (Three.js tải từ CDN) |
 | `trungsinh/`, `public/trungsinh.html`, `public/trungsinh/` | Trùng Sinh: 30 Giây: mô phỏng (`sim.js`), thông số (`config.js`), mạng (`server.js`), hình ảnh 3D (`game.js`) |
-| `duoibat/`, `public/duoibat/` | Đuổi Bắt: luật trận (`sim.js`), người chơi máy (`bots.js`), mạng (`server.js`); thông số (`config.js`), bản đồ và va chạm (`map.js`), làng 3D (`world.js`), nhân vật (`actors.js`), vật phẩm (`items.js`), âm thanh (`audio.js`), vòng chơi (`main.js`) |
+| `duoibat/`, `public/duoibat/` | Đuổi Bắt: luật trận (`sim.js`), người chơi máy (`bots.js`), mạng (`server.js`); thông số (`config.js`), bản đồ và va chạm (`map.js`), làng 3D (`world.js`), nhân vật (`actors.js`), vật phẩm (`items.js`), âm thanh (`audio.js`), chiếu mượt người khác khi mạng giật (`playback.js`), vòng chơi (`main.js`) |
 | `test.js`, `fish/test.js` | Kiểm thử: `npm test` mô phỏng 2000 ván Poker, 2000 ván Xì dách và luật Câu cá 3D |
 
 Muốn đổi số chip ban đầu, mức blind hay thời gian mỗi lượt, sửa các hằng số ở đầu file `game.js`.
@@ -353,6 +353,7 @@ Trốn sát nhân ban đêm trên map 128 × 64 m gồm một xóm nhỏ kế b�
 4. **10 chỗ nấp** rải khắp map (tủ gỗ, đống rơm, gốc cây rỗng, bụi rậm, hang đá), mỗi chỗ một người. Người trốn thấy chỗ nấp có viền sáng, sát nhân thì không. Sát nhân lục chỗ nấp mất 0,9 giây, có người trong đó thì lôi ra và tính một nhát (máy cưa chưa hồi thì chỉ lôi ra). Nấp quá 20 giây thì phát ra tiếng. Sát nhân cũng tự nấp được, tối đa 10 giây rồi tự chui ra, khi đó máy cưa im tiếng.
 5. **Ao sen** trong xóm lội qua được nhưng chậm đi 30%, và tiếng lội nước vang khá xa. Có 7 lá sen để nhảy qua mà không bị chậm: đứng trên một lá quá 1 giây thì rơi xuống nước, rơi rồi phải lên bờ mới nhảy lại được.
 6. Sát nhân rời phòng thì máy cưa rơi lại cho người khác nhặt.
+7. **Rớt mạng:** nhân vật được giữ 15 giây, nối lại kịp thì chơi tiếp đúng chỗ cũ.
 
 Dưới màn hình có thanh kho đồ 5 ô. Người trốn đi ngang vật phẩm thì tự nhặt, bấm phím `1` đến `5` (điện thoại: chạm vào ô) để dùng. Sát nhân chỉ có máy cưa; ai thành sát nhân hoặc bị hạ thì đồ đang cầm rơi lại.
 

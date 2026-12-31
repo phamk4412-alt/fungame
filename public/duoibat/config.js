@@ -10,6 +10,7 @@
     dropFallSec: 1.6, // thời gian máy cưa rơi từ trời xuống
     drop: { edge: 3, clear: 0.9, minDist: 6, pondChance: 0.07 }, // chỗ rơi ngẫu nhiên: cách mép map, khoảng trống quanh máy cưa, cách người gần nhất, tỉ lệ rơi xuống ao
     huntSec: 180, // thời gian truy sát; hết giờ mà còn người sống thì phe chạy trốn thắng
+    holdSec: 15, // rớt mạng thì giữ nhân vật chừng này, nối lại kịp là chơi tiếp đúng chỗ cũ
     endSec: 12, // bảng kết quả, xong tự vào trận mới
     pickRange: 1.6, // lại gần từng này là nhặt được máy cưa
 
@@ -32,6 +33,7 @@
       eyeCrouch: 0.95,
       slack: 1.3, // máy chủ cho phép nhanh hơn chừng này vì mạng giật
       stallSec: 2, // mạng khựng tối đa chừng này rồi gửi dồn thì máy chủ theo kịp ngay
+      catchUp: 2, // đuổi theo người vừa hết khựng thì nhanh nhất gấp chừng này, để người khác thấy lướt tới chứ không nhảy cóc
       trailMax: 400, // số vị trí chờ đi theo tối đa của một người
     },
 
