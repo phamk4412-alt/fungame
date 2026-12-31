@@ -52,7 +52,7 @@ class Game {
   get survivors() { return this.alive.filter((p) => p.id !== this.killerId); }
 
   newPerson(id, name, color, bot) {
-    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, quota: 0, lastT: this.t, trail: [], pathT: 0, swim: false, pad: -1, padN: 0, airN: 0, airY: 0, airFall: false, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
+    return { id, name, color, bot, alive: false, x: 0, y: 0, z: 0, a: 0, p: 0, c: 0, locker: -1, lockT: 0, creakT: 0, noLockT: 0, act: null, readyT: 0, swingT: 0, hist: [], budget: 0, quota: 0, lastT: this.t, trail: [], pathT: 0, pt: 0, off: null, swim: false, pad: -1, padN: 0, airN: 0, airY: 0, airFall: false, wins: 0, kills: 0, seq: 0, hp: SAW.hits, ...freshItems(), ai: {} };
   }
 
   /** Thêm người thật. Vào giữa trận thì xem tới trận sau. Trả về false nếu phòng đủ người. */
@@ -117,8 +117,19 @@ class Game {
   /** Máy chủ dời người chơi (xuất phát, vào/ra tủ); máy khách phải nhận vị trí này. */
   place(p, x, z, a) {
     p.x = x; p.z = z; p.y = 0; if (a !== undefined) p.a = a;
-    p.budget = p.quota = 0.5; p.lastT = this.t; p.seq++; p.hist = []; p.trail = []; p.pathT = 0; p.swim = false; p.pad = -1; p.padN = p.airN = p.airY = 0; p.airFall = false;
+    p.budget = p.quota = 0.5; p.lastT = this.t; p.seq++; p.hist = []; p.trail = []; p.pathT = 0; p.pt = this.t; p.swim = false; p.pad = -1; p.padN = p.airN = p.airY = 0; p.airFall = false;
     if (!p.bot) this.emit('fix', { to: p.id, x, z, a: p.a, seq: p.seq });
+  }
+
+  /**
+   * Đổi giờ ct trên máy người gửi sang giờ máy chủ. Dựa vào gói tới nhanh nhất nên không bị
+   * lẫn độ trễ lúc nhanh lúc chậm của mạng; kết quả không bao giờ vượt quá giờ hiện tại.
+   */
+  sentAt(p, ct) {
+    if (!Number.isFinite(ct)) return this.t;
+    const lag = this.t - ct;
+    p.off = p.off === null || lag < p.off || lag - p.off > 5 ? lag : p.off + Math.min(0.0003, lag - p.off);
+    return ct + p.off;
   }
 
   /**
@@ -134,7 +145,7 @@ class Game {
     if (!v.every(Number.isFinite)) return false;
     p.a = wrap(v[3]); p.p = Math.max(-1.5, Math.min(1.5, v[4])); p.c = m.c ? 1 : 0;
     p.y = Math.max(0, Math.min(1.2, v[1]));
-    p.trail.push([Math.max(MAP.X0, Math.min(MAP.X1, v[0])), Math.max(MAP.Z0, Math.min(MAP.Z1, v[2])), p.y]);
+    p.trail.push([Math.max(MAP.X0, Math.min(MAP.X1, v[0])), Math.max(MAP.Z0, Math.min(MAP.Z1, v[2])), p.y, this.sentAt(p, Number(m.t))]);
     if (p.trail.length > M.trailMax) p.trail.splice(0, p.trail.length - M.trailMax);
     this.follow(p);
     return true;
@@ -147,7 +158,7 @@ class Game {
     p.budget = Math.min(max * M.stallSec, p.budget + dt * max);
     p.quota = Math.min(max * M.catchUp * 0.1, p.quota + dt * max * M.catchUp); // trong một khoảnh khắc chỉ đi được một đoạn ngắn
     while (p.trail.length && p.budget > 1e-6 && p.quota > 1e-6) {
-      const [tx, tz, ty] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), can = Math.min(p.budget, p.quota), k = d > can ? can / d : 1;
+      const [tx, tz, ty, tt = this.t] = p.trail[0], d = Math.hypot(tx - p.x, tz - p.z), can = Math.min(p.budget, p.quota), k = d > can ? can / d : 1;
       const r = M.radius - 0.05, full = MAP.slide(p.x, p.z, tx, tz, r);
       if (Math.hypot(full[0] - tx, full[1] - tz) > 0.5) { // vướng tường: tìm đường vòng tới chỗ người chơi đang đứng
         if (this.t < p.pathT) return;
@@ -158,6 +169,7 @@ class Game {
       }
       p.budget -= Math.min(d, can); p.quota = k < 1 ? 0 : p.quota - d; // gán thẳng 0: số lẻ làm tròn có thể lặp mãi không hết
       [p.x, p.z] = k === 1 ? full : MAP.slide(p.x, p.z, p.x + (tx - p.x) * k, p.z + (tz - p.z) * k, r);
+      p.pt = Math.max(p.pt, p.pt + (tt - p.pt) * k);
       if (k === 1) { p.trail.shift(); this.touchPond(p, ty); }
     }
   }
@@ -180,6 +192,11 @@ class Game {
     if (i !== p.pad) { p.pad = i; p.padN = 0; }
     if (i < 0 || ++p.padN > (M.padSec + 0.3) * 20) p.swim = true;
   }
+
+  /** Giờ mà người này thật sự đứng ở vị trí hiện tại. */
+  sampleT(p) { return p.bot ? this.t : Math.max(this.t - M.maxAge, Math.min(this.t, p.pt)); }
+  /** 30 giây cuối: mọi người còn sống đều lộ. */
+  get revealing() { return this.phase === 'hunt' && this.phaseEnd - this.t <= CONFIG.revealSec; }
 
   eye(p) { return { x: p.x, y: p.y + (p.c ? M.eyeCrouch : M.eye), z: p.z }; }
   canSee(a, b) { return b.locker < 0 && MAP.sees(this.eye(a), this.eye(b)); }
@@ -214,24 +231,24 @@ class Game {
     this.killerId = p.id; this.saw = null; p.act = null; p.boostT = 0; p.scanT = p.scanCd = 0;
     p.inv[0] = 'saw';
     p.readyT = this.t + SAW.startSec;
-    if (this.phase === 'drop') { this.phase = 'hunt'; this.phaseEnd = this.t + CONFIG.huntSec; }
+    if (this.phase === 'drop') { this.phase = 'hunt'; this.phaseEnd = this.t + CONFIG.huntSec; this.revealed = false; }
     for (const q of this.people.values()) q.ai = {};
     this.version++;
     this.emit('killer', { id: p.id, name: p.name });
   }
 
-  /** Sát nhân chém. a = hướng nhìn, t = thời điểm hình ảnh mà người chém đang thấy. */
-  swing(id, a, t) {
+  /** Sát nhân chém. a = hướng nhìn, t = thời điểm hình ảnh mà người chém đang thấy, ts = thời điểm riêng của từng người. */
+  swing(id, a, t, ts) {
     const k = this.people.get(id);
     if (!k || !k.alive || id !== this.killerId || this.phase !== 'hunt' || k.locker >= 0 || k.act) return false;
     if (this.t < k.readyT || this.t < k.swingT || !Number.isFinite(a)) return false;
     k.swingT = this.t + SAW.cooldown; k.a = wrap(a);
     this.emit('swing', { id });
-    const at = Math.max(this.t - SAW.rewindMaxSec, Math.min(this.t, Number.isFinite(t) ? t : this.t));
+    const seenAt = (q) => { const s = Number(ts && ts[q.id]) || t; return Math.max(this.t - SAW.rewindMaxSec, Math.min(this.t, Number.isFinite(s) ? s : this.t)); };
     let best = null, bd = SAW.range;
     for (const q of this.survivors) {
       if (q.locker >= 0) continue;
-      const h = this.posAt(q, at), dx = h.x - k.x, dz = h.z - k.z, d = Math.hypot(dx, dz);
+      const h = this.posAt(q, seenAt(q)), dx = h.x - k.x, dz = h.z - k.z, d = Math.hypot(dx, dz);
       if (d > bd || (d > 0.7 && Math.abs(wrap(Math.atan2(-dx, -dz) - k.a)) > SAW.arc)) continue;
       if (!MAP.sees(this.eye(k), { x: h.x, y: h.c ? M.eyeCrouch : M.eye, z: h.z })) continue;
       best = q; bd = d;
@@ -471,7 +488,7 @@ class Game {
     for (const p of this.people.values()) {
       if (!p.alive) continue;
       if (p.trail.length && p.locker < 0 && !p.act) this.follow(p);
-      p.hist.push({ t: this.t, x: p.x, z: p.z, c: p.c });
+      { const t = this.sampleT(p), h = p.hist[p.hist.length - 1]; if (!h || t > h.t) p.hist.push({ t, x: p.x, z: p.z, c: p.c }); }
       if (p.hist.length > 16) p.hist.shift();
       if (p.act && this.t >= p.act.end) this.finishCheck(p);
       if (this.phase !== 'end') this.stepItems(p);
@@ -499,6 +516,7 @@ class Game {
       }
       if (best) this.becomeKiller(best);
     }
+    if (this.revealing && !this.revealed) { this.revealed = true; this.emit('reveal'); }
     if (this.phase === 'hunt' && this.t >= this.phaseEnd) this.finish('survivors');
     if (this.phase === 'end' && this.t >= this.phaseEnd) { if (this.start()) this.toLobby(); }
   }
@@ -509,14 +527,15 @@ class Game {
     return [...this.people.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, bot: p.bot, alive: p.alive, hurt: p.alive && p.hp < SAW.hits, wins: p.wins }));
   }
 
-  /** Ảnh chụp gửi cho mọi người. Người trong tủ không có vị trí, để không ai dò được. */
+  /** Ảnh chụp gửi cho mọi người. Người đang nấp không có vị trí, để không ai dò được; chỉ khi lộ diện cuối trận mới có hid = [id, chỗ nấp]. */
   snapshot() {
-    const r = (v) => Math.round(v * 100) / 100, k = this.killer;
+    const r = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000, k = this.killer;
     return {
       t: Math.round(this.t * 1000) / 1000, ph: this.phase, left: this.phaseEnd ? Math.max(0, r(this.phaseEnd - this.t)) : 0,
       k: this.killerId, on: !!(k && k.locker < 0),
       saw: this.saw ? { x: r(this.saw.x), z: r(this.saw.z), fall: Math.max(0, r(this.saw.landT - this.t)) } : null,
-      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r(p.x), r(p.y), r(p.z), r(p.a), r(p.p), p.c, p.act || p.heal ? 1 : 0, p.locker < 0 && this.wading(p) ? 1 : 0]),
+      hid: this.revealing ? this.alive.filter((p) => p.locker >= 0).map((p) => [p.id, p.locker]) : undefined,
+      pl: this.alive.filter((p) => p.locker < 0).map((p) => [p.id, r3(p.x), r(p.y), r3(p.z), r3(p.a), r(p.p), p.c, p.act || p.heal ? 1 : 0, p.locker < 0 && this.wading(p) ? 1 : 0, r3(this.t - this.sampleT(p)), p.seq]),
     };
   }
 

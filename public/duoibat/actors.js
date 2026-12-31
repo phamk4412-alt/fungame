@@ -3,6 +3,7 @@ import * as THREE from '../lachan/vendor/three.module.min.js';
 import { Builder, solidMat, glow } from './world.js';
 
 const mat = solidMat();
+const XRAY = [new THREE.MeshBasicMaterial({ color: '#ffd35a', transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, fog: false }), new THREE.MeshBasicMaterial({ color: '#ff2a18', transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, fog: false })];
 const part = (fn, x, y, z) => { const b = new Builder(); fn(b); const m = b.mesh(mat); m.position.set(x, y, z); m.castShadow = false; return m; };
 
 /** Máy cưa: thân cam, lam thép, xích. Lưỡi chỉ về -z. */
@@ -73,6 +74,15 @@ export class Actor {
     }
     if (this.kit) this.kit.visible = this.apron.visible = this.saw.visible = on;
     this.label.visible = !on;
+  }
+  /** Lộ diện cuối trận: cả người sáng lên, nhìn xuyên tường. Người trốn màu vàng, sát nhân màu đỏ. */
+  setReveal(on) {
+    if (on && !this.xray) {
+      const list = []; this.body.traverse((o) => { if (o.isMesh) list.push(o); });
+      this.xray = list.map((o) => { const m = new THREE.Mesh(o.geometry, XRAY[0]); m.renderOrder = 5; o.add(m); return m; });
+      this.halo = glow('#ffd35a', 2.6, 0.55); this.halo.material.depthTest = false; this.halo.material.fog = false; this.halo.position.y = 1; this.g.add(this.halo);
+    }
+    if (this.xray) { for (const m of this.xray) { m.visible = on; m.material = XRAY[this.killer ? 1 : 0]; } this.halo.visible = on; this.halo.material.color.set(this.killer ? '#ff2a18' : '#ffd35a'); }
   }
   /** speed: tốc độ mặt đất hiện tại, act: đang mở tủ. */
   update(dt, speed, pitch, crouch, act, t) {

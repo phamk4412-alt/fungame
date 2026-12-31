@@ -92,7 +92,7 @@ test('máy cưa phải nổ xong mới chém được; chém trúng trước m�
 
 test('cú chém tính theo vị trí mà người chém nhìn thấy trước độ trễ mạng', () => {
   const g = hunting(); at(g, 'p0', 0, 7); const v = at(g, 'p1', 0, 5.2); at(g, 'p2', 27, 26);
-  run(g, 0.4); const seen = g.t; v.z = 2.6; run(g, 0.2);
+  const live = () => { v.pt = g.t + DT; }; live(); run(g, 0.4, live); const seen = g.t; v.z = 2.6; run(g, 0.2, live);
   assert.ok(g.swing('p0', 0, seen));
 });
 
@@ -282,7 +282,7 @@ test('máy tự chơi trọn 12 trận: luôn có sát nhân, không ai kẹt tr
   for (let seed = 0; seed < 12; seed++) {
     const g = new Game({ seed }); g.addHuman('h', 'H', '#fff'); g.start(); g.people.get('h').bot = true;
     let n = 0;
-    while (g.phase !== 'end' && n++ < 20 * 330) {
+    while (g.phase !== 'end' && n++ < 20 * (CONFIG.freeSec + CONFIG.dropMaxSec + CONFIG.huntSec + 10)) {
       g.step(DT); g.events.length = 0;
       if (n % 40 === 0) for (const p of g.alive) if (p.locker < 0) { const [x, z] = MAP.collide(p.x, p.z, 0.25); assert.ok(Math.hypot(x - p.x, z - p.z) < 0.1, 'kẹt tường'); }
     }
@@ -333,16 +333,36 @@ test('rớt mạng: giữ nhân vật, nối lại đúng khoá thì chơi tiế
   for (const w of [...room.clients.values()]) net.close(w, true); assert.ok(!net.rooms.has('THU2'));
 });
 
-test('hình ảnh người khác: gói tin tới dồn cục hay đứt quãng vẫn lướt mượt, không nhảy cóc', () => {
-  const { Playback, glide } = require('../public/duoibat/playback'), v = CONFIG.move.run;
-  for (const [stall, jit] of [[0, 0.02], [0, 0.2], [0.5, 0.02], [1.5, 0.02]]) {
-    const pb = new Playback(), o = { x: 0, z: 0 }, q = []; let last = 0, sent = 0, max = 0, r = 1;
-    for (let f = 0; f < 60 * 27; f++) {
-      const now = f / 60; r = (r * 16807) % 2147483647;
-      if (now >= sent) { const hold = stall && now % 8 > 4 && now % 8 < 4 + stall ? 4 + stall - now % 8 : 0; last = Math.max(last, now + 0.05 + hold + jit * r / 2147483647); q.push([last, { t: 100 + sent, x: sent * v }]); sent += DT; }
-      while (q.length && q[0][0] <= now) pb.push(q.shift()[1], now);
-      const s = pb.pair(now); if (!s) continue; const x0 = o.x; if (f < 30) { o.x = s.b.x; continue; } glide(o, s.a.x + (s.b.x - s.a.x) * s.k, 0, 1 / 60); max = Math.max(max, Math.abs(o.x - x0));
+test('hình ảnh người khác: chạy đều thì hiện ra đều, mạng giật hay đứt quãng cũng không nhảy cóc', () => {
+  const { Playback, glide } = require('../public/duoibat/playback'), v = CONFIG.move.run, R = 12;
+  // người gửi -> máy chủ thật (Game) -> người xem. jit = mạng lúc nhanh lúc chậm, stall = cứ 8 giây đường gửi lên đứt chừng này
+  for (const [stall, jit, maxBad] of [[0, 0.004, 0.01], [0, 0.04, 0.02], [0, 0.15, 0.06], [0.5, 0.02, 1], [1.5, 0.02, 1]]) {
+    const g = humansGame(2); g.phaseEnd = 1e9; g.items = []; const p = g.people.get('p0'); g.place(p, 40, R);
+    const slide = MAP.slide; MAP.slide = (a, b, x, z) => [x, z]; // chỉ xét chuyển động, không xét vật cản
+    const pb = new Playback(), o = { x: 0, z: 0 }, up = [], dn = []; let r = 1, lu = 0, ld = 0, first = true, bad = 0, n = 0, max = 0, gap = 0;
+    const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; }, X = (t) => [40 + R * Math.sin(t * v / R), R * Math.cos(t * v / R)];
+    let ns = 0, nt = 0, nf = 0;
+    for (let ms = 0; ms < 30000; ms++) {
+      const now = ms / 1000;
+      if (now >= ns) { ns += 0.05; const hold = stall && now % 8 > 4 && now % 8 < 4 + stall ? 4 + stall - now % 8 : 0, [x, z] = X(now); lu = Math.max(lu, now + 0.05 + hold + jit * rnd()); up.push([lu, { x, y: 0, z, a: 0, p: 0, c: 0, q: p.seq, t: now }]); }
+      while (up.length && up[0][0] <= now) g.setPos('p0', up.shift()[1]);
+      if (now >= nt) { nt += DT; g.step(DT); ld = Math.max(ld, now + 0.05 + jit * rnd()); dn.push([ld, g.snapshot()]); }
+      while (dn.length && dn[0][0] <= now) pb.push(dn.shift()[1], now);
+      if (now < nf) continue; nf += 1 / 60; const q = pb.off === null ? null : pb.sample(now).get('p0'); if (!q) continue;
+      if (first) { first = false; o.x = q.x; o.z = q.z; continue; }
+      const ox = o.x, oz = o.z; glide(o, q.x, q.z, 1 / 60); if (now < 3) continue;
+      const d = Math.hypot(o.x - ox, o.z - oz), want = v / 60;
+      n++; if (Math.abs(d / want - 1) > 0.3) bad++; max = Math.max(max, d); if (now < 28) gap = Math.hypot(X(now)[0] - o.x, X(now)[1] - o.z);
     }
-    assert.ok(max < 0.25, 'nhảy ' + max); assert.ok(sent * v - o.x < v, 'trễ ' + (sent * v - o.x));
+    MAP.slide = slide;
+    assert.ok(bad / n <= maxBad, `giật ${bad}/${n} khung (jit ${jit})`); assert.ok(max < 0.25, 'nhảy ' + max); assert.ok(gap < v * 0.8, 'trễ ' + gap);
   }
+});
+
+test('30 giây cuối: báo một lần, lộ cả người đang nấp; trước đó thì không', () => {
+  const g = hunting(3), l = MAP.lockers[0]; at(g, 'p1', l.sx, l.sz); assert.ok(g.locker('p1', 'use')); at(g, 'p0', 40, 0);
+  const count = () => g.events.filter((e) => e.type === 'reveal').length;
+  assert.strictEqual(g.snapshot().hid, undefined); g.phaseEnd = g.t + CONFIG.revealSec + 1; g.step(DT); assert.strictEqual(count(), 0);
+  run(g, 1.5); assert.strictEqual(count(), 1); assert.deepStrictEqual(g.snapshot().hid, [['p1', 0]]);
+  assert.ok(!g.snapshot().pl.some((q) => q[0] === 'p1'));
 });

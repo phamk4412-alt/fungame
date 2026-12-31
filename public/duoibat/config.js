@@ -9,7 +9,8 @@
     dropMaxSec: 25, // máy cưa nằm đất quá lâu thì tự về tay người đứng gần nhất
     dropFallSec: 1.6, // thời gian máy cưa rơi từ trời xuống
     drop: { edge: 3, clear: 0.9, minDist: 6, pondChance: 0.07 }, // chỗ rơi ngẫu nhiên: cách mép map, khoảng trống quanh máy cưa, cách người gần nhất, tỉ lệ rơi xuống ao
-    huntSec: 180, // thời gian truy sát; hết giờ mà còn người sống thì phe chạy trốn thắng
+    huntSec: 300, // thời gian truy sát; hết giờ mà còn người sống thì phe chạy trốn thắng
+    revealSec: 30, // từng này giây cuối thì mọi người còn sống hiện sáng xuyên tường, ai cũng thấy, kể cả người đang nấp
     holdSec: 15, // rớt mạng thì giữ nhân vật chừng này, nối lại kịp là chơi tiếp đúng chỗ cũ
     endSec: 12, // bảng kết quả, xong tự vào trận mới
     pickRange: 1.6, // lại gần từng này là nhặt được máy cưa
@@ -34,6 +35,7 @@
       slack: 1.3, // máy chủ cho phép nhanh hơn chừng này vì mạng giật
       stallSec: 2, // mạng khựng tối đa chừng này rồi gửi dồn thì máy chủ theo kịp ngay
       catchUp: 2, // đuổi theo người vừa hết khựng thì nhanh nhất gấp chừng này, để người khác thấy lướt tới chứ không nhảy cóc
+      maxAge: 0.25, // vị trí trong ảnh chụp cũ nhất chừng này so với giờ máy chủ
       trailMax: 400, // số vị trí chờ đi theo tối đa của một người
     },
 
@@ -82,11 +84,11 @@
       names: ['Tèo', 'Tí', 'Mận', 'Cuội', 'Nụ', 'Đào', 'Bưởi', 'Sửu'],
       seekSaw: 0.45, // khả năng một máy muốn đi giành máy cưa
       seekDelay: [1.5, 5],
-      killerK: 1, // hệ số tốc độ của máy khi làm sát nhân
-      killerSight: 26, // sát nhân máy nhìn xa chừng này
+      killerK: 0.92, // hệ số tốc độ của máy khi làm sát nhân
+      killerSight: 18, // sát nhân máy nhìn xa chừng này
       fov: 1.05, // nửa góc nhìn của sát nhân máy (radian)
-      chaseMemory: 5, // mất dấu bao lâu thì thôi đuổi
-      patrolBias: 0.8, // khả năng lùng về phía đang có người
+      chaseMemory: 3, // mất dấu bao lâu thì thôi đuổi
+      patrolBias: 0.3, // khả năng lùng về phía đang có người
       sight: 24,
       hear: 13,
       swingDelay: 0.28,

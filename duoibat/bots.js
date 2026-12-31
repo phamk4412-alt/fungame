@@ -144,6 +144,11 @@ function thinkKiller(g, p, dt) {
     if (go(g, p, l.sx, l.sz, speed(g, p, false, dt), dt)) { face(p, Math.atan2(l.dx, l.dz), 1, 1); g.locker(p.id, 'use'); ai.checkI = undefined; ai.goal = null; }
     return;
   }
+  if (g.revealing && g.survivors.length) { // cuối trận ai cũng lộ: tới thẳng người gần nhất, kể cả đang nấp
+    const s = g.survivors.reduce((a, b) => (dist(p, b) < dist(p, a) ? b : a));
+    if (s.locker >= 0) ai.checkI = s.locker; else { ai.last = { x: s.x, z: s.z }; ai.lastT = g.t; }
+    return;
+  }
   if (g.scan(p.id)) { // mất dấu thì bật dò tìm rồi chạy về hướng khói
     const s = g.scanTarget(p);
     if (s) { ai.last = { x: s.p.x, z: s.p.z }; ai.lastT = g.t; ai.goal = null; return; }

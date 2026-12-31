@@ -1,6 +1,6 @@
 // Mạng cho "Đuổi Bắt": tin nhắn WebSocket có type bắt đầu bằng "db:".
-//   Client gửi: db:join {room, name, id, color, key, q} (key = khoá riêng để nối lại); db:start; db:bots {on}; db:s {x,y,z,a,p,c,q} (20 lần/giây, q = số thứ tự lần dời chỗ);
-//               db:swing {a, t}; db:scan; db:locker {mode}; db:use {i, a}; db:chat {text}; db:leave; db:ping {c}
+//   Client gửi: db:join {room, name, id, color, key, q} (key = khoá riêng để nối lại); db:start; db:bots {on}; db:s {x,y,z,a,p,c,q,t} (20 lần/giây, q = số thứ tự lần dời chỗ, t = giờ trên máy người gửi);
+//               db:swing {a, t, ts}; db:scan; db:locker {mode}; db:use {i, a}; db:chat {text}; db:leave; db:ping {c}
 //   Server gửi: db:welcome {id, room}; db:room {list, host, bots, round, items}; db:snap {...}; db:me {...}; db:ev {list}; db:chat {name, text}; db:error {message}
 'use strict';
 const crypto = require('crypto');
@@ -80,7 +80,7 @@ function handle(ws, msg) {
   const { room, id } = ctx, g = room.game;
   switch (msg.type) {
     case 'db:s': g.setPos(id, msg); break;
-    case 'db:swing': g.swing(id, Number(msg.a), Number(msg.t)); break;
+    case 'db:swing': g.swing(id, Number(msg.a), Number(msg.t), msg.ts); break;
     case 'db:scan': g.scan(id); break;
     case 'db:locker': g.locker(id, msg.mode === 'hide' ? 'hide' : 'use'); break;
     case 'db:use': g.useItem(id, Number(msg.i), Number(msg.a)); break;
