@@ -30,6 +30,10 @@
       padGrace: 0.15, // chân lệch ra mép lá chừng này vẫn tính là đứng được
       jump: 4.6,
       gravity: 13,
+      climbReach: 2.8, // leo được vật cao tới chừng này so với chân
+      climbAhead: 1, // vật ở trước mặt trong khoảng này
+      climbSec: 0.3, // thời gian leo = climbSec + climbPerM × độ cao
+      climbPerM: 0.25,
       eye: 1.6,
       eyeCrouch: 0.95,
       slack: 1.3, // máy chủ cho phép nhanh hơn chừng này vì mạng giật
@@ -43,6 +47,8 @@
       startSec: 3, // vừa nhặt xong phải giật máy nổ, chưa chém được
       restartSec: 0.9, // chui từ chỗ nấp ra
       range: 2.3,
+      reachUp: 1.55, // đứng dưới chém tới người ở cao hơn chừng này; cao hơn nữa thì phải leo theo
+      reachDown: 2, // đứng trên chém xuống được chừng này
       arc: 0.75, // nửa góc chém (radian)
       cooldown: 5, // hồi chiêu sau mỗi lần dùng cưa, trúng hay trượt đều tính
       hits: 2, // chém trúng mấy nhát thì hạ được một người

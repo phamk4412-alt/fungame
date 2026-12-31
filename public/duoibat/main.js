@@ -38,7 +38,7 @@ const snd = new Sound(); snd.setVolume(opt.vol);
 // ---------- Trạng thái ----------
 const S = { ws: null, id: null, room: '', list: [], host: null, bots: true, result: null, joined: false, wantOpen: false, phase: 'lobby', left: 0, killer: null, on: false, saw: null, me: { alive: false, locker: -1, act: 0, ready: 0, cd: 0 }, actors: new Map(), ghosts: new Map(), hid: null, corpses: [], watch: null };
 const view = new Playback(), nowS = () => performance.now() / 1000; let frameT = nowS(); // hình ảnh người khác, chiếu trễ một chút cho mượt
-const P = { x: 0, y: 0, z: 9, vy: 0, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, swim: false, pad: -1, padT: 0, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0 };
+const P = { x: 0, y: 0, z: 9, vy: 0, ground: true, climb: null, a: 0, p: 0, crouch: false, eye: MV.eye, st: MV.stamina, tired: false, seq: -1, swim: false, pad: -1, padT: 0, bob: 0, speed: 0, stepD: 0, swing: 0, baseA: 0 };
 const keys = {}; let locked = false, paused = false, chatting = false, sendT = 0, bannerT = 0, heartT = 0, lastTick = -1, ambT = 3;
 const isKiller = () => S.killer === S.id;
 const nameOf = (id) => S.list.find((p) => p.id === id)?.name || '?';
@@ -79,7 +79,7 @@ const on = {
 function event(e) {
   const l = e.i !== undefined ? MAP.lockers[e.i] : null;
   switch (e.type) {
-    case 'fix': P.x = e.x; P.z = e.z; P.y = 0; P.vy = 0; P.swim = false; P.pad = -1; P.seq = e.seq; if (e.a !== undefined) { P.a = P.baseA = e.a; P.p = 0; } break;
+    case 'fix': P.x = e.x; P.z = e.z; P.y = 0; P.vy = 0; P.ground = true; P.climb = null; P.swim = false; P.pad = -1; P.seq = e.seq; if (e.a !== undefined) { P.a = P.baseA = e.a; P.p = 0; } break;
     case 'start': S.result = null; $('blood').style.opacity = 0; snd.drum(3); banner('Chạy đi!', 'Tìm chỗ nấp có viền sáng. 30 giây nữa máy cưa sẽ rơi xuống.'); break;
     case 'drop': snd.whistle(); setTimeout(() => { if (MAP.inPond(e.x, e.z)) snd.plunge(e.x, e.z); else snd.crash(e.x, e.z); }, CFG.dropFallSec * 1000); banner(MAP.inPond(e.x, e.z) ? 'Máy cưa đang rơi xuống ao!' : 'Máy cưa đang rơi xuống', e.why === 'left' ? 'Sát nhân đã rời trận. Ai nhặt sẽ thay chỗ.' : 'Ai nhặt được sẽ thành sát nhân.', true); break;
     case 'reveal': snd.drum(2); banner(`${CFG.revealSec} giây cuối!`, 'Mọi người còn sống đều hiện sáng, kể cả người đang nấp.', true); break;
@@ -94,7 +94,7 @@ function event(e) {
       break;
     case 'kill': {
       snd.scream(e.x, e.z);
-      const a = S.actors.get(e.id); if (a) { S.actors.delete(e.id); a.m.dead = 0.01; a.m.g.position.set(e.x, 0, e.z); S.corpses.push(a.m); } else { const p = S.list.find((q) => q.id === e.id); if (p && e.id !== S.id) { const m = new Actor(p.name, p.color); m.dead = 0.01; m.g.position.set(e.x, 0, e.z); m.g.rotation.y = e.a; scene.add(m.g); S.corpses.push(m); } }
+      const a = S.actors.get(e.id); if (a) { S.actors.delete(e.id); a.m.dead = 0.01; a.m.g.position.set(e.x, e.y || 0, e.z); S.corpses.push(a.m); } else { const p = S.list.find((q) => q.id === e.id); if (p && e.id !== S.id) { const m = new Actor(p.name, p.color); m.dead = 0.01; m.g.position.set(e.x, e.y || 0, e.z); m.g.rotation.y = e.a; scene.add(m.g); S.corpses.push(m); } }
       if (e.id === S.id) { snd.thud(); flash(0.85); banner('Bạn đã bị bắt', 'Xem những người còn lại chạy trốn.', true); } else if (e.by === S.id) banner('Đã hạ ' + e.name, `Máy cưa cần ${CFG.saw.cooldown} giây để chém tiếp.`); else banner(e.name + ' đã bị bắt', '');
       break;
     }
@@ -249,10 +249,31 @@ if (TOUCH) {
   $('inv').addEventListener('pointerdown', (e) => { const li = e.target.closest('li'); if (!li) return; e.preventDefault(); snd.start(); useSlot(+li.dataset.i); });
   tap('scan', scan); tap('tAct', () => { if (isKiller() && !nearLocker()) swing(); else act('use'); }); tap('tHide', () => act('hide')); tap('tRun', (b) => { T.run = !T.run; b.classList.toggle('on', T.run); }); tap('tJump', () => jump()); tap('tCrouch', (b) => { P.crouch = !P.crouch; b.classList.toggle('on', P.crouch); }); tap('tMenu', () => setPause(true));
 }
-function jump() { if (P.y <= 0 && S.me.alive && S.me.locker < 0) { P.vy = MV.jump; P.y = 0.001; P.crouch = false; } }
-function nearLocker() { let b = null, bd = CFG.locker.range; for (const l of MAP.lockers) { const d = Math.hypot(P.x - l.sx, P.z - l.sz); if (d < bd) { bd = d; b = l; } } return b; }
+/** Vật leo được ngay trước mặt, hoặc null. */
+const climbable = () => (P.ground && !P.climb && !P.swim && S.me.alive && S.me.locker < 0 && !(S.me.act > 0) ? MAP.climbAt(P.x, P.y, P.z, P.a, MV.climbReach, MV.climbAhead) : null);
+/** Phím nhảy: trước mặt có vật leo được thì leo, không thì nhảy. */
+function jump() {
+  if (!P.ground || P.climb || !S.me.alive || S.me.locker >= 0 || S.me.act > 0) return;
+  const to = climbable(); P.crouch = false;
+  if (to) { P.climb = { x0: P.x, y0: P.y, z0: P.z, x1: to.x, y1: to.y, z1: to.z, t: 0, sec: MV.climbSec + MV.climbPerM * (to.y - P.y) }; P.vy = 0; P.ground = false; keys.Space = false; snd.step(P.x, P.z, false, true); return; }
+  P.vy = MV.jump; P.y += 0.001; P.ground = false;
+}
+/** Lên xuống: đang leo, đang rơi, hay đứng trên mặt đất hoặc trên một vật. */
+function updateHeight(dt) {
+  const c = P.climb;
+  if (c) {
+    if (S.me.act > 0 || S.me.locker >= 0) { P.climb = null; return; }
+    c.t += dt; const q = MAP.climbPose(c, Math.min(1, c.t / c.sec)); P.x = q.x; P.y = q.y; P.z = q.z;
+    if (c.t >= c.sec) { P.climb = null; P.ground = true; snd.step(P.x, P.z, true, true); } return;
+  }
+  const f = MAP.floorAt(P.x, P.z, P.y);
+  if (P.ground && P.y - f < 0.05) { P.y = f; P.vy = 0; return; }
+  P.ground = false; P.vy -= MV.gravity * dt; P.y += P.vy * dt;
+  if (P.vy <= 0 && P.y <= f) { P.y = f; P.vy = 0; P.ground = true; if (P.swim) snd.splash(P.x, P.z, true, true); else if (f > 0 || !MAP.inPond(P.x, P.z)) snd.step(P.x, P.z, true, true); }
+}
+function nearLocker() { if (P.y > 0.9) return null; let b = null, bd = CFG.locker.range; for (const l of MAP.lockers) { const d = Math.hypot(P.x - l.sx, P.z - l.sz); if (d < bd) { bd = d; b = l; } } return b; }
 
-function push(now) { if (!now && sendT > 0) return; sendT = now ? 0.05 : Math.max(0, sendT + 0.05); send({ type: 'db:s', x: +P.x.toFixed(3), y: +P.y.toFixed(2), z: +P.z.toFixed(3), a: +P.a.toFixed(3), p: +P.p.toFixed(2), c: P.crouch ? 1 : 0, q: P.seq, t: +frameT.toFixed(4) }); }
+function push(now) { if (!now && sendT > 0) return; sendT = now ? 0.05 : Math.max(0, sendT + 0.05); send({ type: 'db:s', x: +P.x.toFixed(3), y: +P.y.toFixed(2), z: +P.z.toFixed(3), a: +P.a.toFixed(3), p: +P.p.toFixed(2), c: P.crouch ? 1 : 0, q: P.seq, t: +frameT.toFixed(4), k: P.climb ? 1 : 0 }); }
 
 /** Đang ở trên lá sen hay dưới nước. Rơi xuống nước thì phải lên bờ mới đứng được trên lá lần nữa. */
 function updatePond(dt) {
@@ -270,16 +291,16 @@ function updatePond(dt) {
 function moveMe(dt) {
   const k = isKiller(), max = MV.stamina, wet = P.swim;
   let mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + T.mx, mz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + T.my;
-  const l = Math.hypot(mx, mz), frozen = S.me.locker >= 0 || S.me.act > 0; if (l > 1) { mx /= l; mz /= l; } if (frozen) mx = mz = 0;
+  const l = Math.hypot(mx, mz), frozen = S.me.locker >= 0 || S.me.act > 0 || !!P.climb; if (l > 1) { mx /= l; mz /= l; } if (frozen) mx = mz = 0;
   const want = (keys.ShiftLeft || keys.ShiftRight || T.run) && l > 0.3 && !P.crouch && !frozen, run = want && !P.tired;
   P.st = clamp(P.st + (run ? -dt * (k ? MV.killerDrainK : 1) : dt * MV.staminaRegen), 0, max); if (P.st <= 0) P.tired = true; else if (P.st > max * 0.3) P.tired = false;
   const sp = (P.crouch ? MV.crouch : run ? MV.run : MV.walk) * (k ? MV.killerK : 1) * (S.me.boost > 0 ? CFG.items.nuoc.speedK : 1) * (wet ? MV.pondK : 1) * (k && P.swing > 0.2 ? 0.7 : 1), s = Math.sin(P.a), c = Math.cos(P.a);
-  const ox = P.x, oz = P.z; if (mx || mz) [P.x, P.z] = MAP.slide(P.x, P.z, P.x + (mx * c + mz * s) * sp * dt, P.z + (mz * c - mx * s) * sp * dt, MV.radius);
+  const ox = P.x, oz = P.z; if (mx || mz) [P.x, P.z] = MAP.slide(P.x, P.z, P.x + (mx * c + mz * s) * sp * dt, P.z + (mz * c - mx * s) * sp * dt, MV.radius, P.y);
   P.speed = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3);
-  if (keys.Space) jump(); if (P.y > 0 || P.vy > 0) { P.vy -= MV.gravity * dt; P.y = Math.max(0, P.y + P.vy * dt); if (P.y === 0) { P.vy = 0; if (wet) snd.splash(P.x, P.z, true, true); else if (!MAP.inPond(P.x, P.z)) snd.step(P.x, P.z, true, true); } }
+  if (keys.Space) jump(); updateHeight(dt);
   updatePond(dt);
   P.eye += ((P.crouch ? MV.eyeCrouch : MV.eye) - (wet ? MV.pondSink : 0) - P.eye) * Math.min(1, dt * 10); P.bob += P.speed * dt * 1.75;
-  if (P.y === 0) { P.stepD += P.speed * dt; if (P.stepD > (run ? 2.1 : 1.5)) { P.stepD = 0; if (wet) snd.splash(P.x, P.z, run, true); else if (!P.crouch) snd.step(P.x, P.z, run, true); } }
+  if (P.ground) { P.stepD += P.speed * dt; if (P.stepD > (run ? 2.1 : 1.5)) { P.stepD = 0; if (wet) snd.splash(P.x, P.z, run, true); else if (!P.crouch) snd.step(P.x, P.z, run, true); } }
   $('stam').className = (P.st < max - 0.05 ? 'on' : '') + (P.tired ? ' low' : ''); $('stam').firstElementChild.style.width = P.st / max * 100 + '%';
   sendT -= dt; push();
 }
@@ -290,11 +311,11 @@ function updateActors(dt, t) {
   for (const [id, q] of view.sample(frameT)) {
     if (id === S.id) continue; const inf = S.list.find((p) => p.id === id); if (!inf) continue; seen.add(id); if (!inf.alive) continue;
     let o = S.actors.get(id);
-    if (!o) { o = { m: new Actor(inf.name, inf.color), sd: 0, v: 0, sink: 0, seq: null }; S.actors.set(id, o); scene.add(o.m.g); }
+    if (!o) { o = { m: new Actor(inf.name, inf.color), sd: 0, v: 0, y: 0, sink: 0, seq: null }; S.actors.set(id, o); scene.add(o.m.g); }
     if (o.seq !== q.seq) { o.seq = q.seq; o.x = q.x; o.z = q.z; } // máy chủ dời chỗ thật (đầu trận, chui ra): đứng luôn ở đó
     const ox = o.x, oz = o.z; glide(o, q.x, q.z, dt);
     const x = o.x, z = o.z, v = Math.hypot(x - ox, z - oz) / Math.max(dt, 1e-3), wet = !!q.wet; o.sink += ((wet ? MV.pondSink : 0) - o.sink) * Math.min(1, dt * 8);
-    o.v += (Math.min(v, 8) - o.v) * Math.min(1, dt * 10); o.sd += Math.min(v, 8) * dt; if (o.sd > (o.v > 4 ? 2.1 : 1.5) && (wet || !q.c)) { o.sd = 0; if (o.v > 1 && q.y < 0.05) { if (wet) snd.splash(x, z, o.v > 3, false); else snd.step(x, z, o.v > 4.2, false); } }
+    o.v += (Math.min(v, 8) - o.v) * Math.min(1, dt * 10); o.sd += Math.min(v, 8) * dt; if (o.sd > (o.v > 4 ? 2.1 : 1.5) && (wet || !q.c)) { o.sd = 0; if (o.v > 1 && Math.abs(q.y - o.y) < 0.004) { if (wet) snd.splash(x, z, o.v > 3, false); else snd.step(x, z, o.v > 4.2, false); } }
     o.y = q.y; o.a = q.a; o.p = q.p; o.c = q.c;
     o.m.setKiller(id === S.killer); o.m.setReveal(reveal); o.m.g.position.set(o.x, o.y - o.sink, o.z); o.m.g.rotation.y = o.a; o.m.update(dt, o.v, o.p, o.c, q.act, t);
     const d = Math.hypot(x - camera.position.x, z - camera.position.z); o.m.label.material.opacity = clamp((15 - d) / 4, 0, 1) * (o.c ? 0 : 1); if (id === S.watch) o.m.label.material.opacity = 0;
@@ -361,9 +382,10 @@ function updateHud(dt, t) {
   $('hurt').style.opacity = S.me.alive && S.me.hp < CFG.saw.hits ? 1 : 0;
   // nhắc phím
   let html = ''; const key = (k) => (TOUCH ? '' : `<kbd>${k}</kbd>`); noteT -= dt;
+  const canClimb = !!climbable(); if (TOUCH) $('tJump').textContent = canClimb ? 'Leo' : 'Nhảy';
   if (noteT > 0) html = noteTxt; else if (S.me.alive && S.phase !== 'end') {
     const l = nearLocker(); if (S.me.locker >= 0) html = key('F') + 'Chui ra' + (isKiller() ? `, còn ${Math.max(0, Math.ceil(CFG.locker.killerMaxSec - S.me.lockT))} giây` : ''); else if (S.me.act > 0) html = 'Đang lục tìm…'; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && S.me.scan.d < 0) html = `Không có ai trong ${CFG.scan.range} m`; else if (isKiller() && S.me.scan && S.me.scan.left > 0 && Math.abs(wrap(S.me.scan.a - P.a)) > 0.7) { const w = wrap(S.me.scan.a - P.a); html = 'Khói đỏ ở ' + (Math.abs(w) > 2.3 ? 'sau lưng' : w > 0 ? 'bên trái' : 'bên phải'); } else if (l) html = isKiller() ? key('E') + 'Lục tìm' + (TOUCH ? '' : ' &nbsp; ' + key('F') + 'Tự nấp') : key('F') + 'Chui vào nấp'; else if (isKiller() && S.me.ready > 0) html = 'Máy cưa đang nổ máy ' + S.me.ready.toFixed(1);
-    else if (S.me.heal > 0) html = `Đang băng bó, đứng yên ${Math.ceil(S.me.heal)} giây`; else if (S.me.boost > 0) html = `Tăng tốc ${Math.ceil(S.me.boost)} giây`;
+    else if (S.me.heal > 0) html = `Đang băng bó, đứng yên ${Math.ceil(S.me.heal)} giây`; else if (S.me.boost > 0) html = `Tăng tốc ${Math.ceil(S.me.boost)} giây`; else if (canClimb) html = key('Space') + 'Leo lên';
   }
   if ($('prompt').innerHTML !== html) $('prompt').innerHTML = html;
   document.body.classList.toggle('dead', !S.me.alive);
@@ -403,6 +425,6 @@ function tick(dt) {
   snd.listen(camera.position, S.me.alive ? P.a : camera.rotation.y);
   ambT -= dt; if (ambT <= 0 && snd.ctx) { ambT = 0.7 + Math.random() * 1.6; const a = Math.random() * 6.28; if (Math.random() < 0.8) snd.cricket(camera.position.x + Math.cos(a) * 22, camera.position.z + Math.sin(a) * 22); else snd.frog(12, 22); }
 }
-if (/[?&]debug=1/.test(location.search)) window.__db = { S, P, keys, camera, renderer, scene, tick, look, send, view, swing, act, scan, scent, useSlot, items, render: () => renderer.render(scene, camera) };
+if (/[?&]debug=1/.test(location.search)) window.__db = { S, P, keys, move: moveMe, camera, renderer, scene, tick, look, send, view, swing, act, scan, scent, useSlot, items, render: () => renderer.render(scene, camera) };
 if (TOUCH) document.body.classList.add('touch');
 refreshScreens(); requestAnimationFrame(frame);

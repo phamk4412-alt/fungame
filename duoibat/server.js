@@ -1,5 +1,5 @@
 // Mạng cho "Đuổi Bắt": tin nhắn WebSocket có type bắt đầu bằng "db:".
-//   Client gửi: db:join {room, name, id, color, key, q} (key = khoá riêng để nối lại); db:start; db:bots {on}; db:s {x,y,z,a,p,c,q,t} (20 lần/giây, q = số thứ tự lần dời chỗ, t = giờ trên máy người gửi);
+//   Client gửi: db:join {room, name, id, color, key, q} (key = khoá riêng để nối lại); db:start; db:bots {on}; db:s {x,y,z,a,p,c,q,t,k} (20 lần/giây, q = số thứ tự lần dời chỗ, t = giờ trên máy người gửi, k = đang leo);
 //               db:swing {a, t, ts}; db:scan; db:locker {mode}; db:use {i, a}; db:chat {text}; db:leave; db:ping {c}
 //   Server gửi: db:welcome {id, room}; db:room {list, host, bots, round, items}; db:snap {...}; db:me {...}; db:ev {list}; db:chat {name, text}; db:error {message}
 'use strict';

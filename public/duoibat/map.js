@@ -157,11 +157,46 @@
     [40, -3], [45, 14], [55, -2], [66, -10], [77, -10.5], [90, -14], [63, 6], [77, 11], [92, 14], [59, 17], [61, 29], [48, -17], [45, 23], [86, 29], [52, -29], [74, -29], [77, -15], [36, 28], [36, -19]].map(([x, z]) => ({ x, z }));
 
   // ---------- Va chạm ----------
-  /** Đẩy hình tròn bán kính r ra khỏi mọi vật cản. Trả về [x, z]. */
-  function collide(x, z, r) {
+  /** Vật leo lên đứng được: mặt trên cao bao nhiêu. Vật không có trong bảng thì không leo được. */
+  const TOPS = { low: 1.5, fence: 1.25, table: 0.49, bench: 0.49, bed: 0.62, cart: 1.15, wood: 1.15, bricks: 1.1, coop: 1.4, buffalo: 1.4, log: 0.93, ruinwall: 0.95, jar: 1.13, rock: (o) => o.r * 1.35 };
+  const climbs = [...boxes, ...circles].filter((o) => TOPS[o.kind]);
+  for (const o of climbs) o.top = typeof TOPS[o.kind] === 'function' ? TOPS[o.kind](o) : TOPS[o.kind];
+  const over = (o, x, z, g) => (o.r ? Math.hypot(x - o.x, z - o.z) < o.r + g : Math.abs(x - o.x) < o.w / 2 + g && Math.abs(z - o.z) < o.d / 2 + g);
+  /** Độ cao mặt đứng dưới chân người đang ở độ cao y (0 là mặt đất). g = phần châm chước ngoài mép. */
+  function floorAt(x, z, y, g = 0.12) { let t = 0; for (const o of climbs) if (o.top > t && o.top <= y + 0.1 && over(o, x, z, g)) t = o.top; return t; }
+  /** Mặt cao nhất trong khoảng g quanh một điểm. */
+  const topNear = (x, z, g) => floorAt(x, z, Infinity, g);
+
+  /** Chỗ leo lên được ngay trước mặt (hướng a) của người đứng ở (x, y, z): {x, y, z} hoặc null. */
+  function climbAt(x, y, z, a, reach, ahead) {
+    const fx = -Math.sin(a), fz = -Math.cos(a);
+    for (let d = 0.3; d <= ahead; d += 0.1) {
+      const px = x + fx * d, pz = z + fz * d;
+      for (const o of climbs) {
+        if (o.top < y + 0.35 || o.top > y + reach || !over(o, px, pz, 0)) continue;
+        // lùi vào trong mép một chút cho đứng vững
+        let q;
+        if (o.r) { const R = Math.max(0, o.r - 0.3), l = Math.hypot(px - o.x, pz - o.z) || 1, k = Math.min(1, R / l); q = [o.x + (px - o.x) * k, o.z + (pz - o.z) * k]; } else {
+          const w = Math.max(0, o.w / 2 - 0.25), e = Math.max(0, o.d / 2 - 0.25); q = [Math.max(o.x - w, Math.min(o.x + w, px)), Math.max(o.z - e, Math.min(o.z + e, pz))];
+        }
+        const s = collide(q[0], q[1], 0.3, o.top);
+        if (Math.hypot(s[0] - q[0], s[1] - q[1]) < 0.02) return { x: q[0], y: o.top, z: q[1] };
+      }
+    }
+    return null;
+  }
+  /** Tư thế lúc leo, k từ 0 tới 1: kéo người lên trước rồi mới bước vào. c = {x0,y0,z0,x1,y1,z1}. */
+  function climbPose(c, k) {
+    const u = Math.min(1, k / 0.7), f = Math.max(0, (k - 0.6) / 0.4), e = u * u * (3 - 2 * u);
+    return { x: c.x0 + (c.x1 - c.x0) * f, y: c.y0 + (c.y1 - c.y0) * e, z: c.z0 + (c.z1 - c.z0) * f };
+  }
+
+  /** Đẩy hình tròn bán kính r ra khỏi mọi vật cản. y = độ cao của chân: vật thấp hơn thì đi qua bên trên. Trả về [x, z]. */
+  function collide(x, z, r, y = 0) {
     for (let k = 0; k < 3; k++) {
       let hit = false;
       for (const b of boxes) {
+        if (b.top <= y + 0.1) continue;
         const cx = Math.max(b.x - b.w / 2, Math.min(b.x + b.w / 2, x)), cz = Math.max(b.z - b.d / 2, Math.min(b.z + b.d / 2, z));
         let dx = x - cx, dz = z - cz; const d2 = dx * dx + dz * dz;
         if (d2 >= r * r) continue;
@@ -172,6 +207,7 @@
         if (m === l) x = b.x - b.w / 2 - r; else if (m === rr) x = b.x + b.w / 2 + r; else if (m === u) z = b.z - b.d / 2 - r; else z = b.z + b.d / 2 + r;
       }
       for (const c of circles) {
+        if (c.top <= y + 0.1) continue;
         const dx = x - c.x, dz = z - c.z, R = c.r + r, d = Math.hypot(dx, dz);
         if (d >= R - 1e-9) continue;
         hit = true;
@@ -184,10 +220,10 @@
   }
 
   /** Đi từ (x0,z0) tới (x1,z1) theo bước nhỏ, trượt dọc tường. */
-  function slide(x0, z0, x1, z1, r) {
+  function slide(x0, z0, x1, z1, r, y = 0) {
     const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.2));
     let x = x0, z = z0; const dx = (x1 - x0) / n, dz = (z1 - z0) / n;
-    for (let i = 0; i < n; i++) [x, z] = collide(x + dx, z + dz, r);
+    for (let i = 0; i < n; i++) [x, z] = collide(x + dx, z + dz, r, y);
     return [x, z];
   }
 
@@ -291,7 +327,7 @@
     return out;
   }
 
-  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, collide, slide, sees, path, nearestFree, indoors, ponds, inPond, pads, padAt };
+  const MAP = { X0, X1, Z0, Z1, trailDist, boxes, circles, houses, lockers, spawns, pois, lampSpots, climbs, floorAt, topNear, climbAt, climbPose, collide, slide, sees, path, nearestFree, indoors, ponds, inPond, pads, padAt };
   if (typeof module !== 'undefined' && module.exports) module.exports = MAP;
   else root.DB_MAP = MAP;
 })(typeof window !== 'undefined' ? window : this);
