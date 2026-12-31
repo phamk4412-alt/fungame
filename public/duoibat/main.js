@@ -384,6 +384,14 @@ function updateSaw(dt, t) {
   if (mine) snd.engine(run && S.me.ready < 1.2, P.x, P.z, revK, true); else snd.engine(run && !!ko, ko ? ko.x : 0, ko ? ko.z : 0, revK, false);
 }
 
+// Dịch sẵn mọi shader lúc mở trang: để tới khi sát nhân hay khói hiện ra lần đầu mới dịch thì khung hình khựng lại
+{
+  const k = new Actor('', '#fff'), g = new THREE.Group(), was = [scent.g, dropSaw, beam, dropGlow, mySaw].map((o) => [o, o.visible]); k.setKiller(true); k.label.visible = true;
+  g.add(k.g); items.warm(g); scene.add(g); for (const [o] of was) o.visible = true;
+  renderer.compile(scene, camera);
+  for (const [o, v] of was) o.visible = v; scene.remove(g);
+}
+
 let last = performance.now(), T0 = 0;
 function frame(now) { requestAnimationFrame(frame); if (S.manual) return; tick(Math.min(0.1, (now - last) / 1000)); last = now; renderer.render(scene, camera); }
 /** Một khung hình (tách riêng để kiểm thử gọi được). */

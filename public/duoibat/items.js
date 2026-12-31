@@ -86,5 +86,7 @@ export class ItemView {
     }
     this.fx = this.fx.filter((f) => { if (f.t < f.life) return true; if (f.s) { this.scene.remove(f.s); f.s.material.dispose(); } return false; });
   }
+  /** Đặt mỗi loại vật liệu hiệu ứng một cái vào nhóm g để dịch shader trước. */
+  warm(g) { g.add(glow('#fff', 1, 0.95), new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, transparent: true, opacity: 0.8, depthWrite: false }))); }
   clear() { this.sync([]); for (const f of this.fx) if (f.s) this.scene.remove(f.s); this.fx = []; }
 }

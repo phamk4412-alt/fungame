@@ -5,7 +5,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 h1,h2{font-family:Anton,'Be Vietnam Pro',Impact,sans-serif;font-weight:400;margin:0;text-wrap:balance}
 #shade,#danger,#blood,#hurt{position:fixed;inset:0;pointer-events:none}
 #shade{background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(3,6,10,.6) 100%)}
-#danger{opacity:0;box-shadow:inset 0 0 22vmin 5vmin rgba(150,20,10,.7)}
+/* độ đậm đổi từng khung hình khi sát nhân tới gần: phải là lớp riêng, không thì cả màn hình bị vẽ lại liên tục và giật */
+#danger{opacity:0;will-change:opacity;background:radial-gradient(ellipse at 50% 50%,transparent 52%,rgba(150,20,10,.22) 74%,rgba(150,20,10,.75) 100%)}
 #hurt{opacity:0;transition:opacity .5s;background:radial-gradient(ellipse at 50% 50%,transparent 58%,rgba(120,14,8,.6) 100%)}
 #ash{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(circle at 30% 40%,#8d8a83,transparent 60%),radial-gradient(circle at 72% 62%,#a5a29a,transparent 55%),#6f6d68}
 #blood{background:#5a0d08;opacity:0;transition:opacity 1.6s}
