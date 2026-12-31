@@ -35,7 +35,7 @@ function speed(g, p, want, dt) {
   const m = g.cfg.move, isK = p.id === g.killerId, max = m.stamina;
   if (p.ai.st === undefined) p.ai.st = max;
   const run = want && p.ai.st > 0 && !p.ai.tired;
-  p.ai.st = Math.max(0, Math.min(max, p.ai.st + (run ? -dt * (isK ? m.killerDrainK : 1) : dt * m.staminaRegen)));
+  p.ai.st = Math.max(0, Math.min(max, p.ai.st + (run ? -dt * (isK ? m.killerDrainK : 1) : dt * m.staminaRegen * (isK ? 1 : m.hiderRegenK))));
   if (p.ai.st <= 0) p.ai.tired = true; else if (p.ai.st > max * 0.35) p.ai.tired = false;
   return (run ? m.run : m.walk) * g.boostK(p) * g.pondK(p) * (isK ? (run ? m.killerRunK : m.killerK) * g.botCfg.killerK : 1);
 }
